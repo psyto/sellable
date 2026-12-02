@@ -1,8 +1,8 @@
-# exitwidth
+# Sellable
 
-**Borrow against a long-tail Solana token, up to what the market can actually absorb.**
+**Borrow against what you can actually sell.**
 
-A token can be worth $50K on paper and still only $8K if you try to sell it. exitwidth sets each
+A token can be worth $50K on paper and still only $8K if you try to sell it. Sellable sets each
 token's loan-to-value from that second number: how much can be sold across every DEX pool within
 a loss bound (the *exit width*), cut further by how often tokens that looked like this one have
 crashed before, including pools that have since died. The basis of every number is on screen.
