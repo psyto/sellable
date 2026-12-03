@@ -9,7 +9,10 @@ percolator-prog is changed.
   accepts.
 - `sellable_replay.rs`: USELESS's 5-minute closes as the oracle; one $100K long per hour, each in
   its own market against one maker; a keeper cranking every `max_accrual_dt_slots` slots. Records
-  every liquidation with the market and oracle price at that moment.
+  every liquidation with the market and oracle price at that moment, and the signed change of the
+  insurance fund. `SELLABLE_ONLY=<bar index>` runs one entry.
+- `sellable_shared_probe.rs`: two longs in one market; shows why the second cannot open after the
+  first is liquidated.
 
 ## Run
 
@@ -48,24 +51,35 @@ The results of the runs below are in `results/`.
   market it lagged the oracle by up to 8.2%, but no liquidation closed at a lagged price: every
   close happened after the price had caught up.
 - **Liquidation is partial and serial**: a close takes several cranks, one close per side at a
-  time, and new trades on that side wait (`EngineLockActive`). In a falling market the closes fall
+  time. In a falling market the closes fall
   behind: 20x longs were finally closed at a median of −10%, with a 2.5% maintenance margin.
-- The liquidation fee goes to the insurance fund, not to the maker.
+- The liquidation fee goes to the insurance fund, not to the maker. **A loss beyond the trader's
+  margin is paid by the insurance fund**: on 20x entries 216, 228, 276, 312 and 324, run alone, the
+  fund fell by exactly the loss beyond margin ($244, $395, $1,008, $1,105, $3,469), the maker was
+  paid in full, and those bankrupt longs paid no liquidation fee.
+- **After the first liquidation the asset takes no new positions.** Closing a liquidated long
+  shrinks the opposite side by auto-deleveraging (`a_short` fell from 1 to 0.946 on the first
+  close), and `require_asset_risk_change_allowed` in the engine refuses every risk-increasing
+  trade on an asset while either side's ADL index is below 1. The side must drain and reset
+  first. This is why each long here gets its own market.
 
 ## Result (USELESS, longs opened hourly from 09-05 05:00 to 09-06 04:00 UTC, followed 24 h)
 
 ```
-market    max lev  longs  liquidated      closed   shortfall  lagged closes  DEX impact     fees  fees − impact
-20x         20.0x     23          20  $1,809,229  $6,222 (5)       0 of 253     $77,238   $6,044       -$71,194
-sellable     2.9x     23          23    $686,383      $0 (0)       0 of 369     $14,726  $36,035        $21,310
+market    max lev  longs  liquidated      closed  insurance paid  lagged closes  DEX impact     fees  fees − impact
+20x         20.0x     23          20  $1,809,229      $6,222 (5)       0 of 253     $77,238   $6,044       -$71,195
+sellable     2.9x     23          23    $686,383          $0 (0)       0 of 369     $14,726  $36,035        $21,310
 ```
 
-- **shortfall**: loss beyond the trader's margin, at the oracle prices the closes happened at.
-  Who pays it inside Percolator (insurance or the opposite side) is not yet traced.
+- **insurance paid**: loss beyond the trader's margin, at the oracle prices the closes happened
+  at; Percolator's insurance fund pays it.
 - **DEX impact**: what the maker loses unwinding its hedge through the exit as the longs are
   closed (`engine/percolator-report.ts`). Percolator does not see this cost.
 - **fees − impact**: whether the market's liquidation fees cover what the exit actually costs.
 
-Not yet modelled: several longs sharing one market (here each has its own, because after the
-first closes a shared market refused new longs and that was not traced), funding, and the
-maker's own margin.
+Not yet modelled: several longs sharing one market (Percolator refuses new positions after the
+first liquidation, see above), funding, and the maker's own margin.
+
+The first 20x run recorded the insurance change clipped at zero per entry; the five entries with
+a loss beyond margin were rerun alone and `results/useless_20x.json` holds the signed total
+(see its `note`).

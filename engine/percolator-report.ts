@@ -5,14 +5,16 @@
 //
 // Per market, over every long the replay opened:
 // - shortfall: what liquidated longs lost at the oracle prices they were closed at, beyond their
-//   margin. Someone other than the trader pays it.
+//   margin. Percolator's insurance fund pays it (checked on two 20x entries: the fund fell by
+//   exactly this amount and the maker was paid in full).
 // - lagged closes: closes at a market price different from the oracle (Percolator's price lagging
 //   behind a fast move). In these runs there were none: the program closed only after the market
 //   price had caught up.
 // - DEX impact: the maker (the LP short against the longs) unwinds its hedge through the DEX exit
 //   as the longs are closed. Closes in the same 5-minute bar are sold together:
 //   impact = x · x / (R + x), x = closed notional, R = E·(1−L)/L, E the exit width at that time.
-// - fees: liquidation fees the market collected (they go to Percolator's insurance fund).
+// - fees: liquidation fees the market collected. They go to the insurance fund, so the fund's net
+//   change is fees − shortfall; the replay records the net, and fees = net + shortfall.
 
 import { readFileSync } from "node:fs";
 import { exitWidth, DEFAULT_PARAMS } from "./model.ts";
@@ -49,7 +51,7 @@ const exit = (ts: number) => {
 };
 
 const rows: string[][] = [
-  ["market", "max lev", "longs", "liquidated", "closed", "shortfall", "lagged closes", "DEX impact", "fees", "fees − impact"],
+  ["market", "max lev", "longs", "liquidated", "closed", "insurance paid", "lagged closes", "DEX impact", "fees", "fees − impact"],
 ];
 for (const path of process.argv.slice(2)) {
   const r: Result = JSON.parse(readFileSync(path, "utf8"));
@@ -81,7 +83,7 @@ for (const path of process.argv.slice(2)) {
     const rEff = (exit(ts) * (1 - L)) / L;
     impact += (x * x) / (rEff + x);
   }
-  const fees = Number(r.insurance_end) / ATOMS_PER_USD;
+  const fees = Number(r.insurance_end) / ATOMS_PER_USD + shortfall;
   rows.push([
     r.market,
     `${(10_000 / r.im_bps).toFixed(1)}x`,

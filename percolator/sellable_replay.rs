@@ -44,7 +44,7 @@ struct Market {
 
 /// One long opened at `marks[0]`, followed through `marks`. Returns its liquidation events, the
 /// insurance gained and the largest lag of the market price behind the oracle (bps).
-fn run_one(m: &Market, marks: &[(i64, u64)], entry_index: usize, seed: u8) -> (Vec<serde_json::Value>, u128, u64) {
+fn run_one(m: &Market, marks: &[(i64, u64)], entry_index: usize, seed: u8) -> (Vec<serde_json::Value>, i128, u64, serde_json::Value) {
     let config = MarketConfig {
         initial_price: marks[0].1,
         maintenance_margin_bps: m.mm,
@@ -73,6 +73,23 @@ fn run_one(m: &Market, marks: &[(i64, u64)], entry_index: usize, seed: u8) -> (V
     let size_q = (NOTIONAL_ATOMS * POS_SCALE / price as u128) as i128;
     env.trade_no_cpi(trader, maker, 0, size_q, price, 0).expect("open the long");
     let mut q_now = long_q(&env, trader);
+    let ledger = |env: &V16Svm| {
+        let (_, g) = env.primary_market_state();
+        let a = g.assets[0];
+        let mk = env.primary_portfolio(maker);
+        let tr = env.primary_portfolio(trader);
+        serde_json::json!({
+            "vault": g.vault.to_string(), "insurance": g.insurance.to_string(), "c_tot": g.c_tot.to_string(),
+            "insurance_domain_spent": g.insurance_domain_spent.iter().take(2).map(|x| x.to_string()).collect::<Vec<_>>(),
+            "insurance_domain_budget": g.insurance_domain_budget.iter().take(2).map(|x| x.to_string()).collect::<Vec<_>>(),
+            "b_long_num": a.b_long_num.to_string(), "b_short_num": a.b_short_num.to_string(),
+            "a_short": a.a_short.to_string(), "price": a.effective_price,
+            "maker_capital": mk.capital.get().to_string(), "maker_pnl": mk.pnl.get().to_string(),
+            "trader_capital": tr.capital.get().to_string(), "trader_pnl": tr.pnl.get().to_string(),
+            "maker_q": long_q(env, maker).to_string(),
+        })
+    };
+    let before = ledger(&env);
 
     let mut events = Vec::new();
     let mut max_lag_bps = 0u64;
@@ -113,8 +130,10 @@ fn run_one(m: &Market, marks: &[(i64, u64)], entry_index: usize, seed: u8) -> (V
             break;
         }
     }
-    let insurance_gain = env.primary_market_state().1.insurance.saturating_sub(insurance_before);
-    (events, insurance_gain, max_lag_bps)
+    // Signed: fees in minus shortfalls paid out.
+    let insurance_gain = env.primary_market_state().1.insurance as i128 - insurance_before as i128;
+    let after = ledger(&env);
+    (events, insurance_gain, max_lag_bps, serde_json::json!({"entry_index": entry_index, "before": before, "after": after}))
 }
 
 #[test]
@@ -138,15 +157,22 @@ fn sellable_replay() {
     let m = Market { mm: p(1), im: p(2), fee: p(3), cap: p(4), dt: p(5) };
 
     let mut all = Vec::new();
-    let mut insurance = 0u128;
+    let mut insurance = 0i128;
     let mut max_lag = 0u64;
     let mut entries = 0usize;
+    let mut ledgers = Vec::new();
     for (i, mark) in marks.iter().enumerate() {
         if mark.0 < from || mark.0 > to || i % every != 0 || i + 1 >= marks.len() {
             continue;
         }
         let end = (i + hold + 1).min(marks.len());
-        let (events, ins, lag) = run_one(&m, &marks[i..end], i, 93);
+        if let Ok(only) = std::env::var("SELLABLE_ONLY") {
+            if only.parse::<usize>().ok() != Some(i) {
+                continue;
+            }
+        }
+        let (events, ins, lag, ledger) = run_one(&m, &marks[i..end], i, 93);
+        ledgers.push(ledger);
         all.extend(events);
         insurance += ins;
         max_lag = max_lag.max(lag);
@@ -163,6 +189,7 @@ fn sellable_replay() {
         "longs_opened": entries, "longs_liquidated": liquidated,
         "insurance_start": "0", "insurance_end": insurance.to_string(),
         "max_lag_bps": max_lag,
+        "ledgers": ledgers,
         "liquidations": all,
     });
     std::fs::write(&out_path, serde_json::to_string_pretty(&result).unwrap()).unwrap();

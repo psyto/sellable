@@ -61,15 +61,18 @@ The comparison cohort is 33 listed tokens with no dead pools yet.
 percolator-prog's compiled program in LiteSVM. A $100K long opened every hour for a day, each
 followed for 24 hours:
 
-| market | longs liquidated | loss beyond margin | maker's DEX impact | liquidation fees | fees − impact |
+| market | longs liquidated | insurance fund paid | maker's DEX impact | liquidation fees | fees − impact |
 |---|---|---|---|---|---|
-| 20x (max price move 40 bps/slot) | 20 of 23 | $6,222 in 5 longs | $77,238 | $6,044 | **−$71,194** |
+| 20x (max price move 40 bps/slot) | 20 of 23 | $6,222 (5 longs bankrupt) | $77,238 | $6,044 | **−$71,195** |
 | Sellable's settings | 23 of 23 | $0 | $14,726 | $36,035 | **+$21,310** |
 
 Percolator refuses at market creation any price cap that lets the price move past the maintenance
 margin between cranks, and it liquidates only after its price has caught up with the oracle. What
 it does not see is the exit: the maker on the other side unwinds its hedge through thin DEX pools.
-With 20x the fees cover less than a tenth of that cost; with Sellable's settings they cover all of it.
+With 20x the insurance fund pays for five bankrupt longs and the fees cover less than a tenth of
+the exit's cost; with Sellable's settings nothing reaches the fund and the fees cover all of it.
+After the first liquidation Percolator takes no new positions on the asset until the opposite side
+has drained (auto-deleveraging); the replay gives each long its own market for that reason.
 
 ## How the LTV is set
 

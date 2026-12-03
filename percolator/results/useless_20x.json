@@ -1,6 +1,6 @@
 {
   "im_bps": 500,
-  "insurance_end": "6044061",
+  "insurance_end": "-178123",
   "insurance_start": "0",
   "liq_fee_bps": 50,
   "liquidations": [
@@ -3300,5 +3300,6 @@
   "max_accrual_dt_slots": 4,
   "max_lag_bps": 816,
   "max_move_bps_per_slot": 40,
-  "mm_bps": 250
+  "mm_bps": 250,
+  "note": "insurance_end is the signed sum over runs; the original run clipped each run at 0, and the five runs with a shortfall (entries 216, 228, 276, 312, 324) were rerun alone to get their signed change"
 }
