@@ -83,7 +83,7 @@ fn run_one(m: &Market, marks: &[(i64, u64)], entry_index: usize, seed: u8) -> (V
             "insurance_domain_spent": g.insurance_domain_spent.iter().take(2).map(|x| x.to_string()).collect::<Vec<_>>(),
             "insurance_domain_budget": g.insurance_domain_budget.iter().take(2).map(|x| x.to_string()).collect::<Vec<_>>(),
             "b_long_num": a.b_long_num.to_string(), "b_short_num": a.b_short_num.to_string(),
-            "a_short": a.a_short.to_string(), "price": a.effective_price,
+            "a_short": a.a_short.to_string(), "a_long": a.a_long.to_string(), "price": a.effective_price,
             "maker_capital": mk.capital.get().to_string(), "maker_pnl": mk.pnl.get().to_string(),
             "trader_capital": tr.capital.get().to_string(), "trader_pnl": tr.pnl.get().to_string(),
             "maker_q": long_q(env, maker).to_string(),
