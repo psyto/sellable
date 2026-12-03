@@ -1,0 +1,67 @@
+// Fetch replay data from the free GeckoTerminal API (Coingecko's onchain data, no key).
+// The free API serves only the past 180 days, so run this before a case ages out.
+//
+// Usage: node scripts/fetch-free-data.mjs [case]   (default: useless)
+// Writes data/raw/<case>/{pools.json, <pool>_m5.json, <pool>_h1.json} (git-ignored).
+
+import { mkdir, writeFile } from "node:fs/promises";
+
+const BASE = "https://api.geckoterminal.com/api/v2";
+const CASES = {
+  useless: {
+    token: "Dz9mQ9NzkBcCsuGPFJ3r1bS4wgqKMHBPiVuniW8Mbonk",
+    from: "2026-08-29T00:00:00Z",
+    to: "2026-09-09T00:00:00Z",
+  },
+};
+
+const name = process.argv[2] ?? "useless";
+const c = CASES[name];
+if (!c) throw new Error(`unknown case ${name}; known: ${Object.keys(CASES).join(", ")}`);
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function get(path) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const res = await fetch(BASE + path, { headers: { Accept: "application/json;version=20230302" } });
+    await sleep(2500); // stay well under the free limit (30 calls/min)
+    if (res.status === 429) {
+      await sleep(30000);
+      continue;
+    }
+    if (!res.ok) throw new Error(`${res.status} ${path}: ${(await res.text()).slice(0, 200)}`);
+    return res.json();
+  }
+  throw new Error(`rate limited: ${path}`);
+}
+
+const dir = `data/raw/${name}`;
+await mkdir(dir, { recursive: true });
+
+const pools = await get(`/networks/solana/tokens/${c.token}/pools?page=1`);
+await writeFile(`${dir}/pools.json`, JSON.stringify(pools));
+const top = pools.data
+  .filter((p) => Number(p.attributes.reserve_in_usd) > 100_000)
+  .map((p) => p.attributes.address);
+console.log("pools over $100K:", top.length);
+
+const from = Date.parse(c.from) / 1000;
+const to = Date.parse(c.to) / 1000;
+
+async function series(pool, timeframe, aggregate, step) {
+  const rows = new Map();
+  for (let before = to; before > from; before -= step * 1000) {
+    const d = await get(
+      `/networks/solana/pools/${pool}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=1000&before_timestamp=${before}&currency=usd&token=base`
+    );
+    for (const r of d.data.attributes.ohlcv_list) if (r[0] >= from && r[0] < to) rows.set(r[0], r);
+  }
+  return [...rows.values()].sort((a, b) => a[0] - b[0]);
+}
+
+for (const pool of top) {
+  const m5 = await series(pool, "minute", 5, 300);
+  const h1 = await series(pool, "hour", 1, 3600);
+  await writeFile(`${dir}/${pool}_m5.json`, JSON.stringify(m5));
+  await writeFile(`${dir}/${pool}_h1.json`, JSON.stringify(h1));
+  console.log(pool, "m5", m5.length, "h1", h1.length);
+}

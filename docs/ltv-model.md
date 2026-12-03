@@ -67,6 +67,25 @@ Pools paired with SOL/USDC hold $200K in total, `β = 0.10`.
 - If 1% of similar tokens fell more than 70% over 2.3 days: `LTV_crash = 1 - 0.70 - 0.10 = 0.20`.
 - **LTV = 0.20.** The crash side decides.
 
+## Perp settings from the same numbers
+
+For a perp market that allows `OI` USD of open interest on one side (`engine/model.ts`,
+`perpSettings`):
+
+```
+T   = max(OI / E(L), 5 minutes)                 time to sell one side through the exit
+MM  = Q_α(maxDD over T) + L + liquidator margin  equity left at the trigger absorbs the fall
+                                                 while selling, the impact and the fee
+IM  = MM + Q_α(maxDD over the price delay)       a new position survives the delay first
+liquidation fee = L + liquidator margin
+max price move per slot = 2 × (99.9th percentile of |5-minute move|) / 750 slots, at least 1 bp
+```
+
+These map to Percolator's `InitMarket` fields `maintenance_margin_bps`, `initial_margin_bps`,
+`liquidation_fee_bps` and `max_price_move_bps_per_slot`. Under one day `Q_α` scales the one-day
+value by `sqrt(days)` until intraday cohort data is in; between whole days it interpolates. With
+no sample long enough, `Q_α = 1`: no leverage.
+
 ## 4. On chain
 
 The keeper writes `{mint, ltv_bps, E, σ_d, Q_α, D, updated_at, hash of inputs}` and signs it. The

@@ -13,7 +13,9 @@ token by token:
 3. **Hard stops**: no loan at all while the mint or freeze authority is live, or while a few
    wallets hold most of the supply.
 
-The loan limit is the smaller of what these allow, and every input behind it is on screen.
+The loan limit is the smaller of what these allow, and every input behind it is on screen. The
+same numbers set a perp market: maintenance and initial margin, liquidation fee and how far the
+price may move per slot, so that one side's open interest can be liquidated through the exit.
 
 > Work in progress for the Coingecko API × Superteam **Long Tail** hackathon (1–15 Dec 2026),
 > Trading & Financial Markets track. Everything in this repository was written from 1 Dec 2026.
@@ -23,16 +25,27 @@ The loan limit is the smaller of what these allow, and every input behind it is 
 
 | part | state |
 |---|---|
-| LTV model | drafted in [`docs/ltv-model.md`](docs/ltv-model.md), not coded |
-| crash replay | cases picked in [`docs/demo-cases.md`](docs/demo-cases.md), not built |
+| shared model: exit width, crash base rate, lending LTV, perp settings ([`engine/model.ts`](engine/model.ts)) | first version, 11 tests |
+| crash replay on free data ([`engine/replay.ts`](engine/replay.ts)) | runs on USELESS, with stated approximations |
 | liquidity history check ([`scripts/check-liquidity-history.mjs`](scripts/check-liquidity-history.mjs)) | written, not yet run (needs an API key) |
-| keeper (computes and signs each token's LTV) | not started |
-| Solana program (deposit, borrow, liquidate) | not started |
+| replay on Percolator in LiteSVM | not started |
+| keeper (computes and signs each token's numbers) | not started |
+| Solana programs (perp market setup; lending) | not started |
 | app | not started |
 
-The open question that decides the demo: whether past pool liquidity can be rebuilt from
-Coingecko data. The free API only returns today's reserves; the check script tests the paid
-endpoints on the main replay case.
+First replay (`npm run replay`): USELESS fell 45% between 09-05 17:00 and 09-06 09:00 UTC.
+With $250K of open interest allowed, the model sets maintenance margin at 31% and initial margin
+at 35% (2.8x). A $100K long opened at the peak:
+
+| market | margin | outcome |
+|---|---|---|
+| 20x (IM 5%, MM 2.5%) | $5,000 | liquidated at −2.4%, 3.5% impact, **$1,302 shortfall** for the insurance fund |
+| Sellable's settings | $35,290 | liquidated at −6.0%, 3.4% impact, trader keeps $21,115, **insurance pays $0** |
+
+Two approximations until paid data is in: past reserves are today's reserves scaled by
+`sqrt(price then / price now)` (a constant-product pool whose LPs stayed), and the comparison
+cohort is 33 listed tokens with no dead pools. The open question is whether past pool liquidity
+can be rebuilt from Coingecko's paid endpoints; `scripts/check-liquidity-history.mjs` tests it.
 
 ## How the LTV is set
 
@@ -69,12 +82,18 @@ decides. Definitions, the example and the known weaknesses are in
 
 ## Setup
 
+Node 23.6 or later (runs TypeScript directly). No dependencies.
+
 ```bash
-cp .env.example .env   # add your Coingecko API key
+npm test                                  # model tests
+node scripts/fetch-free-data.mjs useless  # free GeckoTerminal data into data/raw (git-ignored)
+npm run replay                            # the USELESS replay above
+cp .env.example .env                      # add a Coingecko API key, then:
 node scripts/check-liquidity-history.mjs
 ```
 
-Requires Node 20 or later. No dependencies yet.
+The replay also reads daily bars of comparison tokens from `data/raw/d_<SYMBOL>.json`; a script to
+fetch them is still to come.
 
 ## Built with
 
