@@ -53,6 +53,40 @@ export function exitWidthFromTrades(bars: Bar[], loss: number): number {
   return loss / quantile(lambdas, 0.5);
 }
 
+/**
+ * One trade in one pool: [unix seconds, tokens added to the pool (a sell is positive, a buy
+ * negative), average price in the quote token, price in USD]. Consecutive trades, oldest first.
+ */
+export type Trade = [number, number, number, number];
+
+/**
+ * A constant-product pool's token side in USD, rebuilt from its trades. Adding dx tokens to a pool
+ * holding B moves the log price by about -2·dx/B, and a trade's average price (before the fee) is
+ * the geometric mean of the prices before and after it. So between two consecutive trades
+ *   log(avg_{i+1} / avg_i) = -(dx_i + dx_{i+1}) / B,
+ * and each pair gives one estimate of B.
+ * - The fee is taken out of each price first (a buy pays it on top, a sell receives less).
+ * - Only pairs in the same direction are used: a buy followed by a sell (a sandwich, an arbitrage
+ *   round trip) nets out to almost no flow, so any leftover price noise turns into a tiny B.
+ * - The median keeps out pairs broken by a missing trade or the order inside a block.
+ * Returns 0 with fewer than `minPairs` usable pairs. Concentrated pools give their depth near the
+ * price instead, which is not their reserve.
+ */
+export function impliedTokenSideUsd(trades: Trade[], fee = 0.0025, minPairs = 20): number {
+  const mid = (t: Trade) => t[2] / (t[1] < 0 ? 1 + fee : 1 - fee);
+  const est: number[] = [];
+  for (let i = 1; i < trades.length; i++) {
+    const a = trades[i - 1];
+    const b = trades[i];
+    if (Math.sign(a[1]) !== Math.sign(b[1])) continue;
+    const dl = Math.log(mid(b) / mid(a));
+    const added = a[1] + b[1];
+    if (!Number.isFinite(dl) || Math.abs(dl) < 1e-7 || Math.sign(dl) !== -Math.sign(added)) continue;
+    est.push((-added / dl) * b[3]);
+  }
+  return est.length >= minPairs ? quantile(est, 0.5) : 0;
+}
+
 /** Daily volatility from bars of `barSeconds` (log returns of closes). */
 export function dailyVol(bars: Bar[], barSeconds: number): number {
   const r: number[] = [];

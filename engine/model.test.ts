@@ -4,6 +4,8 @@ import {
   exitWidthFromReserves,
   exitWidthFromTrades,
   quantile,
+  impliedTokenSideUsd,
+  type Trade,
   drawdowns,
   crashQuantile,
   lendingLtv,
@@ -41,6 +43,30 @@ test("Amihud exit falls when the same volume moves the price more", () => {
   const wild: Bar[] = Array.from({ length: 50 }, (_, i) => bar(i * 300, 1 + (i % 2) * 0.01, 1, 10_000));
   assert.ok(exitWidthFromTrades(calm, 0.05) > exitWidthFromTrades(wild, 0.05) * 5);
   assert.equal(exitWidthFromTrades(calm.slice(0, 5), 0.05), 0); // too few bars
+});
+
+test("pool depth is rebuilt from trades in a constant-product pool", () => {
+  // Pool: 1M tokens against 10K SOL, SOL at $200, so the token side is worth $2M. Fee 0.25%.
+  const fee = 0.0025;
+  let tokens = 1_000_000;
+  let quote = 10_000;
+  const k = tokens * quote;
+  let seed = 7;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const trades: Trade[] = [];
+  for (let i = 0; i < 200; i++) {
+    const dx = (rand() - 0.5) * 4000; // sell (+) or buy (-) up to 2,000 tokens
+    const q = quote - k / (tokens + dx); // quote out for a sell, negative (quote in) for a buy
+    tokens += dx;
+    quote = k / tokens;
+    // The trader pays the fee on top of a buy and receives less on a sell.
+    const avg = (q / dx) * (dx < 0 ? 1 + fee : 1 - fee);
+    trades.push([i, dx, avg, avg * 200]);
+  }
+  const usd = impliedTokenSideUsd(trades, fee);
+  const truth = quote * 200; // token side = quote side in a constant-product pool
+  assert.ok(Math.abs(usd / truth - 1) < 0.03, `${usd} vs ${truth}`);
+  assert.equal(impliedTokenSideUsd(trades.slice(0, 5), fee), 0); // too few pairs
 });
 
 test("quantile interpolates", () => {

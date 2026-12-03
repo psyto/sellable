@@ -1,6 +1,6 @@
 // Readers for GeckoTerminal-shaped JSON saved under data/raw (git-ignored).
 import { readFileSync, readdirSync, existsSync } from "node:fs";
-import type { Bar, Pool } from "./model.ts";
+import type { Bar, Pool, Trade } from "./model.ts";
 
 export function readBars(path: string): Bar[] {
   const j = JSON.parse(readFileSync(path, "utf8"));
@@ -29,4 +29,13 @@ export function readCohort(dir: string, exclude: string[] = []): Map<string, Bar
     if (bars.length > 30) out.set(m[1], bars);
   }
   return out;
+}
+
+export type TradeSample = { from: number; to: number; trades: Trade[] };
+
+/** Trade samples written by scripts/fetch-trades.mjs, oldest first; [] if the file is missing. */
+export function readTradeSamples(path: string): TradeSample[] {
+  if (!existsSync(path)) return [];
+  const j: TradeSample[] = JSON.parse(readFileSync(path, "utf8"));
+  return [...j].sort((a, b) => a.from - b.from);
 }

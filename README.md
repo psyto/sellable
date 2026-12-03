@@ -25,27 +25,37 @@ price may move per slot, so that one side's open interest can be liquidated thro
 
 | part | state |
 |---|---|
-| shared model: exit width, crash base rate, lending LTV, perp settings ([`engine/model.ts`](engine/model.ts)) | first version, 11 tests |
-| crash replay on free data ([`engine/replay.ts`](engine/replay.ts)) | runs on USELESS, with stated approximations |
-| liquidity history check ([`scripts/check-liquidity-history.mjs`](scripts/check-liquidity-history.mjs)) | written, not yet run (needs an API key) |
+| shared model: exit width, crash base rate, lending LTV, perp settings, pool depth from trades ([`engine/model.ts`](engine/model.ts)) | first version, 12 tests |
+| crash replay ([`engine/replay.ts`](engine/replay.ts)) | runs on USELESS; the main pool's past depth is rebuilt from its trades |
+| liquidity history check ([`scripts/check-liquidity-history.mjs`](scripts/check-liquidity-history.mjs)) | run 3 Dec: no liquidity events for Solana pools; trades are available |
 | replay on Percolator in LiteSVM | not started |
 | keeper (computes and signs each token's numbers) | not started |
 | Solana programs (perp market setup; lending) | not started |
 | app | not started |
 
 First replay (`npm run replay`): USELESS fell 45% between 09-05 17:00 and 09-06 09:00 UTC.
-With $250K of open interest allowed, the model sets maintenance margin at 31% and initial margin
-at 35% (2.8x). A $100K long opened at the peak:
+With $250K of open interest allowed, the model sets maintenance margin at 30% and initial margin
+at 35% (2.9x). A $100K long opened at the peak:
 
 | market | margin | outcome |
 |---|---|---|
-| 20x (IM 5%, MM 2.5%) | $5,000 | liquidated at −2.4%, 3.5% impact, **$1,302 shortfall** for the insurance fund |
-| Sellable's settings | $35,290 | liquidated at −6.0%, 3.4% impact, trader keeps $21,115, **insurance pays $0** |
+| 20x (IM 5%, MM 2.5%) | $5,000 | liquidated at −2.4%, 3.2% impact, **$1,045 shortfall** for the insurance fund |
+| Sellable's settings | $34,510 | liquidated at −6.0%, 3.1% impact, trader keeps $20,651, **insurance pays $0** |
 
-Two approximations until paid data is in: past reserves are today's reserves scaled by
-`sqrt(price then / price now)` (a constant-product pool whose LPs stayed), and the comparison
-cohort is 33 listed tokens with no dead pools. The open question is whether past pool liquidity
-can be rebuilt from Coingecko's paid endpoints; `scripts/check-liquidity-history.mjs` tests it.
+**Past pool depth.** Coingecko has no liquidity-event history for Solana pools ("Liquidity events
+are not tracked for this network or DEX"), so Sellable rebuilds a constant-product pool's depth
+from its trades: between two consecutive trades in the same direction, the log of the average
+price moves by `-(tokens added) / B`, which gives the pool's token side `B` (`impliedTokenSideUsd`). Checked
+against today's published reserve of the main USELESS pool on Raydium: $2.566M rebuilt from 15
+minutes of trades, $2.569M published.
+
+What it showed: through the 45% fall the Raydium pool stayed between $4.7M and $5.2M. Its LPs did
+not leave during the crash, so in this case the exit did not narrow; the price fell through a pool
+of about the same depth.
+
+Still approximate: the Orca and Meteora pools are concentrated, where trades show depth near the
+price rather than reserve; they stay at today's reserve scaled by `sqrt(price then / price now)`.
+The comparison cohort is 33 listed tokens with no dead pools yet.
 
 ## How the LTV is set
 
@@ -69,7 +79,7 @@ decides. Definitions, the example and the known weaknesses are in
 |---|---|
 | every pool a token trades in, with reserves | `/onchain/networks/solana/tokens/{address}/pools`, pool data |
 | price history for volatility and drawdowns | pool OHLCV (minute and second bars) |
-| liquidity over time for the replay | pool liquidity events and trades (to be confirmed) |
+| pool depth over time for the replay | `/onchain/networks/solana/pools/{pool}/trades/range` (Analyst); liquidity events are not tracked for Solana |
 | mint / freeze authority, holder concentration | token info, top holders |
 | the comparison cohort, including dead pools | onchain megafilter, pools by creation time |
 
@@ -88,8 +98,10 @@ Node 23.6 or later (runs TypeScript directly). No dependencies.
 npm test                                  # model tests
 node scripts/fetch-free-data.mjs useless  # free GeckoTerminal data into data/raw (git-ignored)
 npm run replay                            # the USELESS replay above
-cp .env.example .env                      # add a Coingecko API key, then:
-node scripts/check-liquidity-history.mjs
+cp .env.example .env                      # add a Coingecko API key (Analyst plan or above), then:
+node --env-file=.env scripts/fetch-trades.mjs useless   # trade samples for the past pool depth
+npm run replay                            # now with the rebuilt depth
+node --env-file=.env scripts/check-liquidity-history.mjs
 ```
 
 The replay also reads daily bars of comparison tokens from `data/raw/d_<SYMBOL>.json`; a script to

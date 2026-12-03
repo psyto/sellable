@@ -1,7 +1,7 @@
 # LTV model (draft, 2 Dec 2026)
 
-How Sellable turns Coingecko data into a loan-to-value for one long-tail Solana token. Nothing
-here is coded yet; numbers in the example are illustrative.
+How Sellable turns Coingecko data into a loan-to-value for one long-tail Solana token. The
+formulas are coded in `engine/model.ts`; numbers in the worked example are illustrative.
 
 ## Inputs
 
@@ -33,6 +33,22 @@ E(L)     = min( 10th percentile of E_res(L) over 7 days, E_amh(L) )
 
 The 10th percentile is there because a liquidation can be forced at the thinnest moment, not the
 average one.
+
+**Past reserves.** Coingecko keeps no liquidity-event history for Solana pools, only today's
+`reserve_in_usd`. For a constant-product pool the reserve at any past time can be rebuilt from its
+trades. Adding `dx` tokens to a pool holding `B` moves the log price by about `-2·dx/B`, and a
+trade's average price before the fee is the geometric mean of the prices before and after it, so
+for two consecutive trades
+
+```
+log(avg_{i+1} / avg_i) = -(dx_i + dx_{i+1}) / B
+```
+
+Each pair of trades in the same direction gives one `B`; the median over a 15-minute sample is
+the estimate. Pairs in opposite directions are left out: a buy then a sell nets to almost no flow,
+and any leftover noise reads as a very thin pool. On the main USELESS pool this gives $2.566M
+against a published $2.569M. Concentrated pools show their depth near the price this way, not
+their reserve.
 
 ## 2. Time to sell
 
