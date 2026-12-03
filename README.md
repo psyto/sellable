@@ -28,7 +28,7 @@ price may move per slot, so that one side's open interest can be liquidated thro
 | shared model: exit width, crash base rate, lending LTV, perp settings, pool depth from trades ([`engine/model.ts`](engine/model.ts)) | first version, 12 tests |
 | crash replay ([`engine/replay.ts`](engine/replay.ts)) | runs on USELESS; the main pool's past depth is rebuilt from its trades |
 | liquidity history check ([`scripts/check-liquidity-history.mjs`](scripts/check-liquidity-history.mjs)) | run 3 Dec: no liquidity events for Solana pools; trades are available |
-| replay on Percolator in LiteSVM | not started |
+| replay on Percolator in LiteSVM ([`percolator/`](percolator/)) | first version: one long per market, USELESS |
 | keeper (computes and signs each token's numbers) | not started |
 | Solana programs (perp market setup; lending) | not started |
 | app | not started |
@@ -56,6 +56,20 @@ of about the same depth.
 Still approximate: the Orca and Meteora pools are concentrated, where trades show depth near the
 price rather than reserve; they stay at today's reserve scaled by `sqrt(price then / price now)`.
 The comparison cohort is 33 listed tokens with no dead pools yet.
+
+**On Percolator** ([`percolator/`](percolator/)): the same crash, replayed through
+percolator-prog's compiled program in LiteSVM. A $100K long opened every hour for a day, each
+followed for 24 hours:
+
+| market | longs liquidated | loss beyond margin | maker's DEX impact | liquidation fees | fees − impact |
+|---|---|---|---|---|---|
+| 20x (max price move 40 bps/slot) | 20 of 23 | $6,222 in 5 longs | $77,238 | $6,044 | **−$71,194** |
+| Sellable's settings | 23 of 23 | $0 | $14,726 | $36,035 | **+$21,310** |
+
+Percolator refuses at market creation any price cap that lets the price move past the maintenance
+margin between cranks, and it liquidates only after its price has caught up with the oracle. What
+it does not see is the exit: the maker on the other side unwinds its hedge through thin DEX pools.
+With 20x the fees cover less than a tenth of that cost; with Sellable's settings they cover all of it.
 
 ## How the LTV is set
 
@@ -101,6 +115,7 @@ npm run replay                            # the USELESS replay above
 cp .env.example .env                      # add a Coingecko API key (Analyst plan or above), then:
 node --env-file=.env scripts/fetch-trades.mjs useless   # trade samples for the past pool depth
 npm run replay                            # now with the rebuilt depth
+node engine/percolator-report.ts percolator/results/useless_20x.json percolator/results/useless_sellable.json
 node --env-file=.env scripts/check-liquidity-history.mjs
 ```
 

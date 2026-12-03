@@ -2,84 +2,13 @@
 // opened at the peak costs the insurance fund under 20x versus Sellable's settings.
 //
 // Usage: node engine/replay.ts            (needs: node scripts/fetch-free-data.mjs useless)
-//
-// Past reserves:
-// - Constant-product pools: rebuilt from that pool's trades in the hour before t, the median of
-//   four 15-minute samples, assuming Raydium's 0.25% fee
-//   (impliedTokenSideUsd; needs node --env-file=.env scripts/fetch-trades.mjs useless).
-// - Concentrated pools, and any pool without trade samples: today's reserve scaled by
-//   sqrt(price_t / price_now), the value of a constant-product pool whose LPs stayed. Stated in
-//   the output.
-// - The cohort is the daily bars of other listed tokens, cut at time t (no look-ahead). It holds
-//   no dead pools yet; that needs the paid API.
+// Data and its approximations: engine/useless-case.ts.
 
-import { existsSync, readFileSync } from "node:fs";
-import { readBars, readCohort, readPools, readTradeSamples } from "./data.ts";
-import {
-  perpSettings,
-  exitWidth,
-  impliedTokenSideUsd,
-  quantile,
-  DEFAULT_PARAMS,
-  type Bar,
-  type Inputs,
-  type Pool,
-} from "./model.ts";
+import { perpSettings, exitWidth, DEFAULT_PARAMS } from "./model.ts";
+import { PEAK, poolsNow, combined, fromTrades, cohortAll, inputsAt } from "./useless-case.ts";
 
-const DIR = "data/raw/useless";
-const PEAK = Date.parse("2026-09-05T17:00:00Z") / 1000;
 const NOTIONAL = 100_000; // one long, USD
 const OI_CAP = 250_000;
-
-if (!existsSync(`${DIR}/pools.json`)) {
-  console.error("Run: node scripts/fetch-free-data.mjs useless");
-  process.exit(1);
-}
-
-const poolsNow = readPools(`${DIR}/pools.json`).filter((p) => p.reserveUsd > 100_000);
-const series = new Map(poolsNow.map((p) => [p.address, readBars(`${DIR}/${p.address}_m5.json`)]));
-const main = series.get(poolsNow[0].address)!;
-
-// Combined 5-minute bars: price from the deepest pool, volume summed across pools.
-const volAt = new Map<number, number>();
-for (const bars of series.values()) for (const b of bars) volAt.set(b[0], (volAt.get(b[0]) ?? 0) + b[5]);
-const combined: Bar[] = main.map((b) => [b[0], b[1], b[2], b[3], b[4], volAt.get(b[0]) ?? b[5]]);
-
-// Trade samples per pool, for the depth rebuilt from trades.
-const samples = new Map(poolsNow.map((p) => [p.address, readTradeSamples(`${DIR}/${p.address}_trades.json`)]));
-const fromTrades = new Set([...samples].filter(([, s]) => s.length).map(([a]) => a));
-
-/**
- * Reserve (USD, both sides) rebuilt from the trade samples that ended in the hour up to t: the
- * median over those 15-minute samples. 0 if there are none.
- */
-function reserveFromTrades(address: string, t: number): number {
-  const sides = (samples.get(address) ?? [])
-    .filter((s) => s.to <= t && s.to > t - 3600)
-    .map((s) => impliedTokenSideUsd(s.trades))
-    .filter((x) => x > 0);
-  return sides.length ? 2 * quantile(sides, 0.5) : 0;
-}
-
-const cohortAll = readCohort("data/raw", ["USELESS"]);
-const pNowFromPools = readPoolsPrice();
-
-function readPoolsPrice(): number {
-  // Today's price, to scale today's reserves back in time.
-  const j = JSON.parse(readFileSync(`${DIR}/pools.json`, "utf8"));
-  return Number(j.data[0].attributes.base_token_price_usd);
-}
-
-function inputsAt(t: number): Inputs {
-  const bars5m = combined.filter((b) => b[0] <= t && b[0] > t - 7 * 86400);
-  const p = bars5m.at(-1)![4];
-  const pools: Pool[] = poolsNow.map((pool) => ({
-    ...pool,
-    reserveUsd: reserveFromTrades(pool.address, t) || pool.reserveUsd * Math.sqrt(p / pNowFromPools),
-  }));
-  const cohort = [...cohortAll.values()].map((bars) => bars.filter((b) => b[0] < t));
-  return { pools, bars5m, cohort, mintAuthority: false, freezeAuthority: false, top10Share: 0.3 };
-}
 
 const fmt$ = (x: number) => `$${Math.round(x).toLocaleString("en-US")}`;
 const fmtT = (t: number) => new Date(t * 1000).toISOString().slice(5, 16).replace("T", " ");
