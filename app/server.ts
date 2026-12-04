@@ -10,7 +10,7 @@
 // - SELLABLE_PROGRAM [6UaTUmG5…]: Percolator on devnet
 // - SELLABLE_KEY [~/.config/solana/sellable-devnet.json]: payer and market admin
 //
-// Opening a market spends devnet SOL from SELLABLE_KEY (about 0.3 SOL: rent for the market and
+// Opening a market spends devnet SOL from SELLABLE_KEY (about 0.16 SOL: rent for the market and
 // two portfolios, and 0.05 SOL each for the trader and the maker).
 
 import { createServer, type ServerResponse } from "node:http";
@@ -156,6 +156,11 @@ createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/") {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       return res.end(readFileSync(new URL("./index.html", import.meta.url)));
+    }
+    if (req.method === "GET" && url.pathname === "/replay.json") {
+      // The recorded crash replay (node engine/export-replay.ts).
+      res.writeHead(200, { "content-type": "application/json" });
+      return res.end(readFileSync(new URL("./replay.json", import.meta.url)));
     }
     if (req.method === "GET" && url.pathname === "/api/token") {
       const q = url.searchParams.get("q") ?? "useless-peak";

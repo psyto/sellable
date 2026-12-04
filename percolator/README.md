@@ -40,6 +40,7 @@ SELLABLE_MARKET="20x,250,500,50,40,4" SELLABLE_OUT=useless_20x.json \
 
 # back here
 node engine/percolator-report.ts percolator/results/useless_20x.json percolator/results/useless_sellable.json
+node engine/export-replay.ts                      # app/replay.json: the +backing runs, for the screen
 ```
 
 `SELLABLE_MARKET` is `name,maintenance_bps,initial_bps,liquidation_fee_bps,max_price_move_bps_per_slot,max_accrual_dt_slots`.
@@ -85,7 +86,7 @@ sellable-12h+backing     3.7x     23          19    $901,842          $0 (0)    
 - **insurance paid**: loss beyond the trader's margin, at the oracle prices the closes happened
   at; Percolator's insurance fund pays it.
 - **DEX impact**: what the maker loses unwinding its hedge through the exit as the longs are
-  closed (`engine/percolator-report.ts`). Percolator does not see this cost.
+  closed (`engine/percolator-costs.ts`). Percolator does not see this cost.
 - **closed on a rise**: notional closed while the price was above the long's entry: open profit
   does not count as margin without backing from the losing side (the rows without `+backing`
   post none).

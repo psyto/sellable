@@ -49,11 +49,68 @@
   ol.steps li { padding: 3px 0; border-bottom: 1px dashed var(--line); }
   .ok { color: var(--ok); } .fail { color: var(--bad); }
   a { color: var(--accent); }
+
+  /* The crash replay: always dark, like a control room. */
+  .stage { --s-bg: #0b0f14; --s-ink: #e8edf2; --s-mute: #7d8a99; --s-line: #1e2833; --c20: #ff6b5e; --cs: #6fd3a0; --amber: #f2b84b;
+    background: var(--s-bg); color: var(--s-ink); border-radius: 14px; padding: 18px 20px 20px; display: grid; gap: 12px; color-scheme: dark; }
+  .stage header { display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+  .stage .clock { font: 600 18px ui-monospace, monospace; }
+  .stage .px { font: 600 18px ui-monospace, monospace; color: var(--amber); }
+  .stage header .sp { flex: 1; }
+  .stage button { background: #18212b; color: var(--s-ink); border-color: #2a3644; }
+  .caption { margin: 0; font-size: 24px; line-height: 1.25; min-height: 2.5em; font-weight: 650; text-wrap: balance; }
+  .caption small { display: block; font-size: 15px; font-weight: 400; color: var(--s-mute); margin-top: 4px; }
+  #chart { width: 100%; height: 210px; display: block; }
+  #chart .grid line { stroke: var(--s-line); }
+  #chart text { fill: var(--s-mute); font: 11px ui-monospace, monospace; }
+  .lanes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (width < 800px) { .lanes { grid-template-columns: 1fr; } }
+  .lane { border: 1px solid var(--s-line); border-radius: 12px; padding: 12px 14px; transition: border-color .4s, box-shadow .4s; }
+  .lane.hot { border-color: var(--lc); box-shadow: 0 0 0 1px var(--lc), 0 0 24px -6px var(--lc); }
+  .lane h3 { margin: 0 0 8px; font-size: 18px; color: var(--lc); }
+  .lane h3 small { color: var(--s-mute); font-weight: 400; font-size: 13px; margin-left: 6px; }
+  .crowd { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px 2px; }
+  .person { width: 100%; aspect-ratio: 1 / 2; display: block; overflow: visible; }
+  .person .ghost { fill: none; stroke: #33404e; stroke-width: 1.2; }
+  .person .body { fill: var(--lc); clip-path: inset(var(--gone, 100%) 0 0 0); transition: clip-path .5s, fill .3s; }
+  .person.hit .body { fill: var(--amber); }
+  .person.bankrupt .body, .person.bankrupt .ghost { fill: none; stroke: var(--c20); }
+  .person.bankrupt .x { opacity: 1; }
+  .person .x { stroke: var(--c20); stroke-width: 2; opacity: 0; transition: opacity .3s; }
+  .meters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; font-variant-numeric: tabular-nums; }
+  .meters div { font-size: 12px; color: var(--s-mute); }
+  .meters b { display: block; font-size: 22px; color: var(--s-ink); font-weight: 650; }
+  .meters b.neg { color: var(--c20); } .meters b.pos { color: var(--cs); }
+  .legend { font-size: 12px; color: var(--s-mute); display: flex; gap: 14px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+  .finale[hidden] { display: none; }
+  .finale { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; justify-content: space-between; border-top: 1px solid var(--s-line); padding-top: 12px; }
+  .finale button.primary { background: var(--cs); border-color: var(--cs); color: #062314; font-weight: 650; font-size: 16px; padding: 11px 18px; }
 </style>
 </head>
 <body>
 <main>
   <h1>Sellable <small>perp settings from how much of a token can actually be sold</small></h1>
+
+  <section class="stage" id="stage" aria-labelledby="caption">
+    <header>
+      <span class="clock" id="clock"></span><span class="px" id="px"></span><span class="sp"></span>
+      <button type="button" id="play">Play the crash</button>
+    </header>
+    <h2 class="caption" id="caption" aria-live="polite"></h2>
+    <svg id="chart" viewBox="0 0 1000 210" preserveAspectRatio="none" role="img" aria-label="USELESS price, 5 to 6 September 2026, with each liquidation marked">
+      <g class="grid" id="grid"></g>
+      <path id="line" fill="none" stroke="#f2b84b" stroke-width="2" vector-effect="non-scaling-stroke"></path>
+      <g id="dots"></g>
+      <line id="head" y1="0" y2="190" stroke="#e8edf2" stroke-opacity=".35" vector-effect="non-scaling-stroke"></line>
+    </svg>
+    <div class="legend"><span><i style="background:#f2b84b"></i>USELESS (5-minute closes)</span><span><i style="background:var(--c20)"></i>a 20x long liquidated</span><span><i style="background:var(--cs)"></i>a Sellable long liquidated</span><span>Each figure is one $100K long, opened on the hour; it empties as it is liquidated.</span></div>
+    <div class="lanes" id="lanes"></div>
+    <div class="finale" id="finale" hidden>
+      <span>Sellable's settings for USELESS at its peak: 3.7x, maintenance margin 22.83%.</span>
+      <button type="button" class="primary" id="toDevnet">Open this market on devnet ↓</button>
+    </div>
+  </section>
 
   <section class="card">
     <form id="pick">
@@ -170,7 +227,7 @@ async function devnet() {
     const d = await (await fetch("/api/devnet")).json();
     devnetReady = d.ready && d.sol > 0.3;
     $("devnet").textContent = d.ready
-      ? `Program ${d.program.slice(0, 6)}…, payer ${d.payer.slice(0, 6)}… with ${d.sol.toFixed(2)} SOL (about 0.3 SOL per market). Opens the market, deposits, then tries a 20x long and a long at the market's own maximum.`
+      ? `Program ${d.program.slice(0, 6)}…, payer ${d.payer.slice(0, 6)}… with ${d.sol.toFixed(2)} SOL (about 0.16 SOL per market). Opens the market, deposits, then tries a 20x long and a long at the market's own maximum.`
       : "The devnet example is not built or the payer key is missing (see app/server.ts).";
   } catch { $("devnet").textContent = "devnet unreachable"; }
 }
@@ -213,6 +270,144 @@ function addStep(line) {
   $("steps").append(li);
   li.scrollIntoView({ block: "nearest" });
 }
+
+// ---- The crash replay (app/replay.json, from node engine/export-replay.ts) ----
+const NS = "http://www.w3.org/2000/svg";
+const svgEl = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+const H = 3600;
+const when = (t) => new Date(t * 1000).toLocaleString("en-GB", { timeZone: "UTC", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const signed = (x) => `${x < 0 ? "−" : "+"}$${Math.abs(Math.round(x)).toLocaleString("en-US")}`;
+const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+
+async function stage() {
+  const R = await (await fetch("/replay.json")).json();
+  const prices = R.price.map((p) => p[1]);
+  const pmin = Math.min(...prices) * 0.98, pmax = Math.max(...prices) * 1.02;
+  const top = R.price.reduce((a, b) => (b[1] > a[1] ? b : a));
+  const priceAt = (t) => { let p = R.price[0][1]; for (const [ts, v] of R.price) { if (ts > t) break; p = v; } return p; };
+  const color = ["var(--c20)", "var(--cs)"];
+
+  // Per market: when each long is first hit, and when the last close comes.
+  for (const m of R.markets) for (const l of m.longs) { l.first = l.left[0]?.[0] ?? Infinity; l.last = l.left.at(-1)?.[0] ?? Infinity; }
+  const firstOf = (m, f = () => true) => Math.min(...m.longs.filter(f).map((l) => l.first));
+  const [m20, mS] = R.markets;
+  const first20 = firstOf(m20), firstS = firstOf(mS);
+  const firstBankrupt = Math.min(...m20.longs.filter((l) => l.bankrupt).map((l) => l.last));
+  const lastEvent = Math.max(...R.markets.flatMap((m) => m.bars.map((b) => b.ts)));
+  const dropAt = (t) => Math.round((1 - priceAt(t) / Math.max(...R.price.filter(([s]) => s <= t).map((p) => p[1]))) * 100);
+  const never = mS.longs.filter((l) => !l.left.length).length;
+  const T = (m) => m.totals;
+  const captions = [
+    [R.from, `${when(R.from)} UTC. USELESS is still climbing.`, `Every hour a trader opens a $100K long on two Percolator markets: one at 20x, one with the settings Sellable gives USELESS at its peak (${mS.maxLeverage.toFixed(1)}x).`],
+    [top[0], `${when(top[0])}: the top, $${top[1].toFixed(4)}. Then it falls.`, "Both markets keep opening a long every hour, until 04:00 the next morning."],
+    [first20, `${when(first20)}: the first 20x long is liquidated, on a ${dropAt(first20)}% dip.`, "With a 2.5% maintenance margin, a dip is enough. Each close sends the maker's hedge out through USELESS's thin exit."],
+    [firstBankrupt, `${when(firstBankrupt)}: a 20x long loses more than its margin. The insurance fund pays the rest.`, "Percolator closes in parts, over several cranks. At 20x the price runs past the margin before the close is done."],
+    [firstS, `${when(firstS)}: Sellable's first liquidation, ${Math.round((firstS - first20) / H)} hours after 20x's.`, `Its ${(mS.liquidationFeeBps / 100).toFixed(2)}% liquidation fee is what selling through USELESS's exit costs, so the fees pay for the unwind.`],
+    [lastEvent + 1800, `20x: the insurance fund paid ${money(T(m20).shortfall)}, and fees fell ${money(-T(m20).net)} short of the cost of selling. Sellable: insurance ${money(T(mS).shortfall)}, ${signed(T(mS).net)} after the exit.`, `Same crash, same longs; only the settings differ. ${never} of Sellable's 23 longs were never liquidated. Percolator's program in LiteSVM, the maker posting $100K of backing per market.`],
+  ].sort((a, b) => a[0] - b[0]);
+
+  // Lanes: one figure per long.
+  const lanes = R.markets.map((m, i) => {
+    const lane = Object.assign(document.createElement("div"), { className: "lane" });
+    lane.style.setProperty("--lc", color[i]);
+    lane.innerHTML = `<h3>${m.label} <small>max ${m.maxLeverage.toFixed(1)}x · maintenance ${(m.maintenanceMarginBps / 100).toFixed(2)}% · fee ${(m.liquidationFeeBps / 100).toFixed(2)}%</small></h3><div class="crowd"></div>
+      <div class="meters"><div><b data-k="liq"></b>longs liquidated</div><div><b data-k="ins"></b>insurance fund paid</div><div><b data-k="net"></b>fees − cost of the exit</div></div>`;
+    const figs = m.longs.map((l) => {
+      const s = svgEl("svg", { viewBox: "0 0 20 40", class: "person", "aria-hidden": "true" });
+      const shape = '<circle cx="10" cy="7" r="5"/><path d="M3 39V21a7 7 0 0 1 14 0v18z"/>';
+      s.innerHTML = `<g class="ghost">${shape}</g><g class="body">${shape}</g><path class="x" d="M3 14L17 34M17 14L3 34"/>`;
+      lane.querySelector(".crowd").append(s);
+      return s;
+    });
+    $("lanes").append(lane);
+    return { m, lane, figs, out: Object.fromEntries([...lane.querySelectorAll("b[data-k]")].map((b) => [b.dataset.k, b])) };
+  });
+
+  const chart = $("chart");
+  let W = 1000, w0 = R.from, w1 = R.to;
+  const ty = (p) => 12 + ((pmax - p) / (pmax - pmin)) * 168;
+  new ResizeObserver(() => { W = chart.clientWidth || 1000; chart.setAttribute("viewBox", `0 0 ${W} 210`); draw(t); }).observe(chart);
+
+  function target(t) {
+    // The camera: wide while the price climbs, close on the playhead during the liquidations, wide at the end.
+    if (t < first20 - H || t > lastEvent + 1800) return [R.from, R.to];
+    const a = Math.max(R.from, t - 10.5 * H);
+    return [a, Math.min(R.to, a + 14 * H)];
+  }
+
+  function draw(t) {
+    const tx = (s) => ((s - w0) / (w1 - w0)) * W;
+    $("line").setAttribute("d", R.price.filter(([s]) => s <= t).map(([s, p], k) => `${k ? "L" : "M"}${tx(s).toFixed(1)},${ty(p).toFixed(1)}`).join(""));
+    $("head").setAttribute("x1", tx(t)); $("head").setAttribute("x2", tx(t));
+    const g = $("grid"); g.replaceChildren();
+    for (let s = Math.ceil(w0 / (6 * H)) * 6 * H; s <= w1; s += 6 * H) {
+      g.append(svgEl("line", { x1: tx(s), x2: tx(s), y1: 0, y2: 186 }));
+      if (tx(s) < W - 100) g.append(Object.assign(svgEl("text", { x: tx(s) + 3, y: 202 }), { textContent: when(s) }));
+    }
+    for (const p of [0.15, 0.2, 0.25, 0.3]) if (p > pmin && p < pmax) {
+      g.append(svgEl("line", { x1: 0, x2: W, y1: ty(p), y2: ty(p) }));
+      g.append(Object.assign(svgEl("text", { x: 4, y: ty(p) - 3 }), { textContent: `$${p.toFixed(2)}` }));
+    }
+    const dots = $("dots"); dots.replaceChildren();
+    lanes.forEach(({ m }, i) => {
+      for (const b of m.bars) if (b.ts <= t) dots.append(svgEl("circle", { cx: tx(b.ts), cy: ty(priceAt(b.ts)) + (i ? 3 : -3), r: 2 + Math.sqrt(b.closed / 4000), fill: color[i], "fill-opacity": 0.8 }));
+    });
+    $("clock").textContent = `${when(t)} UTC`;
+    $("px").textContent = `USELESS $${priceAt(t).toFixed(4)}`;
+    for (const { m, lane, figs, out } of lanes) {
+      m.longs.forEach((l, k) => {
+        const f = figs[k];
+        const left = l.left.filter(([s]) => s <= t).at(-1)?.[1] ?? 1;
+        f.style.opacity = t >= l.ts ? 1 : 0.18;
+        f.querySelector(".body").style.clipPath = `inset(${t >= l.ts ? (1 - left) * 100 : 100}% 0 0 0)`;
+        f.classList.toggle("hit", t >= l.first);
+        f.classList.toggle("bankrupt", l.bankrupt && t >= l.last);
+      });
+      const past = m.bars.filter((b) => b.ts <= t);
+      const net = past.reduce((a, b) => a + b.fees - b.impact, 0);
+      out.liq.textContent = `${m.longs.filter((l) => l.first <= t).length} / ${m.longs.length}`;
+      out.ins.textContent = money(past.reduce((a, b) => a + b.shortfall, 0));
+      out.ins.className = past.some((b) => b.shortfall > 0) ? "neg" : "";
+      out.net.textContent = past.length ? signed(net) : "$0";
+      out.net.className = !past.length ? "" : net < 0 ? "neg" : "pos";
+      lane.classList.toggle("hot", m.bars.some((b) => b.ts <= t && b.ts > t - 0.75 * H));
+    }
+    const c = captions.filter((c) => c[0] <= t).at(-1) ?? captions[0];
+    if ($("caption").dataset.t !== String(c[0])) {
+      $("caption").dataset.t = String(c[0]);
+      $("caption").innerHTML = "";
+      $("caption").append(c[1], Object.assign(document.createElement("small"), { textContent: c[2] }));
+      return true;
+    }
+    return false;
+  }
+
+  // Playback: about 1.2 hours of market time per second, slowed for a moment at each new caption.
+  let t = R.from, playing = false, last = 0, slowUntil = 0;
+  function frame(now) {
+    if (!playing) return;
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    t = Math.min(R.to, t + dt * H * (now < slowUntil ? 0.35 : 1.2));
+    const [a, b] = target(t), k = reduce.matches ? 1 : 0.05;
+    w0 += (a - w0) * k; w1 += (b - w1) * k;
+    if (draw(t) && t > R.from) slowUntil = now + 2500;
+    if (t >= R.to) { playing = false; $("play").textContent = "Play again"; $("finale").hidden = false; w0 = R.from; w1 = R.to; draw(t); return; }
+    requestAnimationFrame(frame);
+  }
+  $("play").addEventListener("click", () => {
+    if (playing) { playing = false; $("play").textContent = "Resume"; return; }
+    if (t >= R.to) { t = R.from; w0 = R.from; w1 = R.to; $("finale").hidden = true; }
+    playing = true; $("play").textContent = "Pause"; last = performance.now();
+    requestAnimationFrame(frame);
+  });
+  $("toDevnet").addEventListener("click", async () => {
+    if (lastQ !== "useless-peak" || $("oi").value !== "250000") { $("oi").value = "250000"; await lookup("useless-peak"); }
+    $("cols").scrollIntoView({ behavior: reduce.matches ? "auto" : "smooth", block: "start" });
+    $("open").focus({ preventScroll: true });
+  });
+  draw(t);
+}
+stage();
 
 $("pick").addEventListener("submit", (e) => { e.preventDefault(); const q = $("q").value.trim(); if (q) lookup(q, true); });
 $("oi").addEventListener("change", () => lookup(lastQ));

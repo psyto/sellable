@@ -31,7 +31,7 @@ price may move per slot, so that one side's open interest can be liquidated thro
 | replay on Percolator in LiteSVM ([`percolator/`](percolator/)) | first version: one long per market, USELESS |
 | keeper (computes and signs each token's numbers) | not started |
 | Solana programs (perp market setup; lending) | not started |
-| app ([`app/`](app/)) | first screen, local: pick a token, see its perp settings and why, open a Percolator market with them on devnet (`node --env-file=.env app/server.ts`) |
+| app ([`app/`](app/)) | first screen, local: the USELESS crash played through both replayed markets (20x and Sellable's settings, `app/replay.json` from `node engine/export-replay.ts`); pick a token, see its perp settings and why, open a Percolator market with them on devnet (`node --env-file=.env app/server.ts`) |
 
 First replay (`npm run replay`): USELESS fell 45% between 09-05 17:00 and 09-06 09:00 UTC.
 With $250K of open interest allowed, the model sets maintenance margin at 23%, initial margin at
