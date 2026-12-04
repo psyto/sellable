@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="open-token" content="">
 <title>Sellable · perp settings from what you can sell</title>
 <style>
   :root {
@@ -167,13 +168,16 @@ const usd = (x) => x >= 1 ? `$${x.toLocaleString("en-US", { maximumFractionDigit
 const money = (x) => `$${Math.round(x).toLocaleString("en-US")}`;
 let current = null;
 let lastQ = "useless-peak";
+// Static copy (GitHub Pages, no server): the recorded USELESS case and the recorded devnet run only.
+let STATIC = false;
 
 async function lookup(q, fresh = false) {
   lastQ = q;
-  $("status").textContent = q === "useless-peak" ? "Loading the recorded case…" : "Fetching pools and 7 days of 5-minute bars from Coingecko, and measuring the exit on Jupiter (about 15 s)…";
+  $("status").textContent = q === "useless-peak" ? "Loading the recorded case…" : "Fetching pools and 7 days of 5-minute bars from CoinGecko, and measuring the exit on Jupiter (about 15 s)…";
   $("open").disabled = true;
+  if (STATIC && q !== "useless-peak") { $("status").textContent = "Looking up today's tokens needs the local server and a CoinGecko key (see the README)."; return; }
   try {
-    const r = await fetch(`/api/token?q=${encodeURIComponent(q)}&oi=${$("oi").value}${fresh ? "&fresh=1" : ""}`);
+    const r = await fetch(STATIC ? `static/peak-${$("oi").value}.json` : `api/token?q=${encodeURIComponent(q)}&oi=${$("oi").value}${fresh ? "&fresh=1" : ""}`);
     const v = await r.json();
     if (!r.ok) throw new Error(v.error);
     current = v;
@@ -191,7 +195,7 @@ function render(v) {
   $("name").textContent = v.meta.name;
   $("price").textContent = usd(v.meta.priceUsd);
   $("stopline").hidden = !p.stop;
-  $("stopline").textContent = p.stop ? `No market: ${{ "mint-authority": "the mint authority is live", "freeze-authority": "the freeze authority is live", holders: "the top 10 holders own more than half", thin: "less than $10K can be sold within 5% impact" }[p.stop]}` : "";
+  $("stopline").textContent = p.stop ? `No market: ${{ "mint-authority": "the mint authority is live", "freeze-authority": "the freeze authority is live", holders: v.meta.top10Share == null ? "CoinGecko has no holder data for it" : "the top 10 holders own more than half", thin: "less than $10K can be sold within 5% impact" }[p.stop]}` : "";
   $("lev").textContent = p.stop ? "–" : `${p.maxLeverage.toFixed(1)}x`;
   $("mm").textContent = pct(p.maintenanceMarginBps);
   $("im").textContent = pct(p.initialMarginBps);
@@ -200,10 +204,10 @@ function render(v) {
   $("dt").textContent = v.dt ? `${v.dt} slots` : "–";
   const why = [
     p.exit.router != null
-      ? `Exit: ${money(p.exit.width)} of ${v.meta.symbol} can be sold right now through Jupiter for at most 5% average loss (estimates from Coingecko: pools ${money(p.exit.reserves)}, trading ${p.exit.trades ? money(p.exit.trades) : "n/a"}).`
+      ? `Exit: ${money(p.exit.width)} of ${v.meta.symbol} can be sold right now through Jupiter for at most 5% average loss (estimates from CoinGecko: pools ${money(p.exit.reserves)}, trading ${p.exit.trades ? money(p.exit.trades) : "n/a"}).`
       : `Exit: ${money(p.exit.width)} could be sold across ${v.meta.symbol}'s pools for at most 5% average loss (pool depth rebuilt from trades ${money(p.exit.reserves)}, trading ${p.exit.trades ? money(p.exit.trades) : "n/a"}).`,
     `Liquidation fee ${pct(p.liquidationFeeBps)}: selling the whole ${money(p.oiCapUsd)} cap through that exit costs ${(p.liquidationImpact * 100).toFixed(2)}%, plus 0.25% for liquidators.`,
-    `Maintenance margin: the 1-in-100 fall of comparable tokens over ${p.liquidationHours} h (${(v.why.crashOverLiquidation * 100).toFixed(2)}%) plus the fee.`,
+    `Maintenance margin: the 1-in-100 fall of 33 listed Solana tokens (the same set for every token) over ${p.liquidationHours} h (${(v.why.crashOverLiquidation * 100).toFixed(2)}%) plus the fee.`,
     `Initial margin adds the 1-in-100 fall over the 1 h oracle delay (${(v.why.crashOverDelay * 100).toFixed(2)}%).`,
     `Percolator refuses a market whose price can move past maintenance margin between two cranks: cap × interval + fee must stay under it, so the market must be cranked every ${v.dt} slots (${(v.dt * 0.4).toFixed(0)} s).`,
   ];
@@ -218,13 +222,15 @@ function render(v) {
   ];
   for (const r of rows) $("cmp").append(Object.assign(document.createElement("tr"), { innerHTML: r.map((c) => `<td>${c}</td>`).join("") }));
   $("open").disabled = !!p.stop || !v.dt || !devnetReady;
-  $("steps").replaceChildren();
+  if (!STATIC) $("steps").replaceChildren();
 }
 
 let devnetReady = false;
 async function devnet() {
+  let d;
+  try { const r = await fetch("api/devnet"); d = r.ok && (await r.json()); } catch {}
+  if (!d) return recordedRun();
   try {
-    const d = await (await fetch("/api/devnet")).json();
     devnetReady = d.ready && d.sol > 0.3;
     $("devnet").textContent = d.ready
       ? `Program ${d.program.slice(0, 6)}…, payer ${d.payer.slice(0, 6)}… with ${d.sol.toFixed(2)} SOL (about 0.16 SOL per market). Opens the market, deposits, then tries a 20x long and a long at the market's own maximum.`
@@ -232,11 +238,28 @@ async function devnet() {
   } catch { $("devnet").textContent = "devnet unreachable"; }
 }
 
+async function recordedRun() {
+  STATIC = true;
+  $("q").disabled = true;
+  $("q").placeholder = "Today's tokens: local server only (README)";
+  $("pick").querySelector("button[type=submit]").disabled = true;
+  $("open").hidden = true;
+  const d = await (await fetch("static/devnet.json")).json();
+  const ex = (kind, id) => `https://explorer.solana.com/${kind}/${id}?cluster=devnet`;
+  $("devnet").replaceChildren(
+    "On 4 Dec 2026 a market with USELESS's peak settings ($250K cap) was opened on Percolator's program on devnet: ",
+    Object.assign(document.createElement("a"), { href: ex("address", d.market), target: "_blank", rel: "noopener", textContent: `${d.market.slice(0, 6)}…` }),
+    ". Each step below links its transaction. Opening a new market needs the local server.",
+  );
+  $("steps").replaceChildren();
+  for (const s of d.steps) addStep(s.ok ? `ok ${s.step} ${ex("tx", s.sig)}` : `FAIL ${s.step}  ${s.error}`);
+}
+
 $("open").addEventListener("click", async () => {
   if (!current) return;
   $("open").disabled = true;
   $("steps").replaceChildren();
-  const r = await fetch(`/api/open?key=${encodeURIComponent(current.key)}`, { method: "POST" });
+  const r = await fetch(`api/open?key=${encodeURIComponent(current.key)}`, { method: "POST", headers: { "x-open-token": document.querySelector("meta[name=open-token]").content } });
   if (!r.ok) { $("steps").append(Object.assign(document.createElement("li"), { className: "fail", textContent: (await r.json()).error })); return; }
   const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
   let buf = "";
@@ -268,7 +291,7 @@ function addStep(line) {
     li.textContent = line;
   }
   $("steps").append(li);
-  li.scrollIntoView({ block: "nearest" });
+  $("steps").scrollTop = $("steps").scrollHeight;
 }
 
 // ---- The crash replay (app/replay.json, from node engine/export-replay.ts) ----
@@ -280,7 +303,7 @@ const signed = (x) => `${x < 0 ? "−" : "+"}$${Math.abs(Math.round(x)).toLocale
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 
 async function stage() {
-  const R = await (await fetch("/replay.json")).json();
+  const R = await (await fetch("replay.json")).json();
   const prices = R.price.map((p) => p[1]);
   const pmin = Math.min(...prices) * 0.98, pmax = Math.max(...prices) * 1.02;
   const top = R.price.reduce((a, b) => (b[1] > a[1] ? b : a));

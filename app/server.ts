@@ -16,14 +16,12 @@
 import { createServer, type ServerResponse } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
-import { perpSettings, type Inputs, type Perp } from "../engine/model.ts";
-import { liveInputs, type TokenMeta } from "../engine/live.ts";
+import { liveInputs } from "../engine/live.ts";
+import { makeView, uselessPeak, OI_CAPS, DEFAULT_OI_CAP, type Source, type View } from "./view.ts";
 
 const PORT = Number(process.env.PORT ?? 8787);
-const OI_CAPS = [50_000, 100_000, 250_000, 1_000_000];
-const DEFAULT_OI_CAP = 250_000;
-const MAX_DT = 150; // slots a market may go without a crank: about a minute
 const HOME = homedir();
 const PERCOLATOR_DIR = process.env.PERCOLATOR_DIR ?? `${HOME}/src/percolator-prog-121d`;
 const PROGRAM = process.env.SELLABLE_PROGRAM ?? "6UaTUmG5krhPrBpNDKbkEXQvqAcMmuW9UPQ8pyAHFCbC";
@@ -31,59 +29,14 @@ const KEY = process.env.SELLABLE_KEY ?? `${HOME}/.config/solana/sellable-devnet.
 const RPC = "https://api.devnet.solana.com";
 const BIN = `${PERCOLATOR_DIR}/target/release/examples/sellable_devnet`;
 
-type View = {
-  key: string;
-  meta: TokenMeta;
-  at: number;
-  perp: Perp;
-  dt: number; // crank interval the envelope allows, capped at MAX_DT
-  priceE6: number;
-  // Maintenance margin = crash quantile over the liquidation time + fee; initial adds the crash
-  // quantile over the oracle delay (engine/model.ts perpSettings).
-  why: { crashOverLiquidation: number; crashOverDelay: number };
-};
 const views = new Map<string, View>();
 // Inputs per token, so that changing the open-interest cap does not fetch again.
-const inputsCache = new Map<string, { meta: TokenMeta; inputs: Inputs; at: number }>();
+const inputsCache = new Map<string, Source>();
 
 function view(q: string, oiCap: number): View {
-  const { meta, inputs, at } = inputsCache.get(q)!;
-  const key = `${q}@${oiCap}`;
-  const perp = perpSettings(inputs, oiCap);
-  // Percolator's envelope: cap × dt + liquidation fee must stay inside the maintenance margin.
-  const room = perp.maintenanceMarginBps - perp.liquidationFeeBps - 1;
-  const dt = perp.stop ? 0 : Math.max(0, Math.min(MAX_DT, Math.floor(room / perp.maxPriceMoveBpsPerSlot)));
-  const fee = perp.liquidationFeeBps;
-  const v: View = {
-    key,
-    meta,
-    at,
-    perp,
-    dt,
-    priceE6: Math.max(1, Math.round(meta.priceUsd * 1e6)),
-    why: {
-      crashOverLiquidation: (perp.maintenanceMarginBps - fee) / 10_000,
-      crashOverDelay: (perp.initialMarginBps - perp.maintenanceMarginBps) / 10_000,
-    },
-  };
-  views.set(key, v);
+  const v = makeView(q, inputsCache.get(q)!, oiCap);
+  views.set(v.key, v);
   return v;
-}
-
-async function uselessPeak() {
-  const c = await import("../engine/useless-case.ts");
-  const inputs = c.inputsAt(c.PEAK);
-  const meta: TokenMeta = {
-    address: "Dz9mQ9NzkBcCsuGPFJ3r1bS4wgqKMHBPiVuniW8Mbonk",
-    name: "useless coin (recorded: the peak, 5 Sep 2026 17:00 UTC)",
-    symbol: "USELESS",
-    imageUrl: null,
-    priceUsd: inputs.bars5m.at(-1)![4],
-    holders: null,
-    top10Share: inputs.top10Share,
-    mainPool: c.poolsNow[0].address,
-  };
-  return { meta, inputs, at: c.PEAK };
 }
 
 const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -150,12 +103,20 @@ function send(res: ServerResponse, status: number, body: unknown) {
 
 const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
+// Opening a market spends SOL, so only this server's own page may ask for it: the page carries a
+// token made at start-up, and requests must come to and from localhost (no other site, no DNS
+// rebinding).
+const OPEN_TOKEN = randomBytes(16).toString("hex");
+const LOCAL = [`localhost:${PORT}`, `127.0.0.1:${PORT}`];
+
 createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
+  if (!LOCAL.includes(req.headers.host ?? "")) return send(res, 403, { error: "open the screen at http://localhost" });
   try {
     if (req.method === "GET" && url.pathname === "/") {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-      return res.end(readFileSync(new URL("./index.html", import.meta.url)));
+      const page = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+      return res.end(page.replace('<meta name="open-token" content="">', `<meta name="open-token" content="${OPEN_TOKEN}">`));
     }
     if (req.method === "GET" && url.pathname === "/replay.json") {
       // The recorded crash replay (node engine/export-replay.ts).
@@ -175,6 +136,10 @@ createServer(async (req, res) => {
     }
     if (req.method === "GET" && url.pathname === "/api/devnet") return send(res, 200, await devnetStatus());
     if (req.method === "POST" && url.pathname === "/api/open") {
+      const origin = req.headers.origin ?? "";
+      if (req.headers["x-open-token"] !== OPEN_TOKEN || !LOCAL.some((h) => origin === `http://${h}`)) {
+        return send(res, 403, { error: "only this screen can open markets" });
+      }
       // Only settings the server computed itself are sent to devnet.
       const v = views.get(url.searchParams.get("key") ?? "");
       if (!v) return send(res, 404, { error: "look the token up first" });

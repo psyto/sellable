@@ -1,4 +1,4 @@
-// Fetch replay data from the free GeckoTerminal API (Coingecko's onchain data, no key).
+// Fetch replay data from the free GeckoTerminal API (CoinGecko's onchain data, no key).
 // The free API serves only the past 180 days, so run this before a case ages out.
 //
 // Usage: node scripts/fetch-free-data.mjs [case]   (default: useless)

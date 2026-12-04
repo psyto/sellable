@@ -1,0 +1,79 @@
+// Fetch the comparison cohort's daily bars from the free GeckoTerminal API (no key): for each
+// token, its deepest pool's daily closes. The crash quantiles (engine/model.ts crashQuantile)
+// read them; the replay cuts them at its own time, so nothing later leaks in.
+//
+// Usage: node scripts/fetch-cohort.mjs        -> data/raw/d_<SYMBOL>.json (git-ignored)
+//
+// The free API serves the last 180 days only, so a fetch on another day gives another window and
+// slightly different quantiles. The numbers in the docs use the bars fetched on 3 Dec 2026.
+
+import { mkdir, writeFile } from "node:fs/promises";
+
+const BASE = "https://api.geckoterminal.com/api/v2";
+// Listed Solana tokens with pools over $100K on 3 Dec 2026. No dead pools yet (that needs the
+// paid API's pool search by creation time).
+const COHORT = [
+  ["ACT", "GJAFwWjJ3vnTsrQVabjBVK2TYB1YtRCQXRDfDgUnpump"],
+  ["AI16Z", "HeLp6NuQkmYB4pYWo2zYs22mESHXPQYzXbB8n4V98jwC"],
+  ["ALCH", "HNg5PYJmtqcmzXrv6S9zP1CDKk5BgDuyFBxbvNApump"],
+  ["ARC", "61V8vBaqAGMpgDQi4JcAwo1dmBGHsyhzodcPqnEVpump"],
+  ["BOME", "ukHH6c7mMyiWCf1b9pnWe25TSpkDDt3H5pQZgZ74J82"],
+  ["CHILLGUY", "Df6yfrKC8kZE3KNkrHERKzAetSxbrWeniQfyJY4Jpump"],
+  ["CLOUD", "CLoUDKc4Ane7HeQcPpE3YHnznRxhMimJ4MyaUqyHFzAu"],
+  ["DRIFT", "DriFtupJYLTosbwoN8koMbEYSx54aFAVLddWsbksjwg7"],
+  ["FARTCOIN", "9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump"],
+  ["FWOG", "A8C3xuqscfmyLrte3VmTqrAq8kgMASius9AFNANwpump"],
+  ["GOAT", "CzLSujWBLFsSjncfkh59rUFqvafWcY5tzedWJSuypump"],
+  ["GRASS", "Grass7B4RdKfBCjTKgSqnXkqjwiGvQyFbuSCUJr3XXjs"],
+  ["GRIFFAIN", "KENJSUYLASHUMfHyy5o4Hp2FdNqZg1AsUPhfH2kYvEP"],
+  ["HOUSE", "4UMZhe2DXEtp2Ak6aFcR3niddx2A2N1zATQEoQ36N6Vc"],
+  ["JELLYJELLY", "FeR8VBqNRSUD5NtXAj2n3j1dAHkZHfyDktKuLXD4pump"],
+  ["KMNO", "KMNo3nJsBXfcpJTVhZcXLW7RmTwTt4GVFE7suUBo9sS"],
+  ["KORI", "2Juy2VpY8kiGzaAF5NL77sGh9fVQbDmAJEwknYaUHqv2"],
+  ["LAUNCHCOIN", "Ey59PH7Z4BFU4HjyKnyMdWt5GGN76KazTAwQihoUXRnk"],
+  ["MELANIA", "FUAfBo2jgks6gB4Z4LfZkqSZgzNucisEHqnNebaRxM1P"],
+  ["MEW", "MEW1gQWJ3nEXg2qgERiKu7FAFj79PHvQVREQUzScPP5"],
+  ["MICHI", "AywAYdNJnSLSXwKWYxDciPjqGRnwp4iZdQptuuQTpump"],
+  ["MOODENG", "ED5nyyWEzpPPiWimP8vYm7sD7TD3LAt3Q3gRTWHzPJBY"],
+  ["PENGU", "2zMMhcVQEXDtdE6vsFS7S7D5oUodfJHE8vd1gnBouauv"],
+  ["PIPPIN", "Dfh5DzRgSvvCFDoYc2ciTkMrbDfRKybA4SoFbPmApump"],
+  ["PNUT", "2qEHjDLDLbuBgRYvsxhc5D6uDWAivNFZGan56P1tpump"],
+  ["POPCAT", "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr"],
+  ["PUMP", "pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn"],
+  ["RAY", "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R"],
+  ["SPX", "J3NKxxXZcnNiMjKw9hYb2K4LUxgwB6t1FtPtQVsv3KFr"],
+  ["SWARMS", "74SBV4zDXxTRgv1pEMoECskKBkZHc2yGPnc7GYVepump"],
+  ["TNSR", "TNSRxcUxoT9xBG3de7PiJyTDYu7kskLqcpddxnEJAS6"],
+  ["TROLL", "5UUH9RTDiSpq6HKS6bp4NdU9PNJpXRXuiw6ShBTBhgH2"],
+  ["TRUMP", "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN"],
+  ["USELESS", "Dz9mQ9NzkBcCsuGPFJ3r1bS4wgqKMHBPiVuniW8Mbonk"],
+  ["VINE", "6AJcP7wuLwmRYLBNbi825wgguaPsWzPBEHcHndpRpump"],
+  ["WIF", "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm"],
+  ["ZBCN", "ZBCNpuD7YMXzTHB2fhGkGi78MNsHGLRXUhRewNRm9RU"],
+  ["ZEREBRO", "8x5VqbHA8D7NkD52uNuS5nnt3PwA8pLD34ymskeSo2Wn"],
+];
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function get(path) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const res = await fetch(BASE + path, { headers: { Accept: "application/json;version=20230302" } });
+    await sleep(2500); // stay well under the free limit (30 calls/min)
+    if (res.status === 429) {
+      await sleep(30000);
+      continue;
+    }
+    if (!res.ok) throw new Error(`${res.status} ${path}: ${(await res.text()).slice(0, 200)}`);
+    return res.json();
+  }
+  throw new Error(`rate limited: ${path}`);
+}
+
+await mkdir("data/raw", { recursive: true });
+for (const [symbol, mint] of COHORT) {
+  const pools = await get(`/networks/solana/tokens/${mint}/pools?page=1`);
+  const deepest = pools.data.sort((a, b) => Number(b.attributes.reserve_in_usd) - Number(a.attributes.reserve_in_usd))[0];
+  if (!deepest) { console.log(symbol, "no pool"); continue; }
+  const bars = await get(`/networks/solana/pools/${deepest.attributes.address}/ohlcv/day?limit=1000&currency=usd&token=base`);
+  await writeFile(`data/raw/d_${symbol}.json`, JSON.stringify(bars));
+  console.log(symbol, bars.data.attributes.ohlcv_list.length, "days");
+}

@@ -20,7 +20,7 @@ const round = (x: number) => Math.round(x * 100) / 100;
 const markets = MARKETS.map(({ file, label }) => {
   const r: Result = JSON.parse(readFileSync(file, "utf8"));
   const c = costs(r);
-  const longs = r.ledgers.map((l) => {
+  const longs = r.ledgers!.map((l) => {
     const q0 = -Number(l.before.maker_q);
     const events = r.liquidations.filter((e) => e.entry_index === l.entry_index);
     return {

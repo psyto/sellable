@@ -41,10 +41,15 @@ export type Result = {
   longs_opened: number;
   insurance_end: string;
   liquidations: Event[];
-  ledgers: { entry_index: number; before: { maker_q: string; price: number } }[];
+  // Each long's own market before and after it (the runs from fd8c0c8 on record them).
+  ledgers?: { entry_index: number; before: { maker_q: string; price: number; insurance: string }; after: { insurance: string } }[];
 };
 
-/** One 5-minute bar with closes in it. Fees are split over the bar's closes by notional. */
+/**
+ * One 5-minute bar with closes in it. Fees: each long's are what its own market's insurance fund
+ * gained plus the long's shortfall (a bankrupt long pays none), spread over that long's closes by
+ * notional. Runs without ledgers spread the total over all closes by notional instead.
+ */
 export type BarCost = { ts: number; closed: number; impact: number; fees: number; shortfall: number };
 
 const exitAt = new Map<number, number>();
@@ -58,6 +63,7 @@ export function costs(r: Result) {
   let lagged = 0;
   let onRise = 0;
   const lossByLong = new Map<number, number>();
+  const closedByLong = new Map<number, number>();
   const lastTs = new Map<number, number>();
   const byBar = new Map<number, BarCost>();
   const bar = (ts: number) => {
@@ -72,6 +78,7 @@ export function costs(r: Result) {
     if (e.oracle_price_e6 > e.entry_price_e6) onRise += x;
     const loss = (units * (e.entry_price_e6 - e.oracle_price_e6)) / ATOMS_PER_USD;
     lossByLong.set(e.entry_index, (lossByLong.get(e.entry_index) ?? 0) + loss);
+    closedByLong.set(e.entry_index, (closedByLong.get(e.entry_index) ?? 0) + x);
     lastTs.set(e.entry_index, e.ts);
     bar(e.ts).closed += x;
   }
@@ -79,10 +86,12 @@ export function costs(r: Result) {
   const margin = (NOTIONAL_USD * r.im_bps) / 10_000 + NOTIONAL_USD / 100;
   let shortfall = 0;
   const bankrupt = new Set<number>();
+  const shortByLong = new Map<number, number>();
   for (const [i, loss] of lossByLong) {
     if (loss > margin) {
       shortfall += loss - margin;
       bankrupt.add(i);
+      shortByLong.set(i, loss - margin);
       bar(lastTs.get(i)!).shortfall += loss - margin;
     }
   }
@@ -93,7 +102,17 @@ export function costs(r: Result) {
     impact += b.impact;
   }
   const fees = Number(r.insurance_end) / ATOMS_PER_USD + shortfall;
-  for (const b of byBar.values()) b.fees = closed ? (fees * b.closed) / closed : 0;
+  if (r.ledgers) {
+    const feesByLong = new Map(
+      r.ledgers.map((l) => [l.entry_index, (Number(l.after.insurance) - Number(l.before.insurance)) / ATOMS_PER_USD + (shortByLong.get(l.entry_index) ?? 0)])
+    );
+    for (const e of r.liquidations) {
+      const x = ((Number(e.closed_q) / POS_SCALE) * e.oracle_price_e6) / ATOMS_PER_USD;
+      bar(e.ts).fees += ((feesByLong.get(e.entry_index) ?? 0) * x) / closedByLong.get(e.entry_index)!;
+    }
+  } else {
+    for (const b of byBar.values()) b.fees = closed ? (fees * b.closed) / closed : 0;
+  }
   return {
     closed,
     lagged,

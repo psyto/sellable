@@ -1,4 +1,4 @@
-// Fetch trade samples for the replay from Coingecko's paid onchain API (Analyst plan or above).
+// Fetch trade samples for the replay from CoinGecko's paid onchain API (Analyst plan or above).
 // Solana pools have no liquidity-event history in the API, so the replay rebuilds each
 // constant-product pool's depth from its trades (engine/model.ts, impliedTokenSideUsd).
 //

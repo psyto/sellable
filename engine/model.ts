@@ -133,17 +133,16 @@ export function drawdowns(dailyBarsByToken: Bar[][], days: number): number[] {
  * a stand-in until intraday cohort data is in. Capped at 1.
  */
 export function crashQuantile(cohort: Bar[][], days: number, alpha: number): number {
-  // No sample that long (or no cohort): assume the worst rather than return NaN.
   const at = (n: number) => {
     const dd = drawdowns(cohort, n);
-    return dd.length ? quantile(dd, 1 - alpha) : 1;
+    return dd.length ? quantile(dd, 1 - alpha) : NaN;
   };
-  if (days < 1) return Math.min(1, at(1) * Math.sqrt(Math.max(days, 0)));
   // Daily bars only give whole days; interpolate between them.
   const lo = Math.floor(days);
   const hi = Math.ceil(days);
-  const q = lo === hi ? at(lo) : at(lo) + (at(hi) - at(lo)) * (days - lo);
-  return Math.min(1, q);
+  const q = days < 1 ? at(1) * Math.sqrt(Math.max(days, 0)) : lo === hi ? at(lo) : at(lo) + (at(hi) - at(lo)) * (days - lo);
+  // No sample that long (or no cohort): assume the worst, also under a day, rather than scale it.
+  return Number.isFinite(q) ? Math.min(1, q) : 1;
 }
 
 export type Inputs = {

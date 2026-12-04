@@ -90,7 +90,7 @@ sellable-12h+backing     3.7x     23          19    $901,842          $0 (0)    
 - **closed on a rise**: notional closed while the price was above the long's entry: open profit
   does not count as margin without backing from the losing side (the rows without `+backing`
   post none).
-- **fees − impact**: whether the market's liquidation fees cover what the exit actually costs.
+- **fees − impact**: whether the market's liquidation fees cover the modelled cost of the exit (an estimate from the pools' depth at the time, not executed trades).
 - `+backing`: the maker posts $100K of counterparty backing per market on the short side's
   domain (`SELLABLE_BACKING=100000000`), so a long's open profit counts as margin. No long is
   closed on a rise any more; with Sellable's settings 4 of the 23 longs are never liquidated, and

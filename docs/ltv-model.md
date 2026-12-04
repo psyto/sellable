@@ -1,11 +1,11 @@
 # LTV model (draft, 2 Dec 2026)
 
-How Sellable turns Coingecko data into a loan-to-value for one long-tail Solana token. The
+How Sellable turns CoinGecko data into a loan-to-value for one long-tail Solana token. The
 formulas are coded in `engine/model.ts`; numbers in the worked example are illustrative.
 
 ## Inputs
 
-From Coingecko, per token: every pool and its `reserve_in_usd`, minute OHLCV per pool, top
+From CoinGecko, per token: every pool and its `reserve_in_usd`, minute OHLCV per pool, top
 holders, mint and freeze authority. For the cohort: the same for comparable tokens, including
 pools that no longer trade.
 
@@ -57,7 +57,7 @@ depth (WIF, MOODENG) and falls short where depth is spread over venues it does n
 are conservative; the replay's peak setting (`E_res` rebuilt from trades, $154K) is therefore a
 lower bound.
 
-**Past reserves.** Coingecko keeps no liquidity-event history for Solana pools, only today's
+**Past reserves.** CoinGecko keeps no liquidity-event history for Solana pools, only today's
 `reserve_in_usd`. For a constant-product pool the reserve at any past time can be rebuilt from its
 trades. Adding `dx` tokens to a pool holding `B` moves the log price by about `-2·dx/B`, and a
 trade's average price before the fee is the geometric mean of the prices before and after it, so
@@ -94,16 +94,19 @@ LTV       = max(0, min(LTV_vol, LTV_crash))
 `LTV_vol` is SmartLTV's formula. `LTV_crash` replaces a fixed crash assumption (Chaos Labs uses
 −50% / −35% / −15% by market-cap tier) with what similar tokens actually did. Keeping dead pools
 in the cohort puts rugs and abandoned tokens into the tail instead of dropping them as missing
-data. The cohort is grouped by token age, exit-width band, holder concentration and DEX.
+data. The plan is to group the cohort by token age, exit-width band, holder concentration and DEX.
+**What the code does today:** one cohort for every token, 33 listed Solana tokens whose pools
+held over $100K on 3 Dec 2026 (`scripts/fetch-cohort.mjs`), the token itself left out, no dead
+pools yet. Being survivors, they likely understate the tail.
 
 ## Worked example
 
 Pools paired with SOL/USDC hold $200K in total, `β = 0.10`.
 
-- `E(0.1) = 200K × 0.1 / 0.9 ≈ $22K` per day.
-- For `D = $50K`, `T ≈ 2.27` days.
-- With `σ_d = 0.15` and `c = 2`: `LTV_vol = e^(-0.45) - 0.1 ≈ 0.54`.
-- If 1% of similar tokens fell more than 70% over 2.3 days: `LTV_crash = 1 - 0.70 - 0.10 = 0.20`.
+- The token side of those pools is half, $100K, so `E(0.1) = 100K × 0.1 / 0.9 ≈ $11.1K` per day.
+- For `D = $50K`, `T ≈ 4.5` days.
+- With `σ_d = 0.15` and `c = 2`: `LTV_vol = e^(-0.64) - 0.1 ≈ 0.43`.
+- If 1% of similar tokens fell more than 70% over 4.5 days: `LTV_crash = 1 - 0.70 - 0.10 = 0.20`.
 - **LTV = 0.20.** The crash side decides.
 
 ## Perp settings from the same numbers
@@ -167,7 +170,7 @@ recomputed on chain from `σ_d`, `E` and `D` in fixed point as a cross-check.
   crash, and token-to-token pairs fall with the token. `Σ` is an upper bound.
 - **σ misses jumps**, which is why `LTV_crash` exists; but `Q_α` moves a lot with how the cohort
   is defined and how small it is, and survivorship in the data source still matters.
-- **The price comes from the same thin pools** used to measure the exit, and Coingecko has its own
+- **The price comes from the same thin pools** used to measure the exit, and CoinGecko has its own
   delay and pools it does not track.
 - **Liquidators need a margin.** If all of `β` goes to price impact they earn nothing, so `E`
   should be measured at some `L < β`.

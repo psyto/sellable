@@ -56,13 +56,14 @@ function readPoolsPrice(): number {
 }
 
 export function inputsAt(t: number): Inputs {
-  const bars5m = combined.filter((b) => b[0] <= t && b[0] > t - 7 * 86400);
+  // Only bars that had closed by t: a bar is stamped with its opening time.
+  const bars5m = combined.filter((b) => b[0] + 300 <= t && b[0] > t - 7 * 86400);
   const p = bars5m.at(-1)![4];
   const pools: Pool[] = poolsNow.map((pool) => ({
     ...pool,
     reserveUsd: reserveFromTrades(pool.address, t) || pool.reserveUsd * Math.sqrt(p / pNowFromPools),
   }));
-  const cohort = [...cohortAll.values()].map((bars) => bars.filter((b) => b[0] < t));
+  const cohort = [...cohortAll.values()].map((bars) => bars.filter((b) => b[0] + 86400 <= t));
   return { pools, bars5m, cohort, mintAuthority: false, freezeAuthority: false, top10Share: 0.3 };
 }
 

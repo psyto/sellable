@@ -1,143 +1,137 @@
 # Sellable
 
-**Borrow against what you can actually sell.**
+**Perp settings for any Solana token, from how much of it can actually be sold.**
 
-A long-tail token can be worth $50K on paper and still fetch only $8K if you try to sell it. Most
-lenders either refuse such tokens or set their loan-to-value by hand. Sellable sets it from data,
-token by token:
+Anyone can now open a perp market on a long-tail token: [Percolator](https://github.com/aeyakovenko/percolator-prog)
+takes a margin, a liquidation fee and a price cap per slot, and runs the market. What it cannot
+tell you is which numbers to give it. A token can show $50K of liquidity and still fetch $8K when a
+liquidated position has to be sold. Set 20x on it, and when it crashes the liquidations come too
+late, the insurance fund pays for bankrupt longs, and the liquidation fees do not cover what
+unwinding costs.
 
-1. **Exit width**: how much of the token can be sold across every DEX pool on Solana while losing
-   no more than a set amount to price impact.
-2. **Crash base rate**: how far tokens that looked like this one have fallen over the time it
-   would take to sell, counting the ones whose pools have since died.
-3. **Hard stops**: no loan at all while the mint or freeze authority is live, or while a few
-   wallets hold most of the supply.
+Sellable sets those numbers token by token, from data:
 
-The loan limit is the smaller of what these allow, and every input behind it is on screen. The
-same numbers set a perp market: maintenance and initial margin, liquidation fee and how far the
-price may move per slot, so that one side's open interest can be liquidated through the exit.
+1. **Exit width**: how much of the token can be sold right now for at most 5% average loss,
+   measured on Jupiter's router (and estimated from every pool's reserves and trading, from
+   CoinGecko's onchain API).
+2. **Crash base rate**: the 1-in-100 fall of 33 listed Solana tokens over the time Percolator takes to
+   liquidate (12 hours) and over the oracle delay (1 hour).
+3. **Hard stops**: no market while the mint or freeze authority is live, while the top 10 holders
+   own more than half, or while less than $10K can be sold within the loss limit.
 
-> Work in progress for the Coingecko API × Superteam **Long Tail** hackathon (1–15 Dec 2026),
-> Trading & Financial Markets track. Everything in this repository was written from 1 Dec 2026.
-> Unaudited. Do not use real funds.
-
-## Status
-
-| part | state |
+| Percolator setting | Sellable sets it to |
 |---|---|
-| shared model: exit width, crash base rate, lending LTV, perp settings, pool depth from trades ([`engine/model.ts`](engine/model.ts)) | first version, 13 tests |
-| crash replay ([`engine/replay.ts`](engine/replay.ts)) | runs on USELESS; the main pool's past depth is rebuilt from its trades |
-| liquidity history check ([`scripts/check-liquidity-history.mjs`](scripts/check-liquidity-history.mjs)) | run 3 Dec: no liquidity events for Solana pools; trades are available |
-| replay on Percolator in LiteSVM ([`percolator/`](percolator/)) | first version: one long per market, USELESS |
-| keeper (computes and signs each token's numbers) | not started |
-| Solana programs (perp market setup; lending) | not started |
-| app ([`app/`](app/)) | first screen, local: the USELESS crash played through both replayed markets (20x and Sellable's settings, `app/replay.json` from `node engine/export-replay.ts`); pick a token, see its perp settings and why, open a Percolator market with them on devnet (`node --env-file=.env app/server.ts`) |
+| liquidation fee | the cost of selling the whole open-interest cap through the exit, plus 0.25% for liquidators |
+| maintenance margin | the crash over the liquidation time, plus the fee |
+| initial margin | maintenance plus the crash over the oracle delay (max leverage = 1 / initial) |
+| price cap per slot, crank interval | the largest pair that Percolator's solvency envelope accepts |
 
-First replay (`npm run replay`): USELESS fell 45% between 09-05 17:00 and 09-06 09:00 UTC.
-With $250K of open interest allowed, the model sets maintenance margin at 23%, initial margin at
-27% (3.7x) and a liquidation fee of 8.1%. A $100K long opened at the peak:
+Live (static copy): https://psyto.github.io/sellable/ (the crash replay, USELESS's settings at
+its peak, and the devnet run with every transaction).
 
-| market | margin | outcome |
-|---|---|---|
-| 20x (IM 5%, MM 2.5%) | $5,000 | liquidated at −2.4%, 3.2% impact, **$1,045 shortfall** for the insurance fund |
-| Sellable's settings | $27,070 | liquidated at −6.9%, 3.1% impact, trader keeps $9,796, **insurance pays $0** |
+> Built for the Solana Foundation **Perps and Prediction Markets** hackathon (Dec 2026). The exit
+> and crash model is shared with a lending version for the CoinGecko × Superteam **Long Tail**
+> hackathon; everything in this repository was written from 1 Dec 2026. Unaudited. Devnet only.
 
-**Past pool depth.** Coingecko has no liquidity-event history for Solana pools ("Liquidity events
-are not tracked for this network or DEX"), so Sellable rebuilds a constant-product pool's depth
-from its trades: between two consecutive trades in the same direction, the log of the average
-price moves by `-(tokens added) / B`, which gives the pool's token side `B` (`impliedTokenSideUsd`). Checked
-against today's published reserve of the main USELESS pool on Raydium: $2.566M rebuilt from 15
-minutes of trades, $2.569M published.
+## What it showed: the USELESS crash on Percolator
 
-What it showed: through the 45% fall the Raydium pool stayed between $4.7M and $5.2M. Its LPs did
-not leave during the crash, so in this case the exit did not narrow; the price fell through a pool
-of about the same depth.
+USELESS fell 45% between 5 Sep 17:00 and 6 Sep 09:00 UTC (2026). At its peak, with a $250K
+open-interest cap, Sellable gives it maintenance margin 22.83%, initial margin 27.07% (3.7x),
+liquidation fee 8.12%.
 
-Still approximate: the Orca and Meteora pools are concentrated, where trades show depth near the
-price rather than reserve; they stay at today's reserve scaled by `sqrt(price then / price now)`.
-The comparison cohort is 33 listed tokens with no dead pools yet.
+The crash was replayed through **Percolator's own compiled program** in LiteSVM
+([`percolator/`](percolator/)): a $100K long opened every hour for a day, each in its own market
+against a maker that posts $100K of backing, followed for 24 hours, with a keeper cranking.
 
-**On Percolator** ([`percolator/`](percolator/)): the same crash, replayed through
-percolator-prog's compiled program in LiteSVM. A $100K long opened every hour for a day, each
-followed for 24 hours:
-
-| market | longs liquidated | insurance fund paid | maker's DEX impact | liquidation fees | fees − impact |
+| market | longs liquidated | insurance fund paid | maker's cost of selling through the exit (modelled) | liquidation fees | fees − cost |
 |---|---|---|---|---|---|
-| 20x (max price move 40 bps/slot) | 20 of 23 | $6,222 (5 longs bankrupt) | $77,238 | $6,044 | **−$71,195** |
-| Sellable's settings (3.7x) | 23 of 23 | $0 | $28,451 | $79,109 | **+$50,658** |
+| 20x | 20 of 23 | $6,443 (5 longs bankrupt) | $84,176 | $6,254 | **−$77,923** |
+| Sellable's settings (3.7x) | 19 of 23 | $0 | $43,109 | $73,230 | **+$30,120** |
 
-Percolator refuses at market creation any price cap that lets the price move past the maintenance
-margin between cranks, and it liquidates only after its price has caught up with the oracle. What
-it does not see is the exit: the maker on the other side unwinds its hedge through thin DEX pools.
-With 20x the insurance fund pays for five bankrupt longs and the fees cover less than a tenth of
-the exit's cost; with Sellable's settings nothing reaches the fund and the fees cover all of it.
-After the first liquidation Percolator takes no new positions on the asset until the opposite side
-has drained (auto-deleveraging); the replay gives each long its own market for that reason.
+Percolator already refuses a price cap that lets the price move past the maintenance margin
+between cranks, and it liquidates only after its price has caught up with the oracle. What it
+does not see is the exit: the maker on the other side unwinds through thin DEX pools. At 20x the
+fund pays for five bankrupt longs and the fees cover less than a tenth of the exit's cost; with
+Sellable's settings nothing reaches the fund and the fees cover all of it. All runs, including
+the ones without backing and an earlier model: [`percolator/README.md`](percolator/README.md).
 
-Still open: every Sellable long is partly liquidated at some point, about a fifth of the closed
-notional while the price was *above* entry. Percolator counts open profit as margin only as far as
-the losing side has posted backing, and these replays post none, so a rise raises the requirement
-while the margin stays put. How the settings were derived, and an earlier version that set
-maintenance margin at 30%: [`docs/ltv-model.md`](docs/ltv-model.md).
+**On devnet.** Percolator at `121d73ae` is deployed on devnet as
+`6UaTUmG5krhPrBpNDKbkEXQvqAcMmuW9UPQ8pyAHFCbC`. A market opened with USELESS's peak settings
+([`4kGvHD…`](https://explorer.solana.com/address/4kGvHDuSZa4RzzDLKN6fcfPMsJye4KwdaFzU9FN5fzAM?cluster=devnet))
+takes a $10,000 long on a $2,807 deposit (3.7x) and refuses a 20x long with `EngineInvalidConfig`,
+the code for a trade beyond initial margin. Every signature:
+[`percolator/devnet/useless_peak_record.json`](percolator/devnet/useless_peak_record.json).
 
-## How the LTV is set
+## Run it
 
+Node 23.6 or later (runs TypeScript directly). No npm dependencies.
+
+```bash
+npm test                                   # model tests
+node scripts/fetch-free-data.mjs useless   # USELESS pools and bars, free GeckoTerminal API -> data/raw (git-ignored)
+node scripts/fetch-cohort.mjs              # the comparison tokens' daily bars, free API
+cp .env.example .env                       # add a CoinGecko API key (Analyst plan or above), then:
+node --env-file=.env scripts/fetch-trades.mjs useless   # trades, to rebuild past pool depth
+node --env-file=.env app/server.ts         # the screen: http://localhost:8787
 ```
-LTV       = max(0, min(LTV_vol, LTV_crash))
-LTV_vol   = exp(-c · σ_d · sqrt(T)) - β        T = position size / exit width per day
-LTV_crash = 1 - Q_α(max drawdown over T, similar tokens incl. dead pools) - β
-LTV       = 0 if mint or freeze authority is live, holders are too concentrated,
-              or pools against SOL / USDC / USDT are too thin
-```
 
-`LTV_vol` follows RiskDAO / B.Protocol's [SmartLTV](https://github.com/backstop-protocol/smart-ltv)
-(MIT). `LTV_crash` is the long-tail part. In the worked example in the model doc, volatility alone
-allows 54% and the crash base rate cuts it to 20%. For long-tail tokens the crash side usually
-decides. Definitions, the example and the known weaknesses are in
-[`docs/ltv-model.md`](docs/ltv-model.md).
+The screen plays the crash, shows any token's settings today (paste a mint address; about 15 s:
+CoinGecko for pools, bars and holders, Jupiter for the exit) and opens a Percolator market with
+them on devnet. Opening markets needs a percolator-prog checkout at `121d73ae` with
+`percolator/devnet/sellable_devnet.rs` built as an example, and a funded devnet key (see
+[`app/server.ts`](app/server.ts)); each market costs about 0.16 devnet SOL.
 
-## How Coingecko API is used (planned)
+The free API serves only the last 180 days, so a fetch on another day gives a slightly different
+cohort; the numbers here use the data fetched on 3 Dec 2026. The Percolator replays and how to
+rerun them: [`percolator/README.md`](percolator/README.md).
+
+## Parts
+
+| part | |
+|---|---|
+| model: exit width, crash base rate, perp settings, lending LTV, pool depth from trades | [`engine/model.ts`](engine/model.ts), 14 tests |
+| today's inputs for any token: CoinGecko onchain API and Jupiter quotes | [`engine/live.ts`](engine/live.ts), [`engine/jupiter.ts`](engine/jupiter.ts) |
+| the USELESS case at any past moment, no look-ahead | [`engine/useless-case.ts`](engine/useless-case.ts) |
+| replay through Percolator in LiteSVM, and the cost report | [`percolator/`](percolator/), [`engine/percolator-costs.ts`](engine/percolator-costs.ts) |
+| devnet: open a market with the settings and trade on it | [`percolator/devnet/`](percolator/devnet/) |
+| screen | [`app/`](app/) |
+
+## How CoinGecko's API is used
 
 | need | endpoint |
 |---|---|
-| every pool a token trades in, with reserves | `/onchain/networks/solana/tokens/{address}/pools`, pool data |
-| price history for volatility and drawdowns | pool OHLCV (minute and second bars) |
-| pool depth over time for the replay | `/onchain/networks/solana/pools/{pool}/trades/range` (Analyst); liquidity events are not tracked for Solana |
-| mint / freeze authority, holder concentration | token info, top holders |
-| the comparison cohort, including dead pools | onchain megafilter, pools by creation time |
+| every pool of a token, with reserves | `/onchain/networks/solana/tokens/{address}/pools` |
+| 5-minute bars for volatility and the replay's oracle | `/onchain/networks/solana/pools/{pool}/ohlcv/minute` |
+| past pool depth (liquidity events are not tracked for Solana) | `/onchain/networks/solana/pools/{pool}/trades/range` (Analyst), rebuilt into depth by `impliedTokenSideUsd` |
+| mint / freeze authority, top-10 holders' share | `/onchain/networks/solana/tokens/{address}/info` |
+| the comparison cohort | pool daily bars, free GeckoTerminal API |
 
-## How Solana is used (planned)
+**Past pool depth.** CoinGecko has no liquidity-event history for Solana pools, so Sellable
+rebuilds a constant-product pool's depth from its trades: between two consecutive trades in the
+same direction, the log of the average price moves by `-(tokens added) / B`, which gives the
+pool's token side `B`. Checked against the main USELESS pool on Raydium: $2.566M rebuilt from 15
+minutes of trades, $2.569M published. Through the 45% fall that pool stayed between $4.7M and
+$5.2M: its LPs did not leave; the price fell through a pool of about the same depth.
 
-- A program stores each token's LTV in an account, written by a keeper that signs it. The program
-  checks the signature, how fresh the number is, and a hard ceiling before it lends.
-- Users connect a wallet, deposit a token and borrow USDC against it.
-- Liquidations sell through Jupiter, sized to fit inside the exit width.
+## Known limits
 
-## Setup
+- The comparison cohort is 33 listed tokens with no dead pools yet, so the crash quantiles are
+  likely too mild.
+- CoinGecko's top-10 share counts pools and locks as holders, so the holder stop can refuse a
+  token that is in fact spread out.
+- One long per market in the replay: after the first liquidation Percolator takes no new
+  positions on the asset until the opposite side has drained (auto-deleveraging).
+- Funding and the maker's own margin are not modelled.
+- Percolator (at `121d73ae`) has no per-market open-interest cap, only a program-wide bound. The
+  cap the settings are priced for has to be kept by whoever makes the market (the maker quoting at
+  most that much); the devnet market does not enforce it.
+- The settings are computed off-chain and passed to `InitMarket`; nothing on-chain checks them yet.
 
-Node 23.6 or later (runs TypeScript directly). No dependencies.
-
-```bash
-npm test                                  # model tests
-node scripts/fetch-free-data.mjs useless  # free GeckoTerminal data into data/raw (git-ignored)
-npm run replay                            # the USELESS replay above
-cp .env.example .env                      # add a Coingecko API key (Analyst plan or above), then:
-node --env-file=.env scripts/fetch-trades.mjs useless   # trade samples for the past pool depth
-npm run replay                            # now with the rebuilt depth
-node engine/percolator-report.ts percolator/results/useless_20x.json percolator/results/useless_sellable.json
-node --env-file=.env scripts/check-liquidity-history.mjs
-```
-
-The replay also reads daily bars of comparison tokens from `data/raw/d_<SYMBOL>.json`; a script to
-fetch them is still to come.
-
-## Built with
-
-- [hl-price-guard](https://github.com/fabrknt/hl-price-guard) (planned): freshness, reference and
-  jump checks and the rolling exposure cap, applied to the keeper-signed price through a Rust
-  crate in that repository.
+The model in full, with its derivation and an earlier version: [`docs/ltv-model.md`](docs/ltv-model.md).
+The lending side (loan-to-value from the same exit and crash numbers) is in the same model and
+doc.
 
 ## How this was made
 
 Written with Claude Code (AI). Design choices, the model and the data checks are reviewed by the
-author; what has and has not been verified is stated in the status table and the docs.
+author; what has and has not been verified is stated above and in the docs.

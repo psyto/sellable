@@ -1,9 +1,9 @@
-// Today's inputs for any Solana token, from Coingecko's onchain API (needs COINGECKO_API_KEY).
+// Today's inputs for any Solana token, from CoinGecko's onchain API (needs COINGECKO_API_KEY).
 //
-// - pools: every pool of the token over $100K, as Coingecko lists them now;
+// - pools: every pool of the token over $100K, as CoinGecko lists them now;
 // - 5-minute bars: the deepest pool, last 7 days (two or three calls);
 // - hard stops: mint and freeze authority and the top-10 holders' share from the token's info.
-//   Coingecko's top-10 share counts pools and locks as holders, so it can overstate
+//   CoinGecko's top-10 share counts pools and locks as holders, so it can overstate
 //   concentration; the model's limit (50%) is applied to it as is.
 // - cohort: the daily bars saved under data/raw (git-ignored), except the token itself.
 // - exit width: measured on Jupiter's router (engine/jupiter.ts); the pool and trading estimates
@@ -19,7 +19,7 @@ async function get(path: string): Promise<any> {
   const key = process.env.COINGECKO_API_KEY;
   if (!key) throw new Error("COINGECKO_API_KEY is not set (node --env-file=.env ...)");
   const res = await fetch(BASE + path, { headers: { "x-cg-pro-api-key": key } });
-  if (!res.ok) throw new Error(`Coingecko ${res.status} on ${path.split("?")[0]}`);
+  if (!res.ok) throw new Error(`CoinGecko ${res.status} on ${path.split("?")[0]}`);
   return res.json();
 }
 
@@ -51,13 +51,16 @@ export async function liveInputs(address: string): Promise<{ meta: TokenMeta; in
     .sort((x: Pool, y: Pool) => y.reserveUsd - x.reserveUsd);
   if (!pools.length) throw new Error("no pool over $100K");
   const main = pools[0].address;
+  // The token may be either side of its deepest pool; ask for that side's price.
+  const mainRaw = poolsJson.data.find((p: any) => p.attributes.address === main);
+  const side = mainRaw.relationships.base_token.data.id === `solana_${address}` ? "base" : "quote";
 
   const now = Math.floor(Date.now() / 1000);
   const from = now - 7 * 86400;
   const rows = new Map<number, Bar>();
   for (let before = now; before > from; before -= 1000 * 300) {
     const d = await get(
-      `/networks/solana/pools/${main}/ohlcv/minute?aggregate=5&limit=1000&before_timestamp=${before}&currency=usd&token=base`
+      `/networks/solana/pools/${main}/ohlcv/minute?aggregate=5&limit=1000&before_timestamp=${before}&currency=usd&token=${side}`
     );
     const list: Bar[] = d.data.attributes.ohlcv_list;
     for (const r of list) if (r[0] > from) rows.set(r[0], r);
@@ -88,7 +91,8 @@ export async function liveInputs(address: string): Promise<{ meta: TokenMeta; in
       cohort,
       mintAuthority: a.mint_authority !== "no",
       freezeAuthority: a.freeze_authority !== "no",
-      top10Share: top10Share ?? 0,
+      // No holder data counts as concentrated: the holder stop applies (the screen says why).
+      top10Share: top10Share ?? 1,
       routerExitUsd: routerExit,
     },
   };

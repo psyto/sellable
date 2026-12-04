@@ -144,6 +144,9 @@ test("perp: a slower venue needs more maintenance margin, a bigger OI cap a bigg
 
 test("no cohort sample long enough means assume a total loss", () => {
   assert.equal(crashQuantile([], 1, 0.01), 1);
+  // also under a day: the total loss is not scaled down by sqrt(time)
+  assert.equal(crashQuantile([], 0.5, 0.01), 1);
+  assert.equal(crashQuantile([], 1 / 24, 0.01), 1);
   assert.equal(lendingLtv(inputs({ cohort: [] }), 50_000).ltv, 0);
 });
 
