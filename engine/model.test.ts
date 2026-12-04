@@ -146,3 +146,12 @@ test("no cohort sample long enough means assume a total loss", () => {
   assert.equal(crashQuantile([], 1, 0.01), 1);
   assert.equal(lendingLtv(inputs({ cohort: [] }), 50_000).ltv, 0);
 });
+
+test("a measured router exit replaces the estimates", () => {
+  const est = perpSettings(inputs(), 250_000);
+  const deeper = perpSettings(inputs({ routerExitUsd: est.exit.width * 4 }), 250_000);
+  assert.equal(deeper.exit.width, est.exit.width * 4);
+  assert.equal(deeper.exit.reserves, est.exit.reserves); // still reported
+  assert.ok(deeper.liquidationFeeBps < est.liquidationFeeBps);
+  assert.ok(deeper.maxLeverage >= est.maxLeverage);
+});

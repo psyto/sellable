@@ -21,7 +21,8 @@ import { perpSettings, type Inputs, type Perp } from "../engine/model.ts";
 import { liveInputs, type TokenMeta } from "../engine/live.ts";
 
 const PORT = Number(process.env.PORT ?? 8787);
-const OI_CAP = 250_000;
+const OI_CAPS = [50_000, 100_000, 250_000, 1_000_000];
+const DEFAULT_OI_CAP = 250_000;
 const MAX_DT = 150; // slots a market may go without a crank: about a minute
 const HOME = homedir();
 const PERCOLATOR_DIR = process.env.PERCOLATOR_DIR ?? `${HOME}/src/percolator-prog-121d`;
@@ -42,9 +43,13 @@ type View = {
   why: { crashOverLiquidation: number; crashOverDelay: number };
 };
 const views = new Map<string, View>();
+// Inputs per token, so that changing the open-interest cap does not fetch again.
+const inputsCache = new Map<string, { meta: TokenMeta; inputs: Inputs; at: number }>();
 
-function view(key: string, meta: TokenMeta, inputs: Inputs, at: number): View {
-  const perp = perpSettings(inputs, OI_CAP);
+function view(q: string, oiCap: number): View {
+  const { meta, inputs, at } = inputsCache.get(q)!;
+  const key = `${q}@${oiCap}`;
+  const perp = perpSettings(inputs, oiCap);
   // Percolator's envelope: cap × dt + liquidation fee must stay inside the maintenance margin.
   const room = perp.maintenanceMarginBps - perp.liquidationFeeBps - 1;
   const dt = perp.stop ? 0 : Math.max(0, Math.min(MAX_DT, Math.floor(room / perp.maxPriceMoveBpsPerSlot)));
@@ -65,7 +70,7 @@ function view(key: string, meta: TokenMeta, inputs: Inputs, at: number): View {
   return v;
 }
 
-async function uselessPeak(): Promise<View> {
+async function uselessPeak() {
   const c = await import("../engine/useless-case.ts");
   const inputs = c.inputsAt(c.PEAK);
   const meta: TokenMeta = {
@@ -78,7 +83,7 @@ async function uselessPeak(): Promise<View> {
     top10Share: inputs.top10Share,
     mainPool: c.poolsNow[0].address,
   };
-  return view("useless-peak", meta, inputs, c.PEAK);
+  return { meta, inputs, at: c.PEAK };
 }
 
 const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -154,10 +159,14 @@ createServer(async (req, res) => {
     }
     if (req.method === "GET" && url.pathname === "/api/token") {
       const q = url.searchParams.get("q") ?? "useless-peak";
-      if (q === "useless-peak") return send(res, 200, await uselessPeak());
-      if (!ADDRESS.test(q)) return send(res, 400, { error: "give a Solana mint address" });
-      const { meta, inputs } = await liveInputs(q);
-      return send(res, 200, view(q, meta, inputs, Math.floor(Date.now() / 1000)));
+      const oi = Number(url.searchParams.get("oi") ?? DEFAULT_OI_CAP);
+      if (!OI_CAPS.includes(oi)) return send(res, 400, { error: `open-interest cap must be one of ${OI_CAPS.join(", ")}` });
+      if (q !== "useless-peak" && !ADDRESS.test(q)) return send(res, 400, { error: "give a Solana mint address" });
+      const fresh = url.searchParams.get("fresh") === "1";
+      if (!inputsCache.has(q) || (fresh && q !== "useless-peak")) {
+        inputsCache.set(q, q === "useless-peak" ? await uselessPeak() : { ...(await liveInputs(q)), at: Math.floor(Date.now() / 1000) });
+      }
+      return send(res, 200, view(q, oi));
     }
     if (req.method === "GET" && url.pathname === "/api/devnet") return send(res, 200, await devnetStatus());
     if (req.method === "POST" && url.pathname === "/api/open") {

@@ -24,6 +24,7 @@
   h1 small { font-weight: 400; color: var(--mute); font-size: 15px; margin-left: 8px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
   form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  select { font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
   input[type=text] { flex: 1 1 360px; font: inherit; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
   button { font: inherit; padding: 9px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
   button.primary { background: var(--accent); color: white; border-color: var(--accent); }
@@ -59,6 +60,14 @@
       <input type="text" id="q" name="q" placeholder="Solana mint address" autocomplete="off" spellcheck="false">
       <button type="submit">Look up today</button>
       <button type="button" id="peak">USELESS at its peak (recorded)</button>
+      <label>open-interest cap
+        <select id="oi">
+          <option value="50000">$50K</option>
+          <option value="100000">$100K</option>
+          <option value="250000" selected>$250K</option>
+          <option value="1000000">$1M</option>
+        </select>
+      </label>
     </form>
     <p id="status" class="mute" role="status" aria-live="polite"></p>
   </section>
@@ -100,12 +109,14 @@ const pct = (bps) => `${(bps / 100).toFixed(2)}%`;
 const usd = (x) => x >= 1 ? `$${x.toLocaleString("en-US", { maximumFractionDigits: 2 })}` : `$${x.toPrecision(4)}`;
 const money = (x) => `$${Math.round(x).toLocaleString("en-US")}`;
 let current = null;
+let lastQ = "useless-peak";
 
-async function lookup(q) {
-  $("status").textContent = q === "useless-peak" ? "Loading the recorded case…" : "Fetching pools and 7 days of 5-minute bars from Coingecko…";
+async function lookup(q, fresh = false) {
+  lastQ = q;
+  $("status").textContent = q === "useless-peak" ? "Loading the recorded case…" : "Fetching pools and 7 days of 5-minute bars from Coingecko, and measuring the exit on Jupiter (about 15 s)…";
   $("open").disabled = true;
   try {
-    const r = await fetch(`/api/token?q=${encodeURIComponent(q)}`);
+    const r = await fetch(`/api/token?q=${encodeURIComponent(q)}&oi=${$("oi").value}${fresh ? "&fresh=1" : ""}`);
     const v = await r.json();
     if (!r.ok) throw new Error(v.error);
     current = v;
@@ -131,7 +142,9 @@ function render(v) {
   $("cap").textContent = `${p.maxPriceMoveBpsPerSlot} bps`;
   $("dt").textContent = v.dt ? `${v.dt} slots` : "–";
   const why = [
-    `Exit: ${money(p.exit.width)} can be sold across ${v.meta.symbol}'s pools for at most 5% impact (reserves ${money(p.exit.reserves)}, trades ${p.exit.trades ? money(p.exit.trades) : "n/a"}).`,
+    p.exit.router != null
+      ? `Exit: ${money(p.exit.width)} of ${v.meta.symbol} can be sold right now through Jupiter for at most 5% average loss (estimates from Coingecko: pools ${money(p.exit.reserves)}, trading ${p.exit.trades ? money(p.exit.trades) : "n/a"}).`
+      : `Exit: ${money(p.exit.width)} could be sold across ${v.meta.symbol}'s pools for at most 5% average loss (pool depth rebuilt from trades ${money(p.exit.reserves)}, trading ${p.exit.trades ? money(p.exit.trades) : "n/a"}).`,
     `Liquidation fee ${pct(p.liquidationFeeBps)}: selling the whole ${money(p.oiCapUsd)} cap through that exit costs ${(p.liquidationImpact * 100).toFixed(2)}%, plus 0.25% for liquidators.`,
     `Maintenance margin: the 1-in-100 fall of comparable tokens over ${p.liquidationHours} h (${(v.why.crashOverLiquidation * 100).toFixed(2)}%) plus the fee.`,
     `Initial margin adds the 1-in-100 fall over the 1 h oracle delay (${(v.why.crashOverDelay * 100).toFixed(2)}%).`,
@@ -201,7 +214,8 @@ function addStep(line) {
   li.scrollIntoView({ block: "nearest" });
 }
 
-$("pick").addEventListener("submit", (e) => { e.preventDefault(); const q = $("q").value.trim(); if (q) lookup(q); });
+$("pick").addEventListener("submit", (e) => { e.preventDefault(); const q = $("q").value.trim(); if (q) lookup(q, true); });
+$("oi").addEventListener("change", () => lookup(lastQ));
 $("peak").addEventListener("click", () => lookup("useless-peak"));
 devnet().then(() => lookup("useless-peak"));
 </script>

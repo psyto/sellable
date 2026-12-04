@@ -34,6 +34,29 @@ E(L)     = min( 10th percentile of E_res(L) over 7 days, E_amh(L) )
 The 10th percentile is there because a liquidation can be forced at the thinnest moment, not the
 average one.
 
+**Today, the router is measured instead (4 Dec 2026).** For a token looked up now, `E(L)` is what
+Jupiter's router sells: the largest sale into SOL whose average price is within `L` of a $100
+sale's, found by bisecting quotes (`engine/jupiter.ts`). `E_res` and `E_amh` stay for the past,
+which a router cannot be asked about. Checked against the router on 7 tokens
+(`scripts/check-exit-vs-jupiter.ts`, `L` = 5%):
+
+| token | E_res | E_amh (main pool's volume) | E_amh (all pools' volume) | Jupiter |
+|---|---|---|---|---|
+| WIF | $100,391 | $18,086 | $18,086 | $105,328 |
+| BONK | $2,636 | $10,942 | $14,951 | $62,629 |
+| POPCAT | $58,678 | $5,053 | $8,990 | $70,552 |
+| PENGU | $49,553 | $11,121 | $29,219 | $197,403 |
+| FARTCOIN | $126,089 | $12,438 | $20,668 | $175,232 |
+| USELESS | $70,734 | $23,609 | $36,578 | $141,105 |
+| MOODENG | $46,585 | $6,489 | $6,489 | $46,749 |
+
+The Amihud bound was 3 to 10 times below the router on every token, even with every pool's
+volume: a 5-minute return is set by the whole market (other pools, aggregators, exchanges) while
+the volume is one venue's. `E_res` matches the router where one constant-product pool holds the
+depth (WIF, MOODENG) and falls short where depth is spread over venues it does not count. Both
+are conservative; the replay's peak setting (`E_res` rebuilt from trades, $154K) is therefore a
+lower bound.
+
 **Past reserves.** Coingecko keeps no liquidity-event history for Solana pools, only today's
 `reserve_in_usd`. For a constant-product pool the reserve at any past time can be rebuilt from its
 trades. Adding `dx` tokens to a pool holding `B` moves the log price by about `-2·dx/B`, and a

@@ -6,8 +6,11 @@
 //   Coingecko's top-10 share counts pools and locks as holders, so it can overstate
 //   concentration; the model's limit (50%) is applied to it as is.
 // - cohort: the daily bars saved under data/raw (git-ignored), except the token itself.
+// - exit width: measured on Jupiter's router (engine/jupiter.ts); the pool and trading estimates
+//   are still computed and shown beside it.
 
 import { readCohort } from "./data.ts";
+import { routerExitUsd } from "./jupiter.ts";
 import type { Bar, Inputs, Pool } from "./model.ts";
 
 const BASE = "https://pro-api.coingecko.com/api/v3/onchain";
@@ -63,6 +66,7 @@ export async function liveInputs(address: string): Promise<{ meta: TokenMeta; in
   const bars5m = [...rows.values()].sort((x, y) => x[0] - y[0]);
   if (bars5m.length < 12) throw new Error("fewer than an hour of 5-minute bars");
 
+  const routerExit = await routerExitUsd(address, Number(a.decimals), bars5m.at(-1)![4]);
   const symbol = String(a.symbol).replace(/^\$/, "").toUpperCase();
   const cohort = [...readCohort("data/raw", [symbol]).values()];
   const top10 = a.holders?.distribution_percentage?.top_10;
@@ -85,6 +89,7 @@ export async function liveInputs(address: string): Promise<{ meta: TokenMeta; in
       mintAuthority: a.mint_authority !== "no",
       freezeAuthority: a.freeze_authority !== "no",
       top10Share: top10Share ?? 0,
+      routerExitUsd: routerExit,
     },
   };
 }

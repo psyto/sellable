@@ -153,6 +153,14 @@ export type Inputs = {
   mintAuthority: boolean;
   freezeAuthority: boolean;
   top10Share: number; // excluding pools and locks
+  /**
+   * USD a router sells now at the same average loss, measured by quoting it (engine/jupiter.ts).
+   * When set it is the exit width: the two estimates above are only for times a router cannot be
+   * asked about (a replay). Checked on 7 tokens on 4 Dec 2026, the trading estimate was 3 to 10
+   * times below the router and the reserve estimate up to 24 times below where a token's depth is
+   * spread over many venues (scripts/check-exit-vs-jupiter.ts).
+   */
+  routerExitUsd?: number;
 };
 
 export type Params = {
@@ -173,12 +181,14 @@ export const DEFAULT_PARAMS: Params = {
   minExitUsd: 10_000,
 };
 
-export type Exit = { reserves: number; trades: number; width: number };
+export type Exit = { reserves: number; trades: number; router: number | null; width: number };
 
 export function exitWidth(inp: Inputs, p: Params): Exit {
   const reserves = exitWidthFromReserves(inp.pools, p.loss, p.h);
   const trades = exitWidthFromTrades(inp.bars5m, p.loss);
-  return { reserves, trades, width: trades > 0 ? Math.min(reserves, trades) : reserves };
+  const router = inp.routerExitUsd ?? null;
+  const estimate = trades > 0 ? Math.min(reserves, trades) : reserves;
+  return { reserves, trades, router, width: router ?? estimate };
 }
 
 export type Stop = "mint-authority" | "freeze-authority" | "holders" | "thin" | null;
