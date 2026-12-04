@@ -1,0 +1,61 @@
+{
+  "im_bps": 2707,
+  "initial_price_e6": 305591,
+  "liq_fee_bps": 812,
+  "maker_portfolio": "E6iyhQqyBKar2bW4xim78vRRAkftVFBMmRBB2vKFDusb",
+  "market": "4kGvHDuSZa4RzzDLKN6fcfPMsJye4KwdaFzU9FN5fzAM",
+  "max_accrual_dt_slots": 150,
+  "max_move_bps_per_slot": 2,
+  "mint": "9L6zWWypb8Df5fKKCuvk3WAPFJE8s3drSSQJjRMh8msK",
+  "mm_bps": 2283,
+  "program": "6UaTUmG5krhPrBpNDKbkEXQvqAcMmuW9UPQ8pyAHFCbC",
+  "steps": [
+    {
+      "ok": true,
+      "sig": "3vpAZoERuW2YynvfaC2E2v3d9PUZNQNyLezWYXhABJwdnRDan86mQpuLwsVZudZZJ9AovUz71tkasLjrGc3xgzcH",
+      "step": "mint and token accounts"
+    },
+    {
+      "ok": true,
+      "sig": "4hJF15ba5NGWDHkaVFdYbCtdQZ6rckW1bzzT7LfdtwFNqiWVNZiGPLjZQwxe7CWWgfk2TNmuQX9D8irGgop9su5U",
+      "step": "InitMarket + ConfigureAuthMark"
+    },
+    {
+      "ok": true,
+      "sig": "FVZTMiGSyKUmqxNhXy2jNbcqaSjeJ54qjA4upYZj5PeWw26rW5a1D3JHWsx4ahsaJY1QALDRS8XFBKsrfwUcGgv",
+      "step": "InitPortfolio trader"
+    },
+    {
+      "ok": true,
+      "sig": "puJj8EswLfhDNhmrxE7TMh3qJ5MTpPRF3ov6t1QR9MRqvrPyX38aa61b5Px5cJEXT8akDgVWh3dqeKDwQFdQRZP",
+      "step": "InitPortfolio maker"
+    },
+    {
+      "ok": true,
+      "sig": "BxHvZdv42BpNzP5y5MjfMbS5icmsnCNhAzwz4wmsXheayRkMVCJfzZc5F1NRydHt8aVrUiNiiwRiooijRUjJHp2",
+      "step": "Deposit trader $2807"
+    },
+    {
+      "ok": true,
+      "sig": "2kvxEWEuKpkNPsJors361GhD11NkUinH6shY5xeoZoaUXa2sp5nxGkjdFYP2QkDkuRNi8uyk36YRceFLCBvCeWds",
+      "step": "Deposit maker $500000"
+    },
+    {
+      "ok": true,
+      "sig": "jjgyAPtnyyR8xUmDjfY7BgRT3wA3T2D49SVKyv6GKMvyDdSrbTsBBQRZjDc1y8Zspo4gMj3NYdBY24dvzQ2E9as",
+      "step": "TopUpInsurance $100K"
+    },
+    {
+      "error": "RPC response error -32002: Transaction simulation failed: Error processing Instruction 1: custom program error: 0xe [5 log messages]",
+      "ok": false,
+      "step": "long $56140 (20x)"
+    },
+    {
+      "ok": true,
+      "sig": "2WBgQRnLgYc31kkMfxU7AX99LVDU3xbb7MjnjKViKDkx3ckU4toKyNLzbLNkBvRYEBwHDodamw9cXUMLC4YemcwC",
+      "step": "long $10000 (3.7x)"
+    }
+  ],
+  "trader_portfolio": "EZFXBeBFN2uavTbUwYSaonj6EzwsakZTmfRwsNoS31cW",
+  "vault": "DbM1mjNBW8cAnghM8ocBgjsmUr6bEobrNW8XW2JWjGik"
+}

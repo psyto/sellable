@@ -83,6 +83,32 @@ sellable-12h     3.7x     23          23    $974,246          $0 (0)       0 of 
 - `sellable` is the first model (MM from the time to sell the whole OI through the exit);
   `sellable-12h` the current one (MM from 12 hours of Percolator's liquidation, fee from the exit).
 
+## On devnet (2026-12-04)
+
+Percolator at `121d73ae`, built for SBPF v3 (`cargo build-sbf --tools-version v1.53 --arch v3`;
+devnet no longer accepts v0 programs, and solana-cli 2.2 refuses to deploy v3, so the deploy used
+4.1.2), is deployed on devnet as `6UaTUmG5krhPrBpNDKbkEXQvqAcMmuW9UPQ8pyAHFCbC` (sha256 of the
+`.so`: `b1a1e1a20f8c4abaef960cd78a38db97f82f62f81bc16d014bd80e9a2933a5d1`). `devnet/sellable_devnet.rs` (an example run inside the percolator-prog
+checkout) opens a market with Sellable's settings at USELESS's peak and trades on it.
+`devnet/useless_peak_record.json` has every signature.
+
+- Market `4kGvHDuSZa4RzzDLKN6fcfPMsJye4KwdaFzU9FN5fzAM`: MM 22.83%, IM 27.07%, liquidation fee
+  8.12%, price cap 2 bps per slot, `max_accrual_dt_slots` 150.
+- The trader deposits $2,807. A $10,000 long (3.7x) is accepted. A 20x long on the same deposit
+  ($56,140) is refused with `EngineInvalidConfig` (14), the code Percolator returns for a trade
+  beyond initial margin: `sellable_margin_probe.rs` shows the boundary in LiteSVM ($10,369 accepted,
+  $10,500 refused).
+
+Two things the replay did not show:
+
+- **A market goes stale after `max_accrual_dt_slots` slots without a crank.** The replay used 4
+  slots, which on a live cluster means a crank every 1.6 seconds. The envelope allows Sellable's
+  settings up to `cap × dt ≤ MM − fee` = 1,471 bps, so the devnet market uses 150 slots (about a
+  minute). A 20x market (MM 2.5%, fee 0.5%) has only 200 bps to share between the price cap and the
+  crank interval: at 150 slots its price could move at most 1.3 bps per slot.
+- **Admin instructions carry the market's current `authority_epoch`** (0 on a new market); a wrong
+  value is refused with `EngineStale` (19), the same code as a stale market.
+
 Not yet modelled: several longs sharing one market (Percolator refuses new positions after the
 first liquidation, see above), funding, and the maker's own margin.
 
