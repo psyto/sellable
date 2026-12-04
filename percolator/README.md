@@ -74,10 +74,12 @@ The results of the runs below are in `results/`.
 ## Result (USELESS, longs opened hourly from 09-05 05:00 to 09-06 04:00 UTC, followed 24 h)
 
 ```
-market        max lev  longs  liquidated      closed  insurance paid  lagged closes  closed on a rise  DEX impact     fees  fees − impact
-20x             20.0x     23          20  $1,809,229      $6,222 (5)       0 of 253           $75,560     $77,238   $6,044       -$71,195
-sellable         2.9x     23          23    $686,383          $0 (0)       0 of 369          $196,057     $14,726  $36,035        $21,310
-sellable-12h     3.7x     23          23    $974,246          $0 (0)       0 of 413          $202,259     $28,451  $79,109        $50,658
+market                max lev  longs  liquidated      closed  insurance paid  lagged closes  closed on a rise  DEX impact     fees  fees − impact
+20x                     20.0x     23          20  $1,809,229      $6,222 (5)       0 of 253           $75,560     $77,238   $6,044       -$71,195
+sellable                 2.9x     23          23    $686,383          $0 (0)       0 of 369          $196,057     $14,726  $36,035        $21,310
+sellable-12h             3.7x     23          23    $974,246          $0 (0)       0 of 413          $202,259     $28,451  $79,109        $50,658
+20x+backing             20.0x     23          20  $1,858,220      $6,443 (5)        0 of 90                $0     $84,176   $6,254       -$77,923
+sellable-12h+backing     3.7x     23          19    $901,842          $0 (0)       0 of 194                $0     $43,109  $73,230        $30,120
 ```
 
 - **insurance paid**: loss beyond the trader's margin, at the oracle prices the closes happened
@@ -85,8 +87,14 @@ sellable-12h     3.7x     23          23    $974,246          $0 (0)       0 of 
 - **DEX impact**: what the maker loses unwinding its hedge through the exit as the longs are
   closed (`engine/percolator-report.ts`). Percolator does not see this cost.
 - **closed on a rise**: notional closed while the price was above the long's entry: open profit
-  does not count as margin without backing from the losing side, and the replay posts none.
+  does not count as margin without backing from the losing side (the rows without `+backing`
+  post none).
 - **fees − impact**: whether the market's liquidation fees cover what the exit actually costs.
+- `+backing`: the maker posts $100K of counterparty backing per market on the short side's
+  domain (`SELLABLE_BACKING=100000000`), so a long's open profit counts as margin. No long is
+  closed on a rise any more; with Sellable's settings 4 of the 23 longs are never liquidated, and
+  the closes that remain bunch up in the falling bars, which raises the DEX impact of unwinding
+  them ($28K → $43K). The liquidation fees still cover it (+$30K); at 20x they do not (−$78K).
 - `sellable` is the first model (MM from the time to sell the whole OI through the exit);
   `sellable-12h` the current one (MM from 12 hours of Percolator's liquidation, fee from the exit).
 

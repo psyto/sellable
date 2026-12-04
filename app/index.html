@@ -93,7 +93,7 @@
         <thead><tr><th></th><th>20x</th><th>Sellable at the peak</th></tr></thead>
         <tbody id="cmp"></tbody>
       </table>
-      <p class="mute" style="font-size:13px">Replay of the USELESS crash through Percolator in LiteSVM, 23 longs of $100K opened hourly (percolator/README.md).</p>
+      <p class="mute" style="font-size:13px">Replay of the USELESS crash through Percolator in LiteSVM, 23 longs of $100K opened hourly, the maker posting $100K of backing per market (percolator/README.md).</p>
     </section>
     <section class="card">
       <h2 style="margin:0;font-size:16px">Open this market on Percolator (devnet)</h2>
@@ -155,9 +155,9 @@ function render(v) {
   const rows = [
     ["max leverage", "20.0x", "3.7x"],
     ["maintenance margin", "2.50%", "22.83%"],
-    ["liquidated (of 23)", "20", "23"],
-    ["insurance fund paid", "$6,222", "$0"],
-    ["fees − DEX impact", "−$71,195", "+$50,658"],
+    ["liquidated (of 23)", "20", "19"],
+    ["insurance fund paid", "$6,443", "$0"],
+    ["liquidation fees − cost of the exit", "−$77,923", "+$30,120"],
   ];
   for (const r of rows) $("cmp").append(Object.assign(document.createElement("tr"), { innerHTML: r.map((c) => `<td>${c}</td>`).join("") }));
   $("open").disabled = !!p.stop || !v.dt || !devnetReady;
