@@ -10,6 +10,8 @@
 // - lagged closes: closes at a market price different from the oracle (Percolator's price lagging
 //   behind a fast move). In these runs there were none: the program closed only after the market
 //   price had caught up.
+// - closed on a rise: notional closed while the price was above the long's entry. Percolator
+//   counts open profit as margin only as far as the losing side posted backing (none here).
 // - DEX impact: the maker (the LP short against the longs) unwinds its hedge through the DEX exit
 //   as the longs are closed. Closes in the same 5-minute bar are sold together:
 //   impact = x · x / (R + x), x = closed notional, R = E·(1−L)/L, E the exit width at that time.
@@ -51,12 +53,13 @@ const exit = (ts: number) => {
 };
 
 const rows: string[][] = [
-  ["market", "max lev", "longs", "liquidated", "closed", "insurance paid", "lagged closes", "DEX impact", "fees", "fees − impact"],
+  ["market", "max lev", "longs", "liquidated", "closed", "insurance paid", "lagged closes", "closed on a rise", "DEX impact", "fees", "fees − impact"],
 ];
 for (const path of process.argv.slice(2)) {
   const r: Result = JSON.parse(readFileSync(path, "utf8"));
   let closed = 0;
   let lagged = 0;
+  let onRise = 0;
   const lossByLong = new Map<number, number>();
   const byBar = new Map<number, number>();
   for (const e of r.liquidations) {
@@ -64,6 +67,7 @@ for (const path of process.argv.slice(2)) {
     const x = (units * e.oracle_price_e6) / ATOMS_PER_USD;
     closed += x;
     if (e.market_price_e6 !== e.oracle_price_e6) lagged++;
+    if (e.oracle_price_e6 > e.entry_price_e6) onRise += x;
     const loss = (units * (e.entry_price_e6 - e.oracle_price_e6)) / ATOMS_PER_USD;
     lossByLong.set(e.entry_index, (lossByLong.get(e.entry_index) ?? 0) + loss);
     byBar.set(e.ts, (byBar.get(e.ts) ?? 0) + x);
@@ -92,6 +96,7 @@ for (const path of process.argv.slice(2)) {
     fmt$(closed),
     `${fmt$(shortfall)} (${short})`,
     `${lagged} of ${r.liquidations.length}`,
+    fmt$(onRise),
     fmt$(impact),
     fmt$(fees),
     fmt$(fees - impact),

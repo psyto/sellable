@@ -125,11 +125,21 @@ test("a bigger position gets a lower LTV and less leverage", () => {
   assert.ok(perpSettings(inputs(), 5_000_000).maxLeverage <= perpSettings(inputs(), 10_000).maxLeverage);
 });
 
-test("perp: initial margin sits above maintenance, fee covers the impact budget", () => {
+test("perp: initial margin sits above maintenance, fee covers the exit's impact", () => {
   const s = perpSettings(inputs(), 250_000);
   assert.ok(s.initialMarginBps > s.maintenanceMarginBps);
-  assert.ok(s.liquidationFeeBps >= DEFAULT_PARAMS.loss * 10_000);
+  assert.ok(s.liquidationFeeBps >= s.liquidationImpact * 10_000);
+  assert.ok(s.maintenanceMarginBps >= s.liquidationFeeBps);
   assert.ok(s.maxPriceMoveBpsPerSlot >= 1);
+});
+
+test("perp: a slower venue needs more maintenance margin, a bigger OI cap a bigger fee", () => {
+  const fast = perpSettings(inputs(), 250_000, { liquidationHours: 1 });
+  const slow = perpSettings(inputs(), 250_000, { liquidationHours: 24 });
+  assert.ok(slow.maintenanceMarginBps > fast.maintenanceMarginBps);
+  assert.equal(slow.liquidationFeeBps, fast.liquidationFeeBps);
+  const big = perpSettings(inputs(), 5_000_000);
+  assert.ok(big.liquidationFeeBps > perpSettings(inputs(), 50_000).liquidationFeeBps);
 });
 
 test("no cohort sample long enough means assume a total loss", () => {

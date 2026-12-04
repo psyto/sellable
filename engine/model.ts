@@ -225,7 +225,9 @@ export const SLOTS_PER_SECOND = 2.5; // ~400 ms slots
 export type Perp = {
   stop: Stop;
   exit: Exit;
-  days: number;
+  days: number; // time to sell the whole OI cap through the exit (for reference)
+  liquidationHours: number;
+  liquidationImpact: number; // impact of selling the OI cap through the exit in one go (fraction)
   maintenanceMarginBps: number;
   initialMarginBps: number;
   liquidationFeeBps: number;
@@ -234,28 +236,45 @@ export type Perp = {
   oiCapUsd: number;
 };
 
+export type PerpOptions = {
+  /** How long the venue takes to liquidate a position, start to finish. */
+  liquidationHours?: number;
+  /** Oracle delay a new position must survive before it can be liquidated at all. */
+  delayHours?: number;
+  /** Margin for liquidators on top of the price impact. */
+  liquidatorMarginBps?: number;
+};
+
 /**
- * Perp market settings that let one side's open interest (`oiCapUsd`) be liquidated through the
- * exit without the insurance fund paying:
- * - maintenance margin covers the crash quantile over the time to sell, the impact budget and the
- *   liquidator's margin;
- * - initial margin adds the crash quantile over the price delay `delayHours` on top;
- * - the liquidation fee covers the impact budget plus a margin for liquidators;
+ * Perp market settings for a venue that closes liquidated positions at the oracle price
+ * (Percolator: the program closes against the opposite side; the maker on that side unwinds its
+ * hedge through the DEX exit):
+ * - the liquidation fee pays for the exit: the price impact of selling the whole OI cap through
+ *   the exit in one go, plus a margin for liquidators. It should go to whoever unwinds;
+ * - maintenance margin covers the crash quantile over the venue's liquidation time, plus the fee,
+ *   so the trader's equity at the trigger still pays both and the insurance fund pays nothing;
+ * - initial margin adds the crash quantile over the oracle delay on top;
  * - the per-slot price clamp must let the price follow the fastest observed 5-minute move.
+ * The liquidation time is the venue's, not the time to sell the OI through the DEX: Percolator
+ * closes at the oracle price, and the DEX cost is the fee's job (percolator/README.md).
  */
 export function perpSettings(
   inp: Inputs,
   oiCapUsd: number,
-  delayHours = 1,
-  liquidatorMarginBps = 25,
+  opts: PerpOptions = {},
   p: Params = DEFAULT_PARAMS
 ): Perp {
+  const liquidationHours = opts.liquidationHours ?? 12;
+  const delayHours = opts.delayHours ?? 1;
+  const liquidatorMarginBps = opts.liquidatorMarginBps ?? 25;
   const exit = exitWidth(inp, p);
   const stop = hardStop(inp, exit, p);
-  const days = Math.max(daysToSell(oiCapUsd, exit.width), 300 / 86400);
-  // Equity at the liquidation trigger must absorb the fall while selling, the impact and the fee.
-  const mm = crashQuantile(inp.cohort, days, p.alpha) + p.loss + liquidatorMarginBps / 10_000;
-  // A new position must survive the price delay before it can reach the trigger at all.
+  const days = daysToSell(oiCapUsd, exit.width);
+  // Selling x into a pool that loses L on E costs x/(R+x) with R = E(1-L)/L (constant product).
+  const r = exit.width > 0 ? (exit.width * (1 - p.loss)) / p.loss : 0;
+  const liquidationImpact = r > 0 ? oiCapUsd / (r + oiCapUsd) : 1;
+  const fee = liquidationImpact + liquidatorMarginBps / 10_000;
+  const mm = crashQuantile(inp.cohort, liquidationHours / 24, p.alpha) + fee;
   const im = mm + crashQuantile(inp.cohort, delayHours / 24, p.alpha);
   const moves: number[] = [];
   for (let i = 1; i < inp.bars5m.length; i++) {
@@ -269,9 +288,11 @@ export function perpSettings(
     stop,
     exit,
     days,
+    liquidationHours,
+    liquidationImpact,
     maintenanceMarginBps: stop ? 10_000 : bps(Math.min(1, mm)),
     initialMarginBps,
-    liquidationFeeBps: bps(p.loss) + liquidatorMarginBps,
+    liquidationFeeBps: bps(Math.min(1, fee)),
     maxPriceMoveBpsPerSlot: Math.max(1, Math.ceil(((fastest * 10_000) / slotsPerBar) * 2)),
     maxLeverage: 10_000 / initialMarginBps,
     oiCapUsd,

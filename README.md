@@ -25,7 +25,7 @@ price may move per slot, so that one side's open interest can be liquidated thro
 
 | part | state |
 |---|---|
-| shared model: exit width, crash base rate, lending LTV, perp settings, pool depth from trades ([`engine/model.ts`](engine/model.ts)) | first version, 12 tests |
+| shared model: exit width, crash base rate, lending LTV, perp settings, pool depth from trades ([`engine/model.ts`](engine/model.ts)) | first version, 13 tests |
 | crash replay ([`engine/replay.ts`](engine/replay.ts)) | runs on USELESS; the main pool's past depth is rebuilt from its trades |
 | liquidity history check ([`scripts/check-liquidity-history.mjs`](scripts/check-liquidity-history.mjs)) | run 3 Dec: no liquidity events for Solana pools; trades are available |
 | replay on Percolator in LiteSVM ([`percolator/`](percolator/)) | first version: one long per market, USELESS |
@@ -34,13 +34,13 @@ price may move per slot, so that one side's open interest can be liquidated thro
 | app | not started |
 
 First replay (`npm run replay`): USELESS fell 45% between 09-05 17:00 and 09-06 09:00 UTC.
-With $250K of open interest allowed, the model sets maintenance margin at 30% and initial margin
-at 35% (2.9x). A $100K long opened at the peak:
+With $250K of open interest allowed, the model sets maintenance margin at 23%, initial margin at
+27% (3.7x) and a liquidation fee of 8.1%. A $100K long opened at the peak:
 
 | market | margin | outcome |
 |---|---|---|
 | 20x (IM 5%, MM 2.5%) | $5,000 | liquidated at −2.4%, 3.2% impact, **$1,045 shortfall** for the insurance fund |
-| Sellable's settings | $34,510 | liquidated at −6.0%, 3.1% impact, trader keeps $20,651, **insurance pays $0** |
+| Sellable's settings | $27,070 | liquidated at −6.9%, 3.1% impact, trader keeps $9,796, **insurance pays $0** |
 
 **Past pool depth.** Coingecko has no liquidity-event history for Solana pools ("Liquidity events
 are not tracked for this network or DEX"), so Sellable rebuilds a constant-product pool's depth
@@ -64,7 +64,7 @@ followed for 24 hours:
 | market | longs liquidated | insurance fund paid | maker's DEX impact | liquidation fees | fees − impact |
 |---|---|---|---|---|---|
 | 20x (max price move 40 bps/slot) | 20 of 23 | $6,222 (5 longs bankrupt) | $77,238 | $6,044 | **−$71,195** |
-| Sellable's settings | 23 of 23 | $0 | $14,726 | $36,035 | **+$21,310** |
+| Sellable's settings (3.7x) | 23 of 23 | $0 | $28,451 | $79,109 | **+$50,658** |
 
 Percolator refuses at market creation any price cap that lets the price move past the maintenance
 margin between cranks, and it liquidates only after its price has caught up with the oracle. What
@@ -73,6 +73,12 @@ With 20x the insurance fund pays for five bankrupt longs and the fees cover less
 the exit's cost; with Sellable's settings nothing reaches the fund and the fees cover all of it.
 After the first liquidation Percolator takes no new positions on the asset until the opposite side
 has drained (auto-deleveraging); the replay gives each long its own market for that reason.
+
+Still open: every Sellable long is partly liquidated at some point, about a fifth of the closed
+notional while the price was *above* entry. Percolator counts open profit as margin only as far as
+the losing side has posted backing, and these replays post none, so a rise raises the requirement
+while the margin stays put. How the settings were derived, and an earlier version that set
+maintenance margin at 30%: [`docs/ltv-model.md`](docs/ltv-model.md).
 
 ## How the LTV is set
 

@@ -28,7 +28,8 @@ SELLABLE_MARKS=<sellable>/data/raw/useless/marks_e6.json \
 SELLABLE_FROM=1788584400 SELLABLE_TO=1788670740 SELLABLE_ENTRY_EVERY=12 \
 SELLABLE_MARKET="20x,250,500,50,40,4" SELLABLE_OUT=useless_20x.json \
   cargo test --release --test sellable_replay -- --nocapture
-# Sellable's settings: SELLABLE_MARKET="sellable,3026,3451,525,2,4"
+# Sellable's settings (current model, OI cap $250K at the peak): SELLABLE_MARKET="sellable-12h,2283,2707,812,2,4"
+# The first model's settings: SELLABLE_MARKET="sellable,3026,3451,525,2,4"
 
 # back here
 node engine/percolator-report.ts percolator/results/useless_20x.json percolator/results/useless_sellable.json
@@ -66,16 +67,21 @@ The results of the runs below are in `results/`.
 ## Result (USELESS, longs opened hourly from 09-05 05:00 to 09-06 04:00 UTC, followed 24 h)
 
 ```
-market    max lev  longs  liquidated      closed  insurance paid  lagged closes  DEX impact     fees  fees − impact
-20x         20.0x     23          20  $1,809,229      $6,222 (5)       0 of 253     $77,238   $6,044       -$71,195
-sellable     2.9x     23          23    $686,383          $0 (0)       0 of 369     $14,726  $36,035        $21,310
+market        max lev  longs  liquidated      closed  insurance paid  lagged closes  closed on a rise  DEX impact     fees  fees − impact
+20x             20.0x     23          20  $1,809,229      $6,222 (5)       0 of 253           $75,560     $77,238   $6,044       -$71,195
+sellable         2.9x     23          23    $686,383          $0 (0)       0 of 369          $196,057     $14,726  $36,035        $21,310
+sellable-12h     3.7x     23          23    $974,246          $0 (0)       0 of 413          $202,259     $28,451  $79,109        $50,658
 ```
 
 - **insurance paid**: loss beyond the trader's margin, at the oracle prices the closes happened
   at; Percolator's insurance fund pays it.
 - **DEX impact**: what the maker loses unwinding its hedge through the exit as the longs are
   closed (`engine/percolator-report.ts`). Percolator does not see this cost.
+- **closed on a rise**: notional closed while the price was above the long's entry: open profit
+  does not count as margin without backing from the losing side, and the replay posts none.
 - **fees − impact**: whether the market's liquidation fees cover what the exit actually costs.
+- `sellable` is the first model (MM from the time to sell the whole OI through the exit);
+  `sellable-12h` the current one (MM from 12 hours of Percolator's liquidation, fee from the exit).
 
 Not yet modelled: several longs sharing one market (Percolator refuses new positions after the
 first liquidation, see above), funding, and the maker's own margin.

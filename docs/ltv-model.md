@@ -86,21 +86,44 @@ Pools paired with SOL/USDC hold $200K in total, `β = 0.10`.
 ## Perp settings from the same numbers
 
 For a perp market that allows `OI` USD of open interest on one side (`engine/model.ts`,
-`perpSettings`):
+`perpSettings`), on a venue that closes liquidated positions at the oracle price, as Percolator
+does:
 
 ```
-T   = max(OI / E(L), 5 minutes)                 time to sell one side through the exit
-MM  = Q_α(maxDD over T) + L + liquidator margin  equity left at the trigger absorbs the fall
-                                                 while selling, the impact and the fee
-IM  = MM + Q_α(maxDD over the price delay)       a new position survives the delay first
-liquidation fee = L + liquidator margin
+impact = OI / (R + OI),  R = E·(1−L)/L     selling the whole OI cap through the exit in one go
+liquidation fee = impact + liquidator margin
+MM  = Q_α(maxDD over H) + liquidation fee   H = the venue's liquidation time (12 h by default)
+IM  = MM + Q_α(maxDD over the price delay)  a new position survives the delay first
 max price move per slot = 2 × (99.9th percentile of |5-minute move|) / 750 slots, at least 1 bp
 ```
 
+Two different costs, paid by two different things:
+
+- **The trader's margin covers the fall while the venue liquidates.** Percolator closes a
+  position in several partial steps, after its price has caught up with the oracle. In the USELESS
+  replay with 20x settings this took a median of 3.2 hours and up to 23 hours, and the price fell a
+  further 14% at worst between the first and the last step. Whatever the margin does not cover,
+  the insurance fund pays.
+- **The liquidation fee covers the exit.** The program does not sell on a DEX; the maker on the
+  other side does, when it unwinds its hedge. The fee is sized from the exit width so that it
+  pays for that sale. In Percolator the fee goes to the insurance fund unless
+  `liquidation_cranker_share_bps` sends it to the keeper; the maker should run the keeper or be
+  paid from it.
+
+An earlier version sized MM from the time to sell the whole OI through the exit (39 hours for
+USELESS at a $250K cap), which put MM at 30%. That mixed the two costs and liquidated longs early.
+
 These map to Percolator's `InitMarket` fields `maintenance_margin_bps`, `initial_margin_bps`,
-`liquidation_fee_bps` and `max_price_move_bps_per_slot`. Under one day `Q_α` scales the one-day
+`liquidation_fee_bps` and `max_price_move_bps_per_slot`. Percolator also refuses settings whose
+`max_price_move_bps_per_slot × max_accrual_dt_slots` plus the fee could exceed MM, and needs
+`min_nonzero_mm_req` of 10 or more once there is a fee. Under one day `Q_α` scales the one-day
 value by `sqrt(days)` until intraday cohort data is in; between whole days it interpolates. With
 no sample long enough, `Q_α = 1`: no leverage.
+
+**Open profit and high margins.** Percolator counts a position's open profit toward margin only
+as far as the losing side has posted backing. Without backing, a rise raises the maintenance
+requirement (a share of a larger notional) while the margin stays put, so a long with a high MM is
+partly liquidated on the way up. The replays so far post no backing.
 
 ## 4. On chain
 
