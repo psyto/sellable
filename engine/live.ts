@@ -44,7 +44,10 @@ export async function liveInputs(address: string): Promise<{ meta: TokenMeta; in
     .map((p: any) => ({
       address: p.attributes.address,
       dex: p.relationships.dex.data.id,
-      quoteMint: String(p.relationships.quote_token.data.id).replace(/^solana_/, ""),
+      // The token on the other side of the pool, whichever side the requested token is on.
+      quoteMint: String(
+        (p.relationships.base_token.data.id === `solana_${address}` ? p.relationships.quote_token : p.relationships.base_token).data.id
+      ).replace(/^solana_/, ""),
       reserveUsd: Number(p.attributes.reserve_in_usd),
     }))
     .filter((p: Pool) => p.reserveUsd > 100_000)

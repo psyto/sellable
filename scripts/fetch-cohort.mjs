@@ -73,7 +73,9 @@ for (const [symbol, mint] of COHORT) {
   const pools = await get(`/networks/solana/tokens/${mint}/pools?page=1`);
   const deepest = pools.data.sort((a, b) => Number(b.attributes.reserve_in_usd) - Number(a.attributes.reserve_in_usd))[0];
   if (!deepest) { console.log(symbol, "no pool"); continue; }
-  const bars = await get(`/networks/solana/pools/${deepest.attributes.address}/ohlcv/day?limit=1000&currency=usd&token=base`);
+  // The token may be either side of the pool; ask for its own price.
+  const side = deepest.relationships.base_token.data.id === `solana_${mint}` ? "base" : "quote";
+  const bars = await get(`/networks/solana/pools/${deepest.attributes.address}/ohlcv/day?limit=1000&currency=usd&token=${side}`);
   await writeFile(`data/raw/d_${symbol}.json`, JSON.stringify(bars));
   console.log(symbol, bars.data.attributes.ohlcv_list.length, "days");
 }
