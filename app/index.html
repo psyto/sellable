@@ -108,7 +108,7 @@
     <div class="legend"><span><i style="background:#f2b84b"></i>USELESS (5-minute closes)</span><span><i style="background:var(--c20)"></i>a 20x long liquidated</span><span><i style="background:var(--cs)"></i>a Sellable long liquidated</span><span>Each figure is one $100K long, opened on the hour; it empties as it is liquidated.</span></div>
     <div class="lanes" id="lanes"></div>
     <div class="finale" id="finale" hidden>
-      <span>Sellable's settings for USELESS at its peak: 3.7x, maintenance margin 22.83%.</span>
+      <span>Sellable's settings for USELESS at its peak: 3.7x, maintenance margin 22.70%.</span>
       <button type="button" class="primary" id="toDevnet">Open this market on devnet ↓</button>
     </div>
   </section>
@@ -215,10 +215,10 @@ function render(v) {
   $("cmp").innerHTML = "";
   const rows = [
     ["max leverage", "20.0x", "3.7x"],
-    ["maintenance margin", "2.50%", "22.83%"],
+    ["maintenance margin", "2.50%", "22.70%"],
     ["liquidated (of 23)", "20", "19"],
     ["insurance fund paid", "$6,443", "$0"],
-    ["liquidation fees − cost of the exit", "−$77,923", "+$30,120"],
+    ["liquidation fees − cost of the exit", "−$77,780", "+$30,507"],
   ];
   for (const r of rows) $("cmp").append(Object.assign(document.createElement("tr"), { innerHTML: r.map((c) => `<td>${c}</td>`).join("") }));
   $("open").disabled = !!p.stop || !v.dt || !devnetReady;

@@ -35,7 +35,7 @@ SELLABLE_MARKS=<sellable>/data/raw/useless/marks_e6.json \
 SELLABLE_FROM=1788584400 SELLABLE_TO=1788670740 SELLABLE_ENTRY_EVERY=12 \
 SELLABLE_MARKET="20x,250,500,50,40,4" SELLABLE_OUT=useless_20x.json \
   cargo test --release --test sellable_replay -- --nocapture
-# Sellable's settings (current model, OI cap $250K at the peak): SELLABLE_MARKET="sellable-12h,2283,2707,812,2,4"
+# Sellable's settings (current model, OI cap $250K at the peak): SELLABLE_MARKET="sellable-12h,2270,2691,814,2,4"
 # The first model's settings: SELLABLE_MARKET="sellable,3026,3451,525,2,4"
 
 # back here
@@ -76,11 +76,11 @@ The results of the runs below are in `results/`.
 
 ```
 market                max lev  longs  liquidated      closed  insurance paid  lagged closes  closed on a rise  DEX impact     fees  fees − impact
-20x                     20.0x     23          20  $1,809,229      $6,222 (5)       0 of 253           $75,560     $77,238   $6,044       -$71,195
-sellable                 2.9x     23          23    $686,383          $0 (0)       0 of 369          $196,057     $14,726  $36,035        $21,310
-sellable-12h             3.7x     23          23    $974,246          $0 (0)       0 of 413          $202,259     $28,451  $79,109        $50,658
-20x+backing             20.0x     23          20  $1,858,220      $6,443 (5)        0 of 90                $0     $84,176   $6,254       -$77,923
-sellable-12h+backing     3.7x     23          19    $901,842          $0 (0)       0 of 194                $0     $43,109  $73,230        $30,120
+20x                     20.0x     23          20  $1,809,229      $6,222 (5)       0 of 253           $75,560     $77,104   $6,044       -$71,061
+sellable                 2.9x     23          23    $686,383          $0 (0)       0 of 369          $196,057     $14,744  $36,035        $21,291
+sellable-12h             3.7x     23          23    $982,211          $0 (0)       0 of 414          $204,003     $28,801  $79,952        $51,151
+20x+backing             20.0x     23          20  $1,858,220      $6,443 (5)        0 of 90                $0     $84,034   $6,254       -$77,780
+sellable-12h+backing     3.7x     23          19    $911,722          $0 (0)       0 of 195                $0     $43,707  $74,214        $30,507
 ```
 
 - **insurance paid**: loss beyond the trader's margin, at the oracle prices the closes happened
@@ -95,9 +95,11 @@ sellable-12h+backing     3.7x     23          19    $901,842          $0 (0)    
   domain (`SELLABLE_BACKING=100000000`), so a long's open profit counts as margin. No long is
   closed on a rise any more; with Sellable's settings 4 of the 23 longs are never liquidated, and
   the closes that remain bunch up in the falling bars, which raises the DEX impact of unwinding
-  them ($28K → $43K). The liquidation fees still cover it (+$30K); at 20x they do not (−$78K).
+  them ($29K → $44K). The liquidation fees still cover it (+$31K); at 20x they do not (−$78K).
 - `sellable` is the first model (MM from the time to sell the whole OI through the exit);
   `sellable-12h` the current one (MM from 12 hours of Percolator's liquidation, fee from the exit).
+  Both `sellable-12h` rows use settings from closed bars only; the `sellable` row's settings were
+  computed before that fix (with the 5-minute and daily bars that had not closed yet).
 
 ## On devnet (2026-12-04)
 
@@ -108,12 +110,13 @@ devnet no longer accepts v0 programs, and solana-cli 2.2 refuses to deploy v3, s
 checkout) opens a market with Sellable's settings at USELESS's peak and trades on it.
 `devnet/useless_peak_record.json` has every signature.
 
-- Market `4kGvHDuSZa4RzzDLKN6fcfPMsJye4KwdaFzU9FN5fzAM`: MM 22.83%, IM 27.07%, liquidation fee
-  8.12%, price cap 2 bps per slot, `max_accrual_dt_slots` 150.
-- The trader deposits $2,807. A $10,000 long (3.7x) is accepted. A 20x long on the same deposit
-  ($56,140) is refused with `EngineInvalidConfig` (14), the code Percolator returns for a trade
-  beyond initial margin: `sellable_margin_probe.rs` shows the boundary in LiteSVM ($10,369 accepted,
-  $10,500 refused).
+- Market `BSvYgGPwrXEfSUvjnm9LDrqfCCVpwWP6krc2mihSwPZv`: MM 22.70%, IM 26.91%, liquidation fee
+  8.14%, price cap 2 bps per slot, `max_accrual_dt_slots` 150. (A first market, `4kGvHD…`, used
+  settings computed with 5-minute and daily bars that had not closed yet: MM 22.83%, IM 27.07%.)
+- The trader deposits $2,791. A $10,000 long (3.7x) is accepted. A 20x long on the same deposit
+  ($55,820) is refused with `EngineInvalidConfig` (14), the code Percolator returns for a trade
+  beyond initial margin: `sellable_margin_probe.rs` shows the boundary in LiteSVM ($10,371 accepted,
+  $10,400 refused).
 
 Two things the replay did not show:
 

@@ -10,9 +10,9 @@ use support::v16_svm::{MarketConfig, V16Svm};
 fn env() -> V16Svm {
     let config = MarketConfig {
         initial_price: 305_591,
-        maintenance_margin_bps: 2283,
-        initial_margin_bps: 2707,
-        liquidation_fee_bps: 812,
+        maintenance_margin_bps: 2270,
+        initial_margin_bps: 2691,
+        liquidation_fee_bps: 814,
         liquidation_fee_cap: 1_000_000_000_000,
         max_price_move_bps_per_slot: 2,
         max_accrual_dt_slots: 4,

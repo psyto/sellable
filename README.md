@@ -36,8 +36,8 @@ its peak, and the devnet run with every transaction).
 ## What it showed: the USELESS crash on Percolator
 
 USELESS fell 45% between 5 Sep 17:00 and 6 Sep 09:00 UTC (2026). At its peak, with a $250K
-open-interest cap, Sellable gives it maintenance margin 22.83%, initial margin 27.07% (3.7x),
-liquidation fee 8.12%.
+open-interest cap, Sellable gives it maintenance margin 22.70%, initial margin 26.91% (3.7x),
+liquidation fee 8.14%.
 
 The crash was replayed through **Percolator's own compiled program** in LiteSVM
 ([`percolator/`](percolator/)): a $100K long opened every hour for a day, each in its own market
@@ -45,8 +45,8 @@ against a maker that posts $100K of backing, followed for 24 hours, with a keepe
 
 | market | longs liquidated | insurance fund paid | maker's cost of selling through the exit (modelled) | liquidation fees | fees − cost |
 |---|---|---|---|---|---|
-| 20x | 20 of 23 | $6,443 (5 longs bankrupt) | $84,176 | $6,254 | **−$77,923** |
-| Sellable's settings (3.7x) | 19 of 23 | $0 | $43,109 | $73,230 | **+$30,120** |
+| 20x | 20 of 23 | $6,443 (5 longs bankrupt) | $84,034 | $6,254 | **−$77,780** |
+| Sellable's settings (3.7x) | 19 of 23 | $0 | $43,707 | $74,214 | **+$30,507** |
 
 Percolator already refuses a price cap that lets the price move past the maintenance margin
 between cranks, and it liquidates only after its price has caught up with the oracle. What it
@@ -57,8 +57,8 @@ the ones without backing and an earlier model: [`percolator/README.md`](percolat
 
 **On devnet.** Percolator at `121d73ae` is deployed on devnet as
 `6UaTUmG5krhPrBpNDKbkEXQvqAcMmuW9UPQ8pyAHFCbC`. A market opened with USELESS's peak settings
-([`4kGvHD…`](https://explorer.solana.com/address/4kGvHDuSZa4RzzDLKN6fcfPMsJye4KwdaFzU9FN5fzAM?cluster=devnet))
-takes a $10,000 long on a $2,807 deposit (3.7x) and refuses a 20x long with `EngineInvalidConfig`,
+([`BSvYgG…`](https://explorer.solana.com/address/BSvYgGPwrXEfSUvjnm9LDrqfCCVpwWP6krc2mihSwPZv?cluster=devnet))
+takes a $10,000 long on a $2,791 deposit (3.7x) and refuses a 20x long with `EngineInvalidConfig`,
 the code for a trade beyond initial margin. Every signature:
 [`percolator/devnet/useless_peak_record.json`](percolator/devnet/useless_peak_record.json).
 
