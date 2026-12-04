@@ -20,6 +20,7 @@ export type View = {
   // Maintenance margin = crash quantile over the liquidation time + fee; initial adds the crash
   // quantile over the oracle delay (engine/model.ts perpSettings).
   why: { crashOverLiquidation: number; crashOverDelay: number };
+  initMarket?: ReturnType<typeof initMarketArgs>;
 };
 
 export function makeView(q: string, { meta, inputs, at }: Source, oiCap: number): View {
@@ -28,7 +29,7 @@ export function makeView(q: string, { meta, inputs, at }: Source, oiCap: number)
   const room = perp.maintenanceMarginBps - perp.liquidationFeeBps - 1;
   const dt = perp.stop ? 0 : Math.max(0, Math.min(MAX_DT, Math.floor(room / perp.maxPriceMoveBpsPerSlot)));
   const fee = perp.liquidationFeeBps;
-  return {
+  const v: View = {
     key: `${q}@${oiCap}`,
     meta,
     at,
@@ -39,6 +40,59 @@ export function makeView(q: string, { meta, inputs, at }: Source, oiCap: number)
       crashOverLiquidation: (perp.maintenanceMarginBps - fee) / 10_000,
       crashOverDelay: (perp.initialMarginBps - perp.maintenanceMarginBps) / 10_000,
     },
+  };
+  v.initMarket = initMarketArgs(v);
+  return v;
+}
+
+/**
+ * The arguments for Percolator's InitMarket (percolator-prog 121d73ae, src/v16_program.rs) that
+ * open this market: the fields Sellable sets, and the rest as Sellable's devnet example sets them
+ * (percolator/devnet/sellable_devnet.rs). null when the token gets no market. The open-interest cap
+ * is not among them: Percolator has no per-market cap, so the maker must keep to it.
+ */
+export function initMarketArgs(v: View) {
+  const p = v.perp;
+  if (p.stop || v.dt < 1) return null;
+  return {
+    set_by_sellable: {
+      maintenance_margin_bps: p.maintenanceMarginBps,
+      initial_margin_bps: p.initialMarginBps,
+      liquidation_fee_bps: p.liquidationFeeBps,
+      max_price_move_bps_per_slot: p.maxPriceMoveBpsPerSlot,
+      max_accrual_dt_slots: v.dt,
+      min_funding_lifetime_slots: Math.max(v.dt, 4),
+      initial_price: v.priceE6, // USD per token × 1e6, collateral with 6 decimals
+    },
+    as_on_devnet: {
+      max_portfolio_assets: 1,
+      h_min: 0,
+      h_max: 10,
+      min_nonzero_mm_req: 10,
+      min_nonzero_im_req: 20,
+      max_trading_fee_bps: 10_000,
+      trade_fee_base_bps: 0,
+      liquidation_fee_cap: 1_000_000_000_000,
+      min_liquidation_abs: 0,
+      max_abs_funding_e9_per_slot: 0,
+      max_account_b_settlement_chunks: 1,
+      max_bankrupt_close_chunks: 1,
+      max_bankrupt_close_lifetime_slots: 100,
+      maintenance_fee_per_slot: 0,
+    },
+    assumes: { open_interest_cap_usd_per_side: p.oiCapUsd, keeper_cranks_within_slots: v.dt },
+  };
+}
+
+/** What GET /api/settings returns. */
+export function settingsJson(v: View) {
+  return {
+    token: { mint: v.meta.address, symbol: v.meta.symbol, price_usd: v.meta.priceUsd },
+    as_of_utc: new Date(v.at * 1000).toISOString(),
+    no_market_because: v.perp.stop,
+    max_leverage: v.perp.stop ? null : Math.round(v.perp.maxLeverage * 100) / 100,
+    exit_usd_at_5pct_loss: Math.round(v.perp.exit.width),
+    percolator_init_market: v.initMarket,
   };
 }
 

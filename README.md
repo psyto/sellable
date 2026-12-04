@@ -75,11 +75,28 @@ node --env-file=.env scripts/fetch-trades.mjs useless   # trades, to rebuild pas
 node --env-file=.env app/server.ts         # the screen: http://localhost:8787
 ```
 
+**For market creators**: the screen shows the `InitMarket` arguments for the token as JSON (copy
+button), and the same comes from the API:
+
+```bash
+curl 'http://localhost:8787/api/settings?mint=EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm&oi=250000'
+# {"token":{"symbol":"WIF",...},"max_leverage":3.12,"percolator_init_market":{"set_by_sellable":
+#  {"maintenance_margin_bps":2777,"initial_margin_bps":3207,"liquidation_fee_bps":1288,...}}}
+```
+
+`oi` is the open-interest cap per side the settings are priced for: 50000, 100000, 250000 or
+1000000.
+
 The screen plays the crash, shows any token's settings today (paste a mint address; about 15 s:
 CoinGecko for pools, bars and holders, Jupiter for the exit) and opens a Percolator market with
 them on devnet. Opening markets needs a percolator-prog checkout at `121d73ae` with
 `percolator/devnet/sellable_devnet.rs` built as an example, and a funded devnet key (see
 [`app/server.ts`](app/server.ts)); each market costs about 0.16 devnet SOL.
+
+**Public copy** (the [`Dockerfile`](Dockerfile), for example on Fly.io with
+[`fly.toml`](fly.toml)): lookups for any token, cached for 15 minutes and limited per visitor, the
+recorded USELESS case and devnet run, no devnet access. `fly secrets set COINGECKO_API_KEY=...`
+then `fly deploy`.
 
 The free API serves only the last 180 days, so a fetch on another day gives a slightly different
 cohort; the numbers here use the data fetched on 3 Dec 2026. The Percolator replays and how to

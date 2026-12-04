@@ -2,6 +2,9 @@
 // a Percolator market with those settings on devnet.
 //
 // Usage: node --env-file=.env app/server.ts      then open http://localhost:8787
+// Public (no devnet, lookups limited): SELLABLE_PUBLIC=1 PORT=8080 node app/server.ts (Dockerfile)
+//
+// GET /api/settings?mint=<address>&oi=250000 returns Percolator InitMarket arguments as JSON.
 //
 // Env (defaults in brackets):
 // - COINGECKO_API_KEY: for tokens other than the recorded USELESS case
@@ -19,7 +22,7 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { liveInputs } from "../engine/live.ts";
-import { makeView, uselessPeak, OI_CAPS, DEFAULT_OI_CAP, type Source, type View } from "./view.ts";
+import { makeView, settingsJson, uselessPeak, OI_CAPS, DEFAULT_OI_CAP, type Source, type View } from "./view.ts";
 
 const PORT = Number(process.env.PORT ?? 8787);
 const HOME = homedir();
@@ -96,8 +99,8 @@ function openMarket(v: View, res: ServerResponse) {
   });
 }
 
-function send(res: ServerResponse, status: number, body: unknown) {
-  res.writeHead(status, { "content-type": "application/json" });
+function send(res: ServerResponse, status: number, body: unknown, anyOrigin = false) {
+  res.writeHead(status, { "content-type": "application/json", ...(anyOrigin ? { "access-control-allow-origin": "*" } : {}) });
   res.end(JSON.stringify(body));
 }
 
@@ -109,33 +112,74 @@ const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const OPEN_TOKEN = randomBytes(16).toString("hex");
 const LOCAL = [`localhost:${PORT}`, `127.0.0.1:${PORT}`];
 
+// Public mode (SELLABLE_PUBLIC=1, see Dockerfile): anyone can look tokens up; nothing is opened
+// on devnet, the recorded USELESS case comes from app/static, and lookups are cached and limited
+// so that the CoinGecko key is not spent by one visitor.
+const PUBLIC = process.env.SELLABLE_PUBLIC === "1";
+const CACHE_SECONDS = 15 * 60;
+const PER_IP = 6; // new lookups per visitor per 10 minutes
+const ALL = 40; // new lookups in total per 10 minutes
+const recent: { ip: string; at: number }[] = [];
+
+function allowLookup(ip: string): boolean {
+  const now = Date.now();
+  while (recent.length && recent[0].at < now - 600_000) recent.shift();
+  if (recent.length >= ALL || recent.filter((r) => r.ip === ip).length >= PER_IP) return false;
+  recent.push({ ip, at: now });
+  return true;
+}
+
+class Limited extends Error {}
+
+async function source(q: string, fresh: boolean, ip: string): Promise<void> {
+  const have = inputsCache.get(q);
+  if (q === "useless-peak") {
+    if (!have && !PUBLIC) inputsCache.set(q, await uselessPeak());
+    return;
+  }
+  const stale = !have || (PUBLIC ? Date.now() / 1000 - have.at > CACHE_SECONDS : fresh);
+  if (!stale) return;
+  if (PUBLIC && !allowLookup(ip)) throw new Limited("too many lookups right now; try again in a few minutes");
+  inputsCache.set(q, { ...(await liveInputs(q)), at: Math.floor(Date.now() / 1000) });
+}
+
+function viewOrStatic(q: string, oi: number): View {
+  if (PUBLIC && q === "useless-peak") return JSON.parse(readFileSync(new URL(`./static/peak-${oi}.json`, import.meta.url), "utf8"));
+  return view(q, oi);
+}
+
 createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
-  if (!LOCAL.includes(req.headers.host ?? "")) return send(res, 403, { error: "open the screen at http://localhost" });
+  if (!PUBLIC && !LOCAL.includes(req.headers.host ?? "")) return send(res, 403, { error: "open the screen at http://localhost" });
+  const ip = String(req.headers["fly-client-ip"] ?? req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "").split(",")[0].trim();
   try {
     if (req.method === "GET" && url.pathname === "/") {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       const page = readFileSync(new URL("./index.html", import.meta.url), "utf8");
-      return res.end(page.replace('<meta name="open-token" content="">', `<meta name="open-token" content="${OPEN_TOKEN}">`));
+      return res.end(PUBLIC ? page : page.replace('<meta name="open-token" content="">', `<meta name="open-token" content="${OPEN_TOKEN}">`));
     }
-    if (req.method === "GET" && url.pathname === "/replay.json") {
-      // The recorded crash replay (node engine/export-replay.ts).
+    const file = /^\/(replay\.json|static\/(peak-\d+|devnet)\.json)$/.exec(url.pathname);
+    if (req.method === "GET" && file) {
+      // The recorded crash replay and the static copies (engine/export-replay.ts, export-site.ts).
       res.writeHead(200, { "content-type": "application/json" });
-      return res.end(readFileSync(new URL("./replay.json", import.meta.url)));
+      return res.end(readFileSync(new URL(`.${url.pathname}`, import.meta.url)));
     }
-    if (req.method === "GET" && url.pathname === "/api/token") {
-      const q = url.searchParams.get("q") ?? "useless-peak";
+    if (req.method === "GET" && (url.pathname === "/api/token" || url.pathname === "/api/settings")) {
+      // /api/token is the screen's; /api/settings gives market creators Percolator's InitMarket
+      // arguments for a token, as JSON.
+      const settings = url.pathname === "/api/settings";
+      const q = (settings ? url.searchParams.get("mint") : url.searchParams.get("q") ?? "useless-peak") ?? "";
       const oi = Number(url.searchParams.get("oi") ?? DEFAULT_OI_CAP);
-      if (!OI_CAPS.includes(oi)) return send(res, 400, { error: `open-interest cap must be one of ${OI_CAPS.join(", ")}` });
-      if (q !== "useless-peak" && !ADDRESS.test(q)) return send(res, 400, { error: "give a Solana mint address" });
-      const fresh = url.searchParams.get("fresh") === "1";
-      if (!inputsCache.has(q) || (fresh && q !== "useless-peak")) {
-        inputsCache.set(q, q === "useless-peak" ? await uselessPeak() : { ...(await liveInputs(q)), at: Math.floor(Date.now() / 1000) });
-      }
-      return send(res, 200, view(q, oi));
+      if (!OI_CAPS.includes(oi)) return send(res, 400, { error: `the open-interest cap (oi) must be one of ${OI_CAPS.join(", ")}` });
+      if (q !== "useless-peak" && !ADDRESS.test(q)) return send(res, 400, { error: settings ? "give ?mint=<Solana mint address>" : "give a Solana mint address" });
+      await source(q, url.searchParams.get("fresh") === "1", ip);
+      const v = viewOrStatic(q, oi);
+      return send(res, 200, settings ? settingsJson(v) : v, settings);
     }
-    if (req.method === "GET" && url.pathname === "/api/devnet") return send(res, 200, await devnetStatus());
-    if (req.method === "POST" && url.pathname === "/api/open") {
+    if (req.method === "GET" && url.pathname === "/api/devnet") {
+      return send(res, 200, PUBLIC ? { public: true } : await devnetStatus());
+    }
+    if (!PUBLIC && req.method === "POST" && url.pathname === "/api/open") {
       const origin = req.headers.origin ?? "";
       if (req.headers["x-open-token"] !== OPEN_TOKEN || !LOCAL.some((h) => origin === `http://${h}`)) {
         return send(res, 403, { error: "only this screen can open markets" });
@@ -147,6 +191,6 @@ createServer(async (req, res) => {
     }
     send(res, 404, { error: "not found" });
   } catch (e) {
-    send(res, 500, { error: (e as Error).message });
+    send(res, e instanceof Limited ? 429 : 500, { error: (e as Error).message });
   }
-}).listen(PORT, "127.0.0.1", () => console.log(`Sellable: http://localhost:${PORT}`));
+}).listen(PORT, PUBLIC ? "0.0.0.0" : "127.0.0.1", () => console.log(`Sellable${PUBLIC ? " (public)" : ""}: http://localhost:${PORT}`));

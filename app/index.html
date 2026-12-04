@@ -49,6 +49,9 @@
   ol.steps { list-style: none; padding: 0; margin: 12px 0 0; font-family: ui-monospace, monospace; font-size: 13px; max-height: 320px; overflow: auto; }
   ol.steps li { padding: 3px 0; border-bottom: 1px dashed var(--line); }
   .ok { color: var(--ok); } .fail { color: var(--bad); }
+  .init { margin-top: 14px; }
+  .init summary { cursor: pointer; font-weight: 600; }
+  .init pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: 12.5px; overflow: auto; max-height: 320px; }
   a { color: var(--accent); }
 
   /* The crash replay: always dark, like a control room. */
@@ -142,6 +145,12 @@
       <div class="stat"><div class="k">crank at least every</div><div class="v" id="dt"></div></div>
     </div>
     <ul class="why" id="why"></ul>
+    <details class="init" id="initbox">
+      <summary>Percolator <code>InitMarket</code> arguments for this market</summary>
+      <pre id="initjson"></pre>
+      <button type="button" id="copy">Copy JSON</button>
+      <span class="mute" id="apihint"></span>
+    </details>
   </section>
 
   <div class="cols" id="cols" hidden>
@@ -170,6 +179,8 @@ let current = null;
 let lastQ = "useless-peak";
 // Static copy (GitHub Pages, no server): the recorded USELESS case and the recorded devnet run only.
 let STATIC = false;
+// No devnet behind this page (static or public server): the devnet panel shows the recorded run.
+let RECORDED = false;
 
 async function lookup(q, fresh = false) {
   lastQ = q;
@@ -212,6 +223,9 @@ function render(v) {
     `Percolator refuses a market whose price can move past maintenance margin between two cranks: cap × interval + fee must stay under it, so the market must be cranked every ${v.dt} slots (${(v.dt * 0.4).toFixed(0)} s).`,
   ];
   $("why").replaceChildren(...why.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
+  $("initbox").hidden = !v.initMarket;
+  $("initjson").textContent = JSON.stringify(v.initMarket, null, 2);
+  $("apihint").textContent = STATIC ? "" : ` Also as an API: GET /api/settings?mint=${v.meta.address === "Dz9mQ9NzkBcCsuGPFJ3r1bS4wgqKMHBPiVuniW8Mbonk" && lastQ === "useless-peak" ? "useless-peak" : v.meta.address}&oi=${p.oiCapUsd}`;
   $("cmp").innerHTML = "";
   const rows = [
     ["max leverage", "20.0x", "3.7x"],
@@ -222,14 +236,15 @@ function render(v) {
   ];
   for (const r of rows) $("cmp").append(Object.assign(document.createElement("tr"), { innerHTML: r.map((c) => `<td>${c}</td>`).join("") }));
   $("open").disabled = !!p.stop || !v.dt || !devnetReady;
-  if (!STATIC) $("steps").replaceChildren();
+  if (!RECORDED) $("steps").replaceChildren();
 }
 
 let devnetReady = false;
 async function devnet() {
   let d;
   try { const r = await fetch("api/devnet"); d = r.ok && (await r.json()); } catch {}
-  if (!d) return recordedRun();
+  if (!d) return recordedRun(false);
+  if (d.public) return recordedRun(true);
   try {
     devnetReady = d.ready && d.sol > 0.3;
     $("devnet").textContent = d.ready
@@ -238,18 +253,22 @@ async function devnet() {
   } catch { $("devnet").textContent = "devnet unreachable"; }
 }
 
-async function recordedRun() {
-  STATIC = true;
-  $("q").disabled = true;
-  $("q").placeholder = "Today's tokens: local server only (README)";
-  $("pick").querySelector("button[type=submit]").disabled = true;
+// No devnet here: show the recorded run. Without a server (GitHub Pages) lookups are off too.
+async function recordedRun(lookups) {
+  STATIC = !lookups;
+  RECORDED = true;
+  if (STATIC) {
+    $("q").disabled = true;
+    $("q").placeholder = "Today's tokens: local server only (README)";
+    $("pick").querySelector("button[type=submit]").disabled = true;
+  }
   $("open").hidden = true;
   const d = await (await fetch("static/devnet.json")).json();
   const ex = (kind, id) => `https://explorer.solana.com/${kind}/${id}?cluster=devnet`;
   $("devnet").replaceChildren(
     "On 4 Dec 2026 a market with USELESS's peak settings ($250K cap) was opened on Percolator's program on devnet: ",
     Object.assign(document.createElement("a"), { href: ex("address", d.market), target: "_blank", rel: "noopener", textContent: `${d.market.slice(0, 6)}…` }),
-    ". Each step below links its transaction. Opening a new market needs the local server.",
+    ". Each step below links its transaction. Opening a new market needs Sellable running locally (README).",
   );
   $("steps").replaceChildren();
   for (const s of d.steps) addStep(s.ok ? `ok ${s.step} ${ex("tx", s.sig)}` : `FAIL ${s.step}  ${s.error}`);
@@ -432,6 +451,11 @@ async function stage() {
 }
 stage();
 
+$("copy").addEventListener("click", async () => {
+  await navigator.clipboard.writeText($("initjson").textContent);
+  $("copy").textContent = "Copied";
+  setTimeout(() => { $("copy").textContent = "Copy JSON"; }, 1500);
+});
 $("pick").addEventListener("submit", (e) => { e.preventDefault(); const q = $("q").value.trim(); if (q) lookup(q, true); });
 $("oi").addEventListener("change", () => lookup(lastQ));
 $("peak").addEventListener("click", () => lookup("useless-peak"));

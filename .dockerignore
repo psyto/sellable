@@ -1,0 +1,8 @@
+.env
+.env.*
+.git
+data
+node_modules
+target
+percolator
+docs
