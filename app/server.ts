@@ -158,10 +158,11 @@ createServer(async (req, res) => {
       const page = readFileSync(new URL("./index.html", import.meta.url), "utf8");
       return res.end(PUBLIC ? page : page.replace('<meta name="open-token" content="">', `<meta name="open-token" content="${OPEN_TOKEN}">`));
     }
-    const file = /^\/(replay\.json|static\/(peak-\d+|devnet)\.json)$/.exec(url.pathname);
+    const file = /^\/(replay\.json|og\.png|static\/(peak-\d+|devnet)\.json)$/.exec(url.pathname);
     if (req.method === "GET" && file) {
-      // The recorded crash replay and the static copies (engine/export-replay.ts, export-site.ts).
-      res.writeHead(200, { "content-type": "application/json" });
+      // The recorded crash replay, the static copies (engine/export-replay.ts, export-site.ts) and
+      // the link preview image.
+      res.writeHead(200, { "content-type": url.pathname.endsWith(".png") ? "image/png" : "application/json" });
       return res.end(readFileSync(new URL(`.${url.pathname}`, import.meta.url)));
     }
     if (req.method === "GET" && (url.pathname === "/api/token" || url.pathname === "/api/settings")) {

@@ -4,7 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="open-token" content="">
-<title>Sellable · perp settings from what you can sell</title>
+<title>Sellable · how much leverage a token can survive</title>
+<meta name="description" content="Perp settings for any Solana token, from how much of it can actually be sold: margins, liquidation fee and price cap, ready for Percolator's InitMarket.">
+<meta property="og:title" content="Sellable · how much leverage a token can survive">
+<meta property="og:description" content="Anyone can open a perp on any token. Sellable sets its margins and liquidation fee from what can actually be sold. The USELESS crash on Percolator: 20x cost the insurance fund $6,443; Sellable's settings, $0.">
+<meta property="og:image" content="https://sellable-perps.fly.dev/og.png">
+<meta property="og:url" content="https://sellable-perps.fly.dev/">
+<meta name="twitter:card" content="summary_large_image">
 <style>
   :root {
     color-scheme: light dark;
@@ -54,6 +60,26 @@
   .init pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: 12.5px; overflow: auto; max-height: 320px; }
   a { color: var(--accent); }
 
+  .hero { display: grid; gap: 14px; padding: 18px 0 6px; }
+  .eyebrow { margin: 0; color: var(--mute); font-size: 14px; letter-spacing: .02em; }
+  .hero h1 { font-size: clamp(28px, 4.2vw, 44px); line-height: 1.12; letter-spacing: -0.02em; font-weight: 750; text-wrap: balance; }
+  .lede { margin: 0; font-size: 17px; color: var(--mute); max-width: 62ch; }
+  .hero form input[type=text] { font-size: 16px; padding: 12px 14px; }
+  .hero form button.primary { font-size: 16px; padding: 11px 18px; font-weight: 650; }
+  .chips { margin: 0; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; color: var(--mute); font-size: 14px; }
+  .chips button { padding: 5px 11px; border-radius: 999px; font-size: 14px; }
+  #status { margin: 0; }
+  .proof { display: grid; gap: 6px; text-decoration: none; color: #e8edf2; background: #0b0f14; border-radius: 14px; padding: 16px 20px; font-variant-numeric: tabular-nums; }
+  .proof:hover { outline: 2px solid #6fd3a0; }
+  .proof-k { color: #9aa7b5; font-size: 14px; }
+  .proof-row { display: grid; grid-template-columns: 7em 1fr 1.6fr; gap: 10px; font-size: 17px; align-items: baseline; }
+  @media (width < 700px) { .proof-row { grid-template-columns: 1fr; gap: 2px; } }
+  .proof-row b { font-size: 20px; }
+  .proof .c20 { color: #ff6b5e; } .proof .cs { color: #6fd3a0; }
+  .proof-cta { color: #6fd3a0; font-weight: 650; }
+  .verdict { margin: 0 0 4px; font-size: 26px; font-weight: 700; letter-spacing: -0.01em; }
+  .verdict .lev { color: var(--accent); }
+
   /* The crash replay: always dark, like a control room. */
   .stage { --s-bg: #0b0f14; --s-ink: #e8edf2; --s-mute: #7d8a99; --s-line: #1e2833; --c20: #ff6b5e; --cs: #6fd3a0; --amber: #f2b84b;
     background: var(--s-bg); color: var(--s-ink); border-radius: 14px; padding: 18px 20px 20px; display: grid; gap: 12px; color-scheme: dark; }
@@ -94,7 +120,58 @@
 </head>
 <body>
 <main>
-  <h1>Sellable <small>perp settings from how much of a token can actually be sold</small></h1>
+  <header class="hero">
+    <p class="eyebrow">Sellable · perp settings for any Solana token, for <a href="https://github.com/aeyakovenko/percolator-prog">Percolator</a></p>
+    <h1>Anyone can open a perp on any token.<br>Sellable tells you how much leverage it can survive.</h1>
+    <p class="lede">Margins, liquidation fee and price cap, from how much of the token can actually be sold (measured on Jupiter, with CoinGecko's onchain data), ready to pass to Percolator's <code>InitMarket</code>.</p>
+    <form id="pick">
+      <input type="text" id="q" name="q" placeholder="Solana mint address" autocomplete="off" spellcheck="false">
+      <button type="submit" class="primary">Get its settings</button>
+      <label>open-interest cap
+        <select id="oi">
+          <option value="50000">$50K</option>
+          <option value="100000">$100K</option>
+          <option value="250000" selected>$250K</option>
+          <option value="1000000">$1M</option>
+        </select>
+      </label>
+    </form>
+    <p class="chips" id="chips">Try:
+      <button type="button" data-q="EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm">WIF</button>
+      <button type="button" data-q="7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr">POPCAT</button>
+      <button type="button" data-q="9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump">FARTCOIN</button>
+      <button type="button" data-q="useless-peak" id="peak">USELESS at its peak (recorded)</button>
+    </p>
+    <p id="status" class="mute" role="status" aria-live="polite"></p>
+    <a class="proof" href="#stage" id="proof">
+      <span class="proof-k">The USELESS crash, replayed through Percolator: same crash, same 23 longs of $100K</span>
+      <span class="proof-row"><b class="c20">20x</b><span>insurance fund paid <b>$6,443</b></span><span>fees fell <b>$77,780</b> short of the cost of selling</span></span>
+      <span class="proof-row"><b class="cs">Sellable</b><span>insurance fund paid <b>$0</b></span><span>fees covered it with <b>$30,507</b> left</span></span>
+      <span class="proof-cta">▶ Watch the replay</span>
+    </a>
+  </header>
+
+
+  <section class="card" id="result" hidden>
+    <p class="verdict" id="verdict"></p>
+    <div class="token"><b id="sym"></b><span id="name" class="mute"></span><span id="price"></span></div>
+    <p id="stopline" class="stop" hidden></p>
+    <div class="grid">
+      <div class="stat big"><div class="k">max leverage</div><div class="v" id="lev"></div></div>
+      <div class="stat"><div class="k">maintenance margin</div><div class="v" id="mm"></div></div>
+      <div class="stat"><div class="k">initial margin</div><div class="v" id="im"></div></div>
+      <div class="stat"><div class="k">liquidation fee</div><div class="v" id="fee"></div></div>
+      <div class="stat"><div class="k">price cap / slot</div><div class="v" id="cap"></div></div>
+      <div class="stat"><div class="k">crank at least every</div><div class="v" id="dt"></div></div>
+    </div>
+    <ul class="why" id="why"></ul>
+    <details class="init" id="initbox">
+      <summary>Percolator <code>InitMarket</code> arguments for this market</summary>
+      <pre id="initjson"></pre>
+      <button type="button" id="copy">Copy JSON</button>
+      <span class="mute" id="apihint"></span>
+    </details>
+  </section>
 
   <section class="stage" id="stage" aria-labelledby="caption">
     <header>
@@ -114,43 +191,6 @@
       <span>Sellable's settings for USELESS at its peak: 3.7x, maintenance margin 22.70%.</span>
       <button type="button" class="primary" id="toDevnet">Open this market on devnet ↓</button>
     </div>
-  </section>
-
-  <section class="card">
-    <form id="pick">
-      <input type="text" id="q" name="q" placeholder="Solana mint address" autocomplete="off" spellcheck="false">
-      <button type="submit">Look up today</button>
-      <button type="button" id="peak">USELESS at its peak (recorded)</button>
-      <label>open-interest cap
-        <select id="oi">
-          <option value="50000">$50K</option>
-          <option value="100000">$100K</option>
-          <option value="250000" selected>$250K</option>
-          <option value="1000000">$1M</option>
-        </select>
-      </label>
-    </form>
-    <p id="status" class="mute" role="status" aria-live="polite"></p>
-  </section>
-
-  <section class="card" id="result" hidden>
-    <div class="token"><b id="sym"></b><span id="name" class="mute"></span><span id="price"></span></div>
-    <p id="stopline" class="stop" hidden></p>
-    <div class="grid">
-      <div class="stat big"><div class="k">max leverage</div><div class="v" id="lev"></div></div>
-      <div class="stat"><div class="k">maintenance margin</div><div class="v" id="mm"></div></div>
-      <div class="stat"><div class="k">initial margin</div><div class="v" id="im"></div></div>
-      <div class="stat"><div class="k">liquidation fee</div><div class="v" id="fee"></div></div>
-      <div class="stat"><div class="k">price cap / slot</div><div class="v" id="cap"></div></div>
-      <div class="stat"><div class="k">crank at least every</div><div class="v" id="dt"></div></div>
-    </div>
-    <ul class="why" id="why"></ul>
-    <details class="init" id="initbox">
-      <summary>Percolator <code>InitMarket</code> arguments for this market</summary>
-      <pre id="initjson"></pre>
-      <button type="button" id="copy">Copy JSON</button>
-      <span class="mute" id="apihint"></span>
-    </details>
   </section>
 
   <div class="cols" id="cols" hidden>
@@ -205,6 +245,9 @@ function render(v) {
   $("sym").textContent = v.meta.symbol;
   $("name").textContent = v.meta.name;
   $("price").textContent = usd(v.meta.priceUsd);
+  $("verdict").replaceChildren(...(p.stop
+    ? [`No perp market for ${v.meta.symbol}.`]
+    : [`${v.meta.symbol} can carry `, Object.assign(document.createElement("span"), { className: "lev", textContent: `${p.maxLeverage.toFixed(1)}x` }), ` with ${money(p.oiCapUsd)} of open interest a side.`]));
   $("stopline").hidden = !p.stop;
   $("stopline").textContent = p.stop ? `No market: ${{ "mint-authority": "the mint authority is live", "freeze-authority": "the freeze authority is live", holders: v.meta.top10Share == null ? "CoinGecko has no holder data for it" : "the top 10 holders own more than half", thin: "less than $10K can be sold within 5% impact" }[p.stop]}` : "";
   $("lev").textContent = p.stop ? "–" : `${p.maxLeverage.toFixed(1)}x`;
@@ -261,6 +304,7 @@ async function recordedRun(lookups) {
     $("q").disabled = true;
     $("q").placeholder = "Today's tokens: local server only (README)";
     $("pick").querySelector("button[type=submit]").disabled = true;
+    for (const b of $("chips").querySelectorAll("button")) b.disabled = b.dataset.q !== "useless-peak";
   }
   $("open").hidden = true;
   const d = await (await fetch("static/devnet.json")).json();
@@ -458,7 +502,12 @@ $("copy").addEventListener("click", async () => {
 });
 $("pick").addEventListener("submit", (e) => { e.preventDefault(); const q = $("q").value.trim(); if (q) lookup(q, true); });
 $("oi").addEventListener("change", () => lookup(lastQ));
-$("peak").addEventListener("click", () => lookup("useless-peak"));
+for (const b of $("chips").querySelectorAll("button")) b.addEventListener("click", () => { if (b.dataset.q !== "useless-peak") $("q").value = b.dataset.q; lookup(b.dataset.q, b.dataset.q !== "useless-peak"); });
+$("proof").addEventListener("click", (e) => {
+  e.preventDefault();
+  $("stage").scrollIntoView({ behavior: reduce.matches ? "auto" : "smooth", block: "start" });
+  if ($("play").textContent !== "Pause") $("play").click();
+});
 devnet().then(() => lookup("useless-peak"));
 </script>
 </body>

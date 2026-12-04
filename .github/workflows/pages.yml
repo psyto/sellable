@@ -22,7 +22,7 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - run: mkdir site && cp app/index.html app/replay.json site/ && cp -r app/static site/
+      - run: mkdir site && cp app/index.html app/replay.json app/og.png site/ && cp -r app/static site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
