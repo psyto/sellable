@@ -1,0 +1,90 @@
+// Today's inputs for any Solana token, from Coingecko's onchain API (needs COINGECKO_API_KEY).
+//
+// - pools: every pool of the token over $100K, as Coingecko lists them now;
+// - 5-minute bars: the deepest pool, last 7 days (two or three calls);
+// - hard stops: mint and freeze authority and the top-10 holders' share from the token's info.
+//   Coingecko's top-10 share counts pools and locks as holders, so it can overstate
+//   concentration; the model's limit (50%) is applied to it as is.
+// - cohort: the daily bars saved under data/raw (git-ignored), except the token itself.
+
+import { readCohort } from "./data.ts";
+import type { Bar, Inputs, Pool } from "./model.ts";
+
+const BASE = "https://pro-api.coingecko.com/api/v3/onchain";
+
+async function get(path: string): Promise<any> {
+  const key = process.env.COINGECKO_API_KEY;
+  if (!key) throw new Error("COINGECKO_API_KEY is not set (node --env-file=.env ...)");
+  const res = await fetch(BASE + path, { headers: { "x-cg-pro-api-key": key } });
+  if (!res.ok) throw new Error(`Coingecko ${res.status} on ${path.split("?")[0]}`);
+  return res.json();
+}
+
+export type TokenMeta = {
+  address: string;
+  name: string;
+  symbol: string;
+  imageUrl: string | null;
+  priceUsd: number;
+  holders: number | null;
+  top10Share: number | null;
+  mainPool: string;
+};
+
+export async function liveInputs(address: string): Promise<{ meta: TokenMeta; inputs: Inputs }> {
+  const [info, poolsJson] = await Promise.all([
+    get(`/networks/solana/tokens/${address}/info`),
+    get(`/networks/solana/tokens/${address}/pools?page=1`),
+  ]);
+  const a = info.data.attributes;
+  const pools: Pool[] = poolsJson.data
+    .map((p: any) => ({
+      address: p.attributes.address,
+      dex: p.relationships.dex.data.id,
+      quoteMint: String(p.relationships.quote_token.data.id).replace(/^solana_/, ""),
+      reserveUsd: Number(p.attributes.reserve_in_usd),
+    }))
+    .filter((p: Pool) => p.reserveUsd > 100_000)
+    .sort((x: Pool, y: Pool) => y.reserveUsd - x.reserveUsd);
+  if (!pools.length) throw new Error("no pool over $100K");
+  const main = pools[0].address;
+
+  const now = Math.floor(Date.now() / 1000);
+  const from = now - 7 * 86400;
+  const rows = new Map<number, Bar>();
+  for (let before = now; before > from; before -= 1000 * 300) {
+    const d = await get(
+      `/networks/solana/pools/${main}/ohlcv/minute?aggregate=5&limit=1000&before_timestamp=${before}&currency=usd&token=base`
+    );
+    const list: Bar[] = d.data.attributes.ohlcv_list;
+    for (const r of list) if (r[0] > from) rows.set(r[0], r);
+    if (list.length < 1000) break;
+  }
+  const bars5m = [...rows.values()].sort((x, y) => x[0] - y[0]);
+  if (bars5m.length < 12) throw new Error("fewer than an hour of 5-minute bars");
+
+  const symbol = String(a.symbol).replace(/^\$/, "").toUpperCase();
+  const cohort = [...readCohort("data/raw", [symbol]).values()];
+  const top10 = a.holders?.distribution_percentage?.top_10;
+  const top10Share = top10 != null ? Number(top10) / 100 : null;
+  return {
+    meta: {
+      address,
+      name: a.name,
+      symbol,
+      imageUrl: a.image_url ?? null,
+      priceUsd: bars5m.at(-1)![4],
+      holders: a.holders?.count ?? null,
+      top10Share,
+      mainPool: main,
+    },
+    inputs: {
+      pools,
+      bars5m,
+      cohort,
+      mintAuthority: a.mint_authority !== "no",
+      freezeAuthority: a.freeze_authority !== "no",
+      top10Share: top10Share ?? 0,
+    },
+  };
+}

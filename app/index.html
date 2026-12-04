@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sellable · perp settings from what you can sell</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f6f5f1, #121212);
+    --card: light-dark(#ffffff, #1c1c1c);
+    --ink: light-dark(#1a1a1a, #ececec);
+    --mute: light-dark(#6b6b6b, #9a9a9a);
+    --line: light-dark(#e3e1da, #2c2c2c);
+    --ok: light-dark(#1f7a4d, #5fd39a);
+    --bad: light-dark(#b3261e, #ff7a70);
+    --accent: light-dark(#2b4acb, #8ea2ff);
+    font: 15px/1.45 ui-sans-serif, system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); }
+  main { max-width: 1100px; margin: 0 auto; padding: 28px 20px 40px; display: grid; gap: 18px; }
+  h1 { font-size: 22px; margin: 0; }
+  h1 small { font-weight: 400; color: var(--mute); font-size: 15px; margin-left: 8px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+  form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  input[type=text] { flex: 1 1 360px; font: inherit; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+  button { font: inherit; padding: 9px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--accent); color: white; border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  .token { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+  .token b { font-size: 20px; }
+  .mute { color: var(--mute); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 14px; }
+  .stat { border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .stat .v { font-size: 26px; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .stat.big .v { font-size: 40px; color: var(--accent); }
+  .stat .k { color: var(--mute); font-size: 13px; }
+  .why { margin: 14px 0 0; padding-left: 18px; }
+  .why li { margin: 3px 0; }
+  .stop { color: var(--bad); font-weight: 600; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (width < 800px) { .cols { grid-template-columns: 1fr; } }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  td, th { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: right; }
+  td:first-child, th:first-child { text-align: left; }
+  ol.steps { list-style: none; padding: 0; margin: 12px 0 0; font-family: ui-monospace, monospace; font-size: 13px; max-height: 320px; overflow: auto; }
+  ol.steps li { padding: 3px 0; border-bottom: 1px dashed var(--line); }
+  .ok { color: var(--ok); } .fail { color: var(--bad); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Sellable <small>perp settings from how much of a token can actually be sold</small></h1>
+
+  <section class="card">
+    <form id="pick">
+      <input type="text" id="q" name="q" placeholder="Solana mint address" autocomplete="off" spellcheck="false">
+      <button type="submit">Look up today</button>
+      <button type="button" id="peak">USELESS at its peak (recorded)</button>
+    </form>
+    <p id="status" class="mute" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="card" id="result" hidden>
+    <div class="token"><b id="sym"></b><span id="name" class="mute"></span><span id="price"></span></div>
+    <p id="stopline" class="stop" hidden></p>
+    <div class="grid">
+      <div class="stat big"><div class="k">max leverage</div><div class="v" id="lev"></div></div>
+      <div class="stat"><div class="k">maintenance margin</div><div class="v" id="mm"></div></div>
+      <div class="stat"><div class="k">initial margin</div><div class="v" id="im"></div></div>
+      <div class="stat"><div class="k">liquidation fee</div><div class="v" id="fee"></div></div>
+      <div class="stat"><div class="k">price cap / slot</div><div class="v" id="cap"></div></div>
+      <div class="stat"><div class="k">crank at least every</div><div class="v" id="dt"></div></div>
+    </div>
+    <ul class="why" id="why"></ul>
+  </section>
+
+  <div class="cols" id="cols" hidden>
+    <section class="card">
+      <h2 style="margin:0;font-size:16px">The USELESS crash: 20x against Sellable's settings</h2>
+      <table>
+        <thead><tr><th></th><th>20x</th><th>Sellable at the peak</th></tr></thead>
+        <tbody id="cmp"></tbody>
+      </table>
+      <p class="mute" style="font-size:13px">Replay of the USELESS crash through Percolator in LiteSVM, 23 longs of $100K opened hourly (percolator/README.md).</p>
+    </section>
+    <section class="card">
+      <h2 style="margin:0;font-size:16px">Open this market on Percolator (devnet)</h2>
+      <p class="mute" id="devnet">checking devnet…</p>
+      <button class="primary" id="open" disabled>Open market with these settings</button>
+      <ol class="steps" id="steps" aria-live="polite"></ol>
+    </section>
+  </div>
+</main>
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const pct = (bps) => `${(bps / 100).toFixed(2)}%`;
+const usd = (x) => x >= 1 ? `$${x.toLocaleString("en-US", { maximumFractionDigits: 2 })}` : `$${x.toPrecision(4)}`;
+const money = (x) => `$${Math.round(x).toLocaleString("en-US")}`;
+let current = null;
+
+async function lookup(q) {
+  $("status").textContent = q === "useless-peak" ? "Loading the recorded case…" : "Fetching pools and 7 days of 5-minute bars from Coingecko…";
+  $("open").disabled = true;
+  try {
+    const r = await fetch(`/api/token?q=${encodeURIComponent(q)}`);
+    const v = await r.json();
+    if (!r.ok) throw new Error(v.error);
+    current = v;
+    render(v);
+    $("status").textContent = `Settings for an open-interest cap of ${money(v.perp.oiCapUsd)}, as of ${new Date(v.at * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC.`;
+  } catch (e) {
+    $("status").textContent = `Could not compute: ${e.message}`;
+  }
+}
+
+function render(v) {
+  const p = v.perp;
+  $("result").hidden = false; $("cols").hidden = false;
+  $("sym").textContent = v.meta.symbol;
+  $("name").textContent = v.meta.name;
+  $("price").textContent = usd(v.meta.priceUsd);
+  $("stopline").hidden = !p.stop;
+  $("stopline").textContent = p.stop ? `No market: ${{ "mint-authority": "the mint authority is live", "freeze-authority": "the freeze authority is live", holders: "the top 10 holders own more than half", thin: "less than $10K can be sold within 5% impact" }[p.stop]}` : "";
+  $("lev").textContent = p.stop ? "–" : `${p.maxLeverage.toFixed(1)}x`;
+  $("mm").textContent = pct(p.maintenanceMarginBps);
+  $("im").textContent = pct(p.initialMarginBps);
+  $("fee").textContent = pct(p.liquidationFeeBps);
+  $("cap").textContent = `${p.maxPriceMoveBpsPerSlot} bps`;
+  $("dt").textContent = v.dt ? `${v.dt} slots` : "–";
+  const why = [
+    `Exit: ${money(p.exit.width)} can be sold across ${v.meta.symbol}'s pools for at most 5% impact (reserves ${money(p.exit.reserves)}, trades ${p.exit.trades ? money(p.exit.trades) : "n/a"}).`,
+    `Liquidation fee ${pct(p.liquidationFeeBps)}: selling the whole ${money(p.oiCapUsd)} cap through that exit costs ${(p.liquidationImpact * 100).toFixed(2)}%, plus 0.25% for liquidators.`,
+    `Maintenance margin: the 1-in-100 fall of comparable tokens over ${p.liquidationHours} h (${(v.why.crashOverLiquidation * 100).toFixed(2)}%) plus the fee.`,
+    `Initial margin adds the 1-in-100 fall over the 1 h oracle delay (${(v.why.crashOverDelay * 100).toFixed(2)}%).`,
+    `Percolator refuses a market whose price can move past maintenance margin between two cranks: cap × interval + fee must stay under it, so the market must be cranked every ${v.dt} slots (${(v.dt * 0.4).toFixed(0)} s).`,
+  ];
+  $("why").replaceChildren(...why.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
+  $("cmp").innerHTML = "";
+  const rows = [
+    ["max leverage", "20.0x", "3.7x"],
+    ["maintenance margin", "2.50%", "22.83%"],
+    ["liquidated (of 23)", "20", "23"],
+    ["insurance fund paid", "$6,222", "$0"],
+    ["fees − DEX impact", "−$71,195", "+$50,658"],
+  ];
+  for (const r of rows) $("cmp").append(Object.assign(document.createElement("tr"), { innerHTML: r.map((c) => `<td>${c}</td>`).join("") }));
+  $("open").disabled = !!p.stop || !v.dt || !devnetReady;
+  $("steps").replaceChildren();
+}
+
+let devnetReady = false;
+async function devnet() {
+  try {
+    const d = await (await fetch("/api/devnet")).json();
+    devnetReady = d.ready && d.sol > 0.3;
+    $("devnet").textContent = d.ready
+      ? `Program ${d.program.slice(0, 6)}…, payer ${d.payer.slice(0, 6)}… with ${d.sol.toFixed(2)} SOL (about 0.3 SOL per market). Opens the market, deposits, then tries a 20x long and a long at the market's own maximum.`
+      : "The devnet example is not built or the payer key is missing (see app/server.ts).";
+  } catch { $("devnet").textContent = "devnet unreachable"; }
+}
+
+$("open").addEventListener("click", async () => {
+  if (!current) return;
+  $("open").disabled = true;
+  $("steps").replaceChildren();
+  const r = await fetch(`/api/open?key=${encodeURIComponent(current.key)}`, { method: "POST" });
+  if (!r.ok) { $("steps").append(Object.assign(document.createElement("li"), { className: "fail", textContent: (await r.json()).error })); return; }
+  const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += value;
+    const lines = buf.split("\n");
+    buf = lines.pop();
+    for (const line of lines) addStep(line);
+  }
+  if (buf) addStep(buf);
+  devnet().then(() => { $("open").disabled = !devnetReady; });
+});
+
+function addStep(line) {
+  if (!line.trim() || line.startsWith("     |")) return;
+  const li = document.createElement("li");
+  const m = /^(ok|FAIL)\s+(.*?)(?:\s+(https:\/\/\S+))?$/.exec(line.trim());
+  if (m) {
+    // The example tries a 20x long first; Percolator refusing it is the point.
+    const expected = m[1] === "FAIL" && m[2].includes("(20x)");
+    li.className = m[1] === "ok" || expected ? "ok" : "fail";
+    li.textContent = expected
+      ? `✗ ${m[2].replace(/\s{2,}.*$/, "")}: refused by Percolator (beyond initial margin), as intended `
+      : `${m[1] === "ok" ? "✓" : "✗"} ${m[2]} `;
+    if (m[3]) li.append(Object.assign(document.createElement("a"), { href: m[3], target: "_blank", rel: "noopener", textContent: "tx" }));
+  } else {
+    li.textContent = line;
+  }
+  $("steps").append(li);
+  li.scrollIntoView({ block: "nearest" });
+}
+
+$("pick").addEventListener("submit", (e) => { e.preventDefault(); const q = $("q").value.trim(); if (q) lookup(q); });
+$("peak").addEventListener("click", () => lookup("useless-peak"));
+devnet().then(() => lookup("useless-peak"));
+</script>
+</body>
+</html>

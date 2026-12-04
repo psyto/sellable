@@ -7,6 +7,8 @@
 //! - SELLABLE_FROM / SELLABLE_TO: entry window in unix seconds (default: all marks)
 //! - SELLABLE_ENTRY_EVERY: one entry every N bars (default 12 = 1 hour)
 //! - SELLABLE_HOLD_BARS: how long each long is followed (default 288 = 24 hours)
+//! - SELLABLE_BACKING: atoms of counterparty backing the maker posts on the short side's domain
+//!   (domain 1), so that the long's open profit can count as margin (default none)
 //!
 //! Each entry gets its own market: one $100K long (1 atom = $0.001) opened at the market price
 //! with initial margin, against one maker (the LP) who is short. The oracle authority pushes each
@@ -63,8 +65,14 @@ fn run_one(m: &Market, marks: &[(i64, u64)], entry_index: usize, seed: u8) -> (V
     let mut slot = 1u64;
     env.set_clock(slot, marks[0].0);
     env.configure_auth_mark(false, 0, slot, marks[0].1).expect("configure oracle");
-    let insurance0 = 1_000_000_000u128;
+    // The provider's token account holds $1M (1e9 atoms): backing comes out of the same funds.
+    let backing = std::env::var("SELLABLE_BACKING").ok().and_then(|s| s.parse::<u128>().ok()).unwrap_or(0);
+    let insurance0 = 1_000_000_000u128 - backing;
     env.top_up_insurance(insurance0).expect("fund insurance");
+    if backing > 0 {
+        // A long's profit is paid from the short side's domain: asset 0, short = domain 1.
+        env.top_up_backing_bucket(1, backing, u64::MAX / 2).expect("top up backing");
+    }
     let insurance_before = env.primary_market_state().1.insurance;
 
     let price = marks[0].1;

@@ -13,6 +13,13 @@ percolator-prog is changed.
   insurance fund. `SELLABLE_ONLY=<bar index>` runs one entry.
 - `sellable_shared_probe.rs`: two longs in one market; shows why the second cannot open after the
   first is liquidated.
+  `SELLABLE_BACKING=<atoms>` makes the maker post that much counterparty backing on the short
+  side's domain, out of the same $1M as the insurance fund.
+- `sellable_backing_probe.rs`: why `TopUpBackingBucket` failed with `InvalidTokenAccount` (11):
+  the harness's provider token account holds $1M and the replay had spent it all on insurance;
+  Percolator reports a short balance with that code. A long's profit is backed by the short side's
+  domain (domain 1 for asset 0), and one backing ledger account serves one domain (a second
+  domain on the same ledger is refused with `Unauthorized`, 8).
 
 ## Run
 
