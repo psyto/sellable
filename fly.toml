@@ -1,4 +1,4 @@
-# fly launch --copy-config --no-deploy, then: fly secrets set COINGECKO_API_KEY=... && fly deploy
+# fly apps create sellable-perps; fly secrets set COINGECKO_API_KEY=...; fly deploy; fly ips allocate-v4 --shared; fly ips allocate-v6
 app = "sellable-perps"
 primary_region = "nrt"
 

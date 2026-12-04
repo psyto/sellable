@@ -26,8 +26,10 @@ Sellable sets those numbers token by token, from data:
 | initial margin | maintenance plus the crash over the oracle delay (max leverage = 1 / initial) |
 | price cap per slot, crank interval | the largest pair that Percolator's solvency envelope accepts |
 
-Live (static copy): https://psyto.github.io/sellable/ (the crash replay, USELESS's settings at
-its peak, and the devnet run with every transaction).
+**Try it: https://sellable-perps.fly.dev** — paste any Solana mint for its settings today (about
+15 s), play the USELESS crash, see the devnet run with every transaction. The same settings as
+JSON: `https://sellable-perps.fly.dev/api/settings?mint=<mint>&oi=250000`. (Opening new devnet
+markets runs only locally; a copy without a server: https://psyto.github.io/sellable/.)
 
 > Built for the Solana Foundation **Perps and Prediction Markets** hackathon (Dec 2026). The exit
 > and crash model is shared with a lending version for the CoinGecko × Superteam **Long Tail**
