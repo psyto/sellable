@@ -380,7 +380,7 @@ fn main() {
             );
             let _ = c.send(&format!("Deposit trader ${}", extra / ATOMS_PER_USD), vec![ix], &[&trader]);
 
-            let trade_cpi = |c: &mut Ctx, label: &str, notional_atoms: u128| {
+            let trade_cpi = |c: &mut Ctx, label: &str, notional_atoms: i128| {
                 let (td, kd) = (c.data(&trader_pf.pubkey()), c.data(&maker_pf.pubkey()));
                 let ix = c.prog(
                     ProgInstruction::TradeCpi {
@@ -391,7 +391,7 @@ fn main() {
                         account_b_matcher_sequence: state::read_portfolio_matcher_sequence(&kd).unwrap(),
                         asset_index: 0,
                         market_id,
-                        size_q: (notional_atoms * POS_SCALE / price as u128) as i128,
+                        size_q: notional_atoms * POS_SCALE as i128 / price as i128,
                         fee_bps: 0,
                         limit_price: 0,
                         backing_fee_cap_bps: 0,
@@ -410,11 +410,61 @@ fn main() {
             };
             let held = if opened_ok { NOTIONAL_ATOMS / ATOMS_PER_USD } else { 0 };
             let first = cap_usd * 4 / 5 - held; // up to 80% of the cap
-            let _ = trade_cpi(&mut c, &format!("long ${first} via matcher (total ${})", held + first), first * ATOMS_PER_USD);
+            let _ = trade_cpi(&mut c, &format!("long ${first} via matcher (total ${})", held + first), (first * ATOMS_PER_USD) as i128);
             let over = cap_usd * 2 / 5; // would end at 120% of the cap
-            let _ = trade_cpi(&mut c, &format!("long ${over} via matcher (over cap)"), over * ATOMS_PER_USD);
+            let _ = trade_cpi(&mut c, &format!("long ${over} via matcher (over cap)"), (over * ATOMS_PER_USD) as i128);
             let rest = cap_usd / 5 - 1; // up to the cap, less rounding
-            let _ = trade_cpi(&mut c, &format!("long ${rest} via matcher (to the cap)"), rest * ATOMS_PER_USD);
+            let _ = trade_cpi(&mut c, &format!("long ${rest} via matcher (to the cap)"), (rest * ATOMS_PER_USD) as i128);
+
+            // Sellable's keeper (engine/keeper.ts), if given: it re-measures the token's exit today and
+            // moves the cap to what the listing fee still covers, with a short lifetime for the demo.
+            if let (Ok(keeper), Ok(measure)) = (std::env::var("SELLABLE_KEEPER"), std::env::var("SELLABLE_KEEPER_MINT")) {
+                let lifetime = 25u64; // slots, about 10 s
+                let partial = serde_json::json!({
+                    "liq_fee_bps": fee,
+                    "matcher": { "program": matcher.to_string(), "context": ctx.pubkey().to_string(), "cap_usd": cap_usd as u64 },
+                });
+                std::fs::write(format!("{dir}/record.json"), serde_json::to_string_pretty(&partial).unwrap()).unwrap();
+                let out = std::process::Command::new("sh")
+                    .arg("-c")
+                    .arg(format!("{keeper} '{dir}' {measure}"))
+                    .env("SELLABLE_KEEPER_LIFETIME_SLOTS", lifetime.to_string())
+                    .output()
+                    .expect("run the keeper");
+                let text = String::from_utf8_lossy(&out.stdout).to_string();
+                let sig_of = |line: &str| line.split("/tx/").nth(1).map(|s| s.split('?').next().unwrap_or("").to_string());
+                let mut new_cap: Option<u64> = None;
+                for line in text.lines() {
+                    if line.starts_with("cap lifetime") {
+                        let label = format!("keeper: a cap lasts {lifetime} slots");
+                        println!("ok   {label:<28} {}", line.split_whitespace().last().unwrap_or(""));
+                        c.log.push(serde_json::json!({"step": label, "ok": true, "sig": sig_of(line)}));
+                    } else if let Ok(j) = serde_json::from_str::<serde_json::Value>(line) {
+                        let label = format!(
+                            "keeper: {} exit today ${}K, cap ${}K -> ${}K",
+                            j["token"].as_str().unwrap_or("?"),
+                            j["exit_usd"].as_u64().unwrap_or(0) / 1000,
+                            cap_usd / 1000,
+                            j["cap_usd"].as_u64().unwrap_or(0) / 1000
+                        );
+                        println!("ok   {label:<28} {}", j["tx"].as_str().unwrap_or(""));
+                        c.log.push(serde_json::json!({"step": label, "ok": true, "sig": sig_of(j["tx"].as_str().unwrap_or("")), "keeper": j}));
+                        new_cap = j["cap_usd"].as_u64();
+                    }
+                }
+                if new_cap.is_none() {
+                    let err: String = String::from_utf8_lossy(&out.stderr).chars().rev().take(300).collect::<String>().chars().rev().collect();
+                    println!("FAIL keeper                        {}", err.replace('\n', " "));
+                    c.log.push(serde_json::json!({"step": "keeper", "ok": false, "error": err}));
+                } else {
+                    let _ = trade_cpi(&mut c, "long $1000 via matcher after the keeper (over cap)", (1_000 * ATOMS_PER_USD) as i128);
+                    let _ = trade_cpi(&mut c, "close $60000 via matcher", -((60_000 * ATOMS_PER_USD) as i128));
+                    println!("     | waiting for the cap to go stale ({lifetime} slots without the keeper)");
+                    std::thread::sleep(std::time::Duration::from_secs(16));
+                    let _ = trade_cpi(&mut c, "long $1000 via matcher (cap stale)", (1_000 * ATOMS_PER_USD) as i128);
+                    let _ = trade_cpi(&mut c, "close $1000 via matcher (cap stale)", -((1_000 * ATOMS_PER_USD) as i128));
+                }
+            }
         }
         matcher_record = serde_json::json!({ "program": matcher.to_string(), "context": ctx.pubkey().to_string(), "cap_usd": cap_usd as u64 });
     }

@@ -90,6 +90,9 @@ function openMarket(v: View, res: ServerResponse) {
       SELLABLE_PRICE_E6: String(v.priceE6),
       SELLABLE_MATCHER: MATCHER,
       SELLABLE_OI_CAP_USD: String(p.oiCapUsd),
+      // Sellable's keeper re-measures this token's exit today and moves the matcher's cap.
+      SELLABLE_KEEPER: `cd '${new URL("..", import.meta.url).pathname}' && node --env-file=.env engine/keeper.ts`,
+      SELLABLE_KEEPER_MINT: v.meta.address,
       COINGECKO_API_KEY: "",
     },
   });

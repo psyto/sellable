@@ -69,7 +69,7 @@ with Sellable's settings, $0 and +$141,612 ([`percolator/README.md`](percolator/
 
 **On devnet.** Percolator at `121d73ae` is deployed on devnet as
 `6UaTUmG5krhPrBpNDKbkEXQvqAcMmuW9UPQ8pyAHFCbC`. A market opened with USELESS's peak settings
-([`HpQkSB…`](https://explorer.solana.com/address/HpQkSBuanDsFvSXKVdCyNuDVgYX3REGWUXfDKmhhpyr4?cluster=devnet))
+([`SQkBoQ…`](https://explorer.solana.com/address/SQkBoQ1Pmv87bcr8wPhyCzLyT3h1st4QP4XYwQXYaVs?cluster=devnet))
 takes a $10,000 long on a $2,791 deposit (3.7x) and refuses a 20x long with `EngineInvalidConfig`,
 the code for a trade beyond initial margin.
 
@@ -82,8 +82,25 @@ maker's position past the cap, and lets fills that shrink it through. Once the m
 it, no taker can trade against the maker without it; only the maker's owner can (by signing a
 direct trade, or rewriting the cap), and a price rise can lift an existing position past the cap. On the same devnet market: longs to $200K fill,
 a $100K long that would make $300K is refused by the matcher (`0x5e11`), $49,999 more to the cap
-fills. In LiteSVM against Percolator's program: `percolator/sellable_matcher_cap.rs`. Every
-signature: [`percolator/devnet/useless_peak_record.json`](percolator/devnet/useless_peak_record.json).
+fills. In LiteSVM against Percolator's program: `percolator/sellable_matcher_cap.rs`.
+
+**The keeper: the cap follows the token's exit.** A market's liquidation fee is set at listing to
+cover selling the whole cap through the exit. Sellable's keeper ([`engine/keeper.ts`](engine/keeper.ts))
+re-measures the exit on a schedule and moves the matcher's cap to what that fee still covers
+(`cap = f·R/(1−f)`, f the fee less the liquidators' share, R = E·(1−L)/L), never above the
+listing cap. Each cap lasts a set number of slots: if the keeper stops, the matcher refuses every
+fill that would grow the position until it is back, and fills that shrink it still pass. On the same
+devnet market: USELESS's exit today is $126K against $154K at the peak, so the keeper takes the
+cap from $250K to $205K; a $1,000 long is refused (`0x5e11`), a $60,000 close fills; 25 slots
+without the keeper, a $1,000 long that would fit the new cap is refused as stale (`0x5e12`), a
+close fills. Every signature: [`percolator/devnet/useless_peak_record.json`](percolator/devnet/useless_peak_record.json).
+
+**What the keeper cannot move yet: the margins.** Percolator (121d73ae) takes margins only at
+`InitMarket`. The keeper recomputes them every run and records them (today USELESS would get MM
+24.03%, IM 28.16%, 3.55x, against 22.70%, 26.91%, 3.7x at the peak). If Percolator took a
+margin update from the market's admin, the same keeper could apply them; raising a live market's
+margins would need care (the initial margin for new positions first, the maintenance margin in
+steps, so that existing positions are not liquidated at once).
 
 ## Run it
 
@@ -137,6 +154,7 @@ rerun them: [`percolator/README.md`](percolator/README.md).
 | replay through Percolator in LiteSVM, and the cost report | [`percolator/`](percolator/), [`engine/percolator-costs.ts`](engine/percolator-costs.ts) |
 | devnet: open a market with the settings and trade on it | [`percolator/devnet/`](percolator/devnet/) |
 | matcher: holds the maker to the open-interest cap on-chain | [`percolator/matcher/`](percolator/matcher/), [`percolator/sellable_matcher_cap.rs`](percolator/sellable_matcher_cap.rs) |
+| keeper: moves the cap as the exit changes | [`engine/keeper.ts`](engine/keeper.ts): `node --env-file=.env engine/keeper.ts <devnet state dir> <mint> --every 60` |
 | screen | [`app/`](app/) |
 
 ## How CoinGecko's API is used
@@ -169,7 +187,8 @@ $5.2M: its LPs did not leave; the price fell through a pool of about the same de
   other directly, and another maker can bind a looser matcher. Liquidation and auto-deleveraging
   change the maker's position outside the matcher; Percolator then unbinds the maker, who sets
   the matcher's position again (instruction 6) before rebinding.
-- The settings are computed off-chain and passed to `InitMarket`; nothing on-chain checks them yet.
+- The settings are computed off-chain and passed to `InitMarket`; nothing on-chain checks them.
+  The keeper signs as the maker and is trusted by it; nobody else can move the cap.
 
 The model in full, with its derivation and an earlier version: [`docs/ltv-model.md`](docs/ltv-model.md).
 The lending side (loan-to-value from the same exit and crash numbers) is in the same model and

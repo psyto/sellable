@@ -144,12 +144,15 @@ checkout) opens a market with Sellable's settings at USELESS's peak and trades o
   beyond initial margin: `sellable_margin_probe.rs` shows the boundary in LiteSVM ($10,371 accepted,
   $10,400 refused).
 
-The current record (`devnet/useless_peak_record.json`, market `HpQkSB…`) also binds the maker to
+The current record (`devnet/useless_peak_record.json`, market `SQkBoQ…`) also binds the maker to
 Sellable's matcher (devnet `GVvCvEfKMQ1ioX4thTwAPPgXFNwFMv2ng9ycVEUjCr71`, built with
 `cargo build-sbf --tools-version v1.53 --arch v3`, sha256 of the `.so`:
-`5bb9070f34766b0b47d307d1f7f68f88a500d97434adf27787d449ff4aa28c35`) with a $250K cap: longs to
+`ebda0bd3fbe4b26f045dd9c6190e85d15e56d11fa4b154a5c173bfa5f42a76db`) with a $250K cap: longs to
 $200K fill through it, a $100K long that would make $300K is refused by the matcher, and $49,999
-more fills.
+more fills. Then the keeper (`SELLABLE_KEEPER`, `engine/keeper.ts`) measures USELESS's exit today
+($126K) and lowers the cap to $205K: a $1,000 long is refused, a $60,000 close fills; after 25
+slots without the keeper a $1,000 long is refused as stale (`0x5e12`) and a close fills.
+`sellable_matcher_cap.rs` has the same in LiteSVM.
 
 Two things the replay did not show:
 

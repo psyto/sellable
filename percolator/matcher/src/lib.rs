@@ -25,7 +25,12 @@
 //! - 0 quote one fill (called by Percolator): [delegate (signer), ctx (writable)]
 //! - 3 quote a batch (called by Percolator): [delegate (signer), ctx (writable)]
 //! - 6 set the tracked net position: [lp_owner (signer), ctx (writable)], data i128 LE
-//! - 7 set the cap in collateral atoms (0 = no cap): [lp_owner (signer), ctx (writable)], data u64 LE
+//! - 7 set the cap in collateral atoms (0 = no cap) and mark it fresh now: [lp_owner (signer),
+//!   ctx (writable)], data u64 LE. A keeper (percolator/keeper.ts) sends this as the token's exit
+//!   widens or narrows.
+//! - 8 set how many slots a cap stays fresh (0 = forever): [lp_owner (signer), ctx (writable)],
+//!   data u64 LE. Once the cap is older than that, fills that would grow the position are refused
+//!   (0x5e12) until the keeper sends a new one; fills that shrink it still pass.
 
 #![allow(unexpected_cfgs)]
 
@@ -33,6 +38,8 @@ use solana_program::{
     account_info::{next_account_info, AccountInfo},
     entrypoint,
     entrypoint::ProgramResult,
+    clock::Clock,
+    sysvar::Sysvar,
     msg,
     program::set_return_data,
     program_error::ProgramError,
@@ -55,10 +62,14 @@ const CTX_ASK_SPREAD_OFFSET: usize = CTX_BID_SPREAD_OFFSET + 8;
 const CTX_BACKING_FEE_CAP_OFFSET: usize = CTX_ASK_SPREAD_OFFSET + 8;
 const CTX_CAP_OFFSET: usize = CTX_BACKING_FEE_CAP_OFFSET + 2;
 const CTX_NET_OFFSET: usize = CTX_CAP_OFFSET + 8;
-const CTX_MIN_LEN: usize = CTX_NET_OFFSET + 16;
+const CTX_REFRESHED_OFFSET: usize = CTX_NET_OFFSET + 16;
+const CTX_MAX_AGE_OFFSET: usize = CTX_REFRESHED_OFFSET + 8;
+const CTX_MIN_LEN: usize = CTX_MAX_AGE_OFFSET + 8;
 
 /// Custom error when a fill would take the LP past its cap.
 pub const ERR_OVER_CAP: u32 = 0x5e11;
+/// Custom error when a fill would grow the position while the cap is stale.
+pub const ERR_STALE_CAP: u32 = 0x5e12;
 
 fn write_return(out: &mut [u8], req_id: u64, lp: u64, asset: u64, price: u64, size: i128, fee_cap: u16) {
     let flags = FLAG_VALID | ((fee_cap as u32) << FLAG_BACKING_FEE_CAP_SHIFT);
@@ -78,7 +89,13 @@ fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Progra
         Some(&0) => process_single(program_id, accounts, data),
         Some(&3) => process_batch(program_id, accounts, data),
         Some(&6) => process_owner_set(program_id, accounts, data, CTX_NET_OFFSET, 17),
-        Some(&7) => process_owner_set(program_id, accounts, data, CTX_CAP_OFFSET, 9),
+        Some(&7) => {
+            process_owner_set(program_id, accounts, data, CTX_CAP_OFFSET, 9)?;
+            let slot = Clock::get()?.slot;
+            accounts[1].try_borrow_mut_data()?[CTX_REFRESHED_OFFSET..CTX_MAX_AGE_OFFSET].copy_from_slice(&slot.to_le_bytes());
+            Ok(())
+        }
+        Some(&8) => process_owner_set(program_id, accounts, data, CTX_MAX_AGE_OFFSET, 9),
         _ => Err(ProgramError::InvalidInstructionData),
     }
 }
@@ -120,7 +137,7 @@ fn process_init(program_id: &Pubkey, accounts: &[AccountInfo]) -> ProgramResult 
     Ok(())
 }
 
-/// Tags 6 and 7: the LP owner writes the tracked position or the cap.
+/// Tags 6, 7 and 8: the LP owner writes the tracked position, the cap, or how long a cap lasts.
 fn process_owner_set(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8], offset: usize, len: usize) -> ProgramResult {
     if data.len() != len {
         return Err(ProgramError::InvalidInstructionData);
@@ -155,27 +172,46 @@ pub fn notional(q: i128, price: u64) -> u128 {
     q.unsigned_abs().saturating_mul(price as u128) / POS_SCALE
 }
 
-/// Whether a fill of `req` on top of the LP's tracked `net` stays allowed under `cap` (0 = none):
-/// the position after the fill is within the cap, or no bigger than before.
-pub fn fill_allowed(net: i128, req: i128, price: u64, cap: u64) -> Option<i128> {
-    let after = net.checked_add(req)?;
-    if cap == 0 || after.unsigned_abs() <= net.unsigned_abs() || notional(after, price) <= cap as u128 {
-        Some(after)
-    } else {
-        None
+/// Whether a fill of `req` on top of the LP's tracked `net` is allowed: a fill that leaves the
+/// position no bigger always is; one that grows it needs a fresh cap (`stale` false) and must stay
+/// within it (`cap` 0 = none). Returns the position after the fill, or the error code.
+pub fn fill_allowed(net: i128, req: i128, price: u64, cap: u64, stale: bool) -> Result<i128, u32> {
+    let after = net.checked_add(req).ok_or(ERR_OVER_CAP)?;
+    if after.unsigned_abs() <= net.unsigned_abs() {
+        return Ok(after);
     }
+    if stale {
+        return Err(ERR_STALE_CAP);
+    }
+    if cap == 0 || notional(after, price) <= cap as u128 {
+        Ok(after)
+    } else {
+        Err(ERR_OVER_CAP)
+    }
+}
+
+/// Whether a cap set at `refreshed` is too old at `now` for one that lasts `max_age` slots.
+pub fn is_stale(refreshed: u64, now: u64, max_age: u64) -> bool {
+    max_age > 0 && now.saturating_sub(refreshed) > max_age
 }
 
 /// Checks one fill against the cap and records it; returns the backing fee cap to echo.
 fn take_fill(ctx: &AccountInfo, oracle: u64, req: i128) -> Result<u16, ProgramError> {
     let mut d = ctx.try_borrow_mut_data()?;
     let cap = u64::from_le_bytes(d[CTX_CAP_OFFSET..CTX_NET_OFFSET].try_into().unwrap());
-    let net = i128::from_le_bytes(d[CTX_NET_OFFSET..CTX_MIN_LEN].try_into().unwrap());
-    let after = fill_allowed(net, req, oracle, cap).ok_or_else(|| {
-        msg!("sellable-matcher: fill of {} would take the position to {} past the cap {}", req, net.saturating_add(req), cap);
-        ProgramError::Custom(ERR_OVER_CAP)
+    let net = i128::from_le_bytes(d[CTX_NET_OFFSET..CTX_REFRESHED_OFFSET].try_into().unwrap());
+    let refreshed = u64::from_le_bytes(d[CTX_REFRESHED_OFFSET..CTX_MAX_AGE_OFFSET].try_into().unwrap());
+    let max_age = u64::from_le_bytes(d[CTX_MAX_AGE_OFFSET..CTX_MIN_LEN].try_into().unwrap());
+    let stale = is_stale(refreshed, Clock::get()?.slot, max_age);
+    let after = fill_allowed(net, req, oracle, cap, stale).map_err(|code| {
+        if code == ERR_STALE_CAP {
+            msg!("sellable-matcher: the cap was set at slot {} and lasts {} slots; only fills that shrink the position pass", refreshed, max_age);
+        } else {
+            msg!("sellable-matcher: fill of {} would take the position to {} past the cap {}", req, net.saturating_add(req), cap);
+        }
+        ProgramError::Custom(code)
     })?;
-    d[CTX_NET_OFFSET..CTX_MIN_LEN].copy_from_slice(&after.to_le_bytes());
+    d[CTX_NET_OFFSET..CTX_REFRESHED_OFFSET].copy_from_slice(&after.to_le_bytes());
     Ok(u16::from_le_bytes(d[CTX_BACKING_FEE_CAP_OFFSET..CTX_CAP_OFFSET].try_into().unwrap()))
 }
 
@@ -246,11 +282,11 @@ mod tests {
     #[test]
     fn under_the_cap_fills_over_it_does_not() {
         let cap = 250_000 * 1_000_000;
-        let net = fill_allowed(0, q_usd(100_000), P, cap).unwrap();
-        let net = fill_allowed(net, q_usd(100_000), P, cap).unwrap();
-        assert!(fill_allowed(net, q_usd(100_000), P, cap).is_none());
+        let net = fill_allowed(0, q_usd(100_000), P, cap, false).unwrap();
+        let net = fill_allowed(net, q_usd(100_000), P, cap, false).unwrap();
+        assert_eq!(fill_allowed(net, q_usd(100_000), P, cap, false), Err(ERR_OVER_CAP));
         // the other way is fine, and so is going through zero to the cap on the other side
-        let net = fill_allowed(net, -q_usd(400_000), P, cap).unwrap();
+        let net = fill_allowed(net, -q_usd(400_000), P, cap, false).unwrap();
         assert!(notional(net, P) <= cap as u128);
     }
 
@@ -258,12 +294,28 @@ mod tests {
     fn shrinking_always_passes_even_above_the_cap() {
         let cap = 50_000 * 1_000_000;
         let big = q_usd(80_000);
-        assert!(fill_allowed(big, -q_usd(10_000), P, cap).is_some());
-        assert!(fill_allowed(big, q_usd(1), P, cap).is_none());
+        assert!(fill_allowed(big, -q_usd(10_000), P, cap, false).is_ok());
+        assert_eq!(fill_allowed(big, q_usd(1), P, cap, false), Err(ERR_OVER_CAP));
     }
 
     #[test]
     fn no_cap_means_no_limit() {
-        assert!(fill_allowed(0, q_usd(10_000_000), P, 0).is_some());
+        assert!(fill_allowed(0, q_usd(10_000_000), P, 0, false).is_ok());
+    }
+
+    #[test]
+    fn a_stale_cap_only_lets_the_position_shrink() {
+        let cap = 250_000 * 1_000_000;
+        let net = q_usd(100_000);
+        assert_eq!(fill_allowed(net, q_usd(1_000), P, cap, true), Err(ERR_STALE_CAP));
+        assert!(fill_allowed(net, -q_usd(1_000), P, cap, true).is_ok());
+        assert!(fill_allowed(0, 0, P, cap, true).is_ok());
+    }
+
+    #[test]
+    fn staleness() {
+        assert!(!is_stale(100, 150, 50));
+        assert!(is_stale(100, 151, 50));
+        assert!(!is_stale(0, u64::MAX, 0), "0 means the cap never goes stale");
     }
 }
