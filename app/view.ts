@@ -21,6 +21,7 @@ export type View = {
   // quantile over the oracle delay (engine/model.ts perpSettings).
   why: { crashOverLiquidation: number; crashOverDelay: number };
   initMarket?: ReturnType<typeof initMarketArgs>;
+  listing?: ReturnType<typeof listing>;
 };
 
 export function makeView(q: string, { meta, inputs, at }: Source, oiCap: number): View {
@@ -42,6 +43,7 @@ export function makeView(q: string, { meta, inputs, at }: Source, oiCap: number)
     },
   };
   v.initMarket = initMarketArgs(v);
+  v.listing = listing(v);
   return v;
 }
 
@@ -92,8 +94,25 @@ export function settingsJson(v: View) {
     no_market_because: v.perp.stop,
     max_leverage: v.perp.stop ? null : Math.round(v.perp.maxLeverage * 100) / 100,
     exit_usd_at_5pct_loss: Math.round(v.perp.exit.width),
+    listing: v.listing,
+    // The same, as Percolator's InitMarket arguments.
     percolator_init_market: v.initMarket,
   };
+}
+
+/** For any venue: what to list the token with, and what the numbers assume. */
+export function listing(v: View) {
+  return v.perp.stop
+      ? null
+      : {
+          initial_margin: v.perp.initialMarginBps / 10_000,
+          maintenance_margin: v.perp.maintenanceMarginBps / 10_000,
+          liquidation_fee: v.perp.liquidationFeeBps / 10_000,
+          max_open_interest_usd_per_side: v.perp.oiCapUsd,
+          max_price_move_per_slot: v.perp.maxPriceMoveBpsPerSlot / 10_000,
+          assumes_liquidation_within_hours: v.perp.liquidationHours,
+          assumes_oracle_delay_hours: 1,
+        };
 }
 
 /** USELESS at its peak (5 Sep 2026 17:00 UTC), from the recorded data under data/raw/useless. */

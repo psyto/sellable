@@ -121,9 +121,9 @@
 <body>
 <main>
   <header class="hero">
-    <p class="eyebrow">Sellable · perp settings for any Solana token, for <a href="https://github.com/aeyakovenko/percolator-prog">Percolator</a></p>
+    <p class="eyebrow">Sellable · listing settings for any Solana token, for any perp venue · <a href="https://github.com/aeyakovenko/percolator-prog">Percolator</a> built in</p>
     <h1>Anyone can open a perp on any token.<br>Sellable tells you how much leverage it can survive.</h1>
-    <p class="lede">Margins, liquidation fee and price cap, from how much of the token can actually be sold (measured on Jupiter, with CoinGecko's onchain data), ready to pass to Percolator's <code>InitMarket</code>.</p>
+    <p class="lede">For perp venues and launchpads listing long-tail tokens: margins, liquidation fee, open-interest cap and price cap, from how much of the token can actually be sold (measured on Jupiter, with CoinGecko's onchain data). One API call, with Percolator's <code>InitMarket</code> arguments included.</p>
     <form id="pick">
       <input type="text" id="q" name="q" placeholder="Solana mint address" autocomplete="off" spellcheck="false">
       <button type="submit" class="primary">Get its settings</button>
@@ -166,7 +166,7 @@
     </div>
     <ul class="why" id="why"></ul>
     <details class="init" id="initbox">
-      <summary>Percolator <code>InitMarket</code> arguments for this market</summary>
+      <summary>Listing settings as JSON, for any venue and as Percolator <code>InitMarket</code> arguments</summary>
       <pre id="initjson"></pre>
       <button type="button" id="copy">Copy JSON</button>
       <span class="mute" id="apihint"></span>
@@ -267,7 +267,7 @@ function render(v) {
   ];
   $("why").replaceChildren(...why.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
   $("initbox").hidden = !v.initMarket;
-  $("initjson").textContent = JSON.stringify(v.initMarket, null, 2);
+  $("initjson").textContent = JSON.stringify({ listing: v.listing, percolator_init_market: v.initMarket }, null, 2);
   $("apihint").textContent = STATIC ? "" : ` Also as an API: GET /api/settings?mint=${v.meta.address === "Dz9mQ9NzkBcCsuGPFJ3r1bS4wgqKMHBPiVuniW8Mbonk" && lastQ === "useless-peak" ? "useless-peak" : v.meta.address}&oi=${p.oiCapUsd}`;
   $("cmp").innerHTML = "";
   const rows = [

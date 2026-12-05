@@ -9,6 +9,11 @@ liquidated position has to be sold. Set 20x on it, and when it crashes the liqui
 late, the insurance fund pays for bankrupt longs, and the liquidation fees do not cover what
 unwinding costs.
 
+**Who it is for**: a perp venue or launchpad that wants to list long-tail tokens, and whoever
+opens a market on [Percolator](https://github.com/aeyakovenko/percolator-prog). One API call gives
+the listing settings for a token (initial and maintenance margin, liquidation fee, open-interest cap,
+price cap) and the reasons behind them; for Percolator, the same comes as `InitMarket` arguments.
+
 Sellable sets those numbers token by token, from data:
 
 1. **Exit width**: how much of the token can be sold right now for at most 5% average loss,
@@ -82,8 +87,10 @@ button), and the same comes from the API:
 
 ```bash
 curl 'http://localhost:8787/api/settings?mint=EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm&oi=250000'
-# {"token":{"symbol":"WIF",...},"max_leverage":3.12,"percolator_init_market":{"set_by_sellable":
-#  {"maintenance_margin_bps":2777,"initial_margin_bps":3207,"liquidation_fee_bps":1288,...}}}
+# {"token":{"symbol":"WIF",...},"max_leverage":3.12,
+#  "listing":{"initial_margin":0.3207,"maintenance_margin":0.2777,"liquidation_fee":0.1288,
+#             "max_open_interest_usd_per_side":250000,...},
+#  "percolator_init_market":{"set_by_sellable":{"maintenance_margin_bps":2777,...}}}
 ```
 
 `oi` is the open-interest cap per side the settings are priced for: 50000, 100000, 250000 or
