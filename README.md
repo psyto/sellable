@@ -64,7 +64,7 @@ the ones without backing and an earlier model: [`percolator/README.md`](percolat
 
 **On devnet.** Percolator at `121d73ae` is deployed on devnet as
 `6UaTUmG5krhPrBpNDKbkEXQvqAcMmuW9UPQ8pyAHFCbC`. A market opened with USELESS's peak settings
-([`t1RLXD…`](https://explorer.solana.com/address/t1RLXDavo9eBsb6nfvTwX4B2mZypz93DM4hRhqmFcrc?cluster=devnet))
+([`HpQkSB…`](https://explorer.solana.com/address/HpQkSBuanDsFvSXKVdCyNuDVgYX3REGWUXfDKmhhpyr4?cluster=devnet))
 takes a $10,000 long on a $2,791 deposit (3.7x) and refuses a 20x long with `EngineInvalidConfig`,
 the code for a trade beyond initial margin.
 
@@ -74,7 +74,8 @@ the code for a trade beyond initial margin.
 [`GVvCvE…`](https://explorer.solana.com/address/GVvCvEfKMQ1ioX4thTwAPPgXFNwFMv2ng9ycVEUjCr71?cluster=devnet))
 is the program Percolator calls to fill against the maker: it refuses any fill that would take the
 maker's position past the cap, and lets fills that shrink it through. Once the maker is bound to
-it, nobody can trade against the maker without it. On the same devnet market: longs to $200K fill,
+it, no taker can trade against the maker without it; only the maker's owner can (by signing a
+direct trade, or rewriting the cap), and a price rise can lift an existing position past the cap. On the same devnet market: longs to $200K fill,
 a $100K long that would make $300K is refused by the matcher (`0x5e11`), $49,999 more to the cap
 fills. In LiteSVM against Percolator's program: `percolator/sellable_matcher_cap.rs`. Every
 signature: [`percolator/devnet/useless_peak_record.json`](percolator/devnet/useless_peak_record.json).

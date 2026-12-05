@@ -93,9 +93,11 @@ fn sellable_matcher_keeps_the_lp_under_its_cap() {
         results.push((label, s));
     }
     let ok = |i: usize| results[i].1 == "ok";
+    // 24081 = 0x5e11, the matcher's own error: refused by the cap, not by margin or anything else.
+    let over_cap = |i: usize| results[i].1 == "Custom(24081)";
     assert!(ok(0) && ok(1), "fills under the cap go through");
-    assert!(!ok(2), "a fill past the cap is refused");
+    assert!(over_cap(2), "a fill past the cap is refused by the matcher");
     assert!(ok(3), "a fill up to the cap goes through");
-    assert!(!ok(4), "one dollar past the cap is refused");
+    assert!(over_cap(4), "one dollar past the cap is refused by the matcher");
     assert!(ok(5) && ok(6), "shrinking frees room under the cap");
 }

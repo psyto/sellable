@@ -296,7 +296,7 @@ fn main() {
     };
     let at_20x = trader_margin * 20;
     let _ = trade(&mut c, &format!("long ${} (20x)", at_20x / ATOMS_PER_USD), at_20x);
-    let _ = trade(&mut c, &format!("long ${} ({:.1}x)", NOTIONAL_ATOMS / ATOMS_PER_USD, 10_000.0 / im as f64), NOTIONAL_ATOMS);
+    let opened_ok = trade(&mut c, &format!("long ${} ({:.1}x)", NOTIONAL_ATOMS / ATOMS_PER_USD, 10_000.0 / im as f64), NOTIONAL_ATOMS).is_ok();
 
     let mut matcher_record = serde_json::Value::Null;
     if let Ok(matcher) = std::env::var("SELLABLE_MATCHER") {
@@ -310,9 +310,9 @@ fn main() {
         .0;
         let ctx_len = 320usize;
         let rent = c.rpc.get_minimum_balance_for_rent_exemption(ctx_len).unwrap();
-        // The maker's position so far (the $10K long above, through TradeNoCpi), as the sum of the
-        // sizes the trader took: the matcher starts from it.
-        let opened = (NOTIONAL_ATOMS * POS_SCALE / price as u128) as i128;
+        // The maker's position so far (the $10K long above, through TradeNoCpi, if it went
+        // through), as the sum of the sizes the trader took: the matcher starts from it.
+        let opened = if opened_ok { (NOTIONAL_ATOMS * POS_SCALE / price as u128) as i128 } else { 0 };
         let owner_ix = |tag: u8, payload: &[u8]| {
             let mut data = vec![tag];
             data.extend_from_slice(payload);
@@ -408,7 +408,7 @@ fn main() {
                 );
                 c.send(label, vec![ix], &[&trader])
             };
-            let held = NOTIONAL_ATOMS / ATOMS_PER_USD;
+            let held = if opened_ok { NOTIONAL_ATOMS / ATOMS_PER_USD } else { 0 };
             let first = cap_usd * 4 / 5 - held; // up to 80% of the cap
             let _ = trade_cpi(&mut c, &format!("long ${first} via matcher (total ${})", held + first), first * ATOMS_PER_USD);
             let over = cap_usd * 2 / 5; // would end at 120% of the cap

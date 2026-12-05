@@ -5,9 +5,9 @@ WORKDIR /app
 COPY package.json ./
 COPY engine engine
 COPY app app
-COPY scripts/fetch-cohort.mjs scripts/
-# The comparison tokens' daily bars, from the free GeckoTerminal API (about 3 minutes).
-RUN node scripts/fetch-cohort.mjs
+# The comparison tokens' daily bars as fetched for the docs (node scripts/fetch-cohort.mjs, 3 Dec
+# 2026), so that the image builds in seconds and its settings match the docs. Not in git.
+COPY data/raw/d_*.json data/raw/
 ENV SELLABLE_PUBLIC=1 PORT=8080 NODE_NO_WARNINGS=1
 EXPOSE 8080
 USER node

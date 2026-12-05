@@ -1,7 +1,10 @@
 .env
 .env.*
 .git
-data
+data/*
+!data/raw
+data/raw/*
+!data/raw/d_*.json
 node_modules
 target
 percolator

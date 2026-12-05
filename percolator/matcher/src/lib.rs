@@ -8,7 +8,13 @@
 //! market account, so it keeps the LP's net position itself: the sum of the sizes it has filled.
 //! Liquidation and auto-deleveraging change the position without the matcher; Percolator then
 //! unbinds the LP (its matcher config is cleared), and the owner rebinds it after setting the
-//! position here again (tag 6).
+//! position here again (tag 6). The tracked number is the sum of the takers' sizes, i.e. the LP's
+//! position with the sign flipped. Only the market's first asset is quoted.
+//!
+//! What it does not stop: the LP owner can still trade directly (TradeNoCpi needs the owner's
+//! signature), rewrite the cap or the position, and a price rise can lift an existing position's
+//! notional past the cap (fills that shrink it still pass). Create and initialize the context in
+//! one transaction: an uninitialized context can be claimed by another signer.
 //!
 //! Derived from percolator-prog's tests/fixtures/auth_matcher (Apache-2.0): the same context
 //! layout for the first 147 bytes and the same init (tag 2) and quote (tag 0) instructions, so
@@ -186,6 +192,11 @@ fn process_single(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) ->
     let lp = u64::from_le_bytes(data[11..19].try_into().unwrap());
     let oracle = u64::from_le_bytes(data[19..27].try_into().unwrap());
     let req = i128::from_le_bytes(data[27..43].try_into().unwrap());
+    // One position is tracked, for the market's first asset; fills on any other are refused, or
+    // a long on one asset and a short on another would cancel in the count.
+    if asset != 0 {
+        return Err(ProgramError::InvalidInstructionData);
+    }
     let fee_cap = take_fill(ctx, oracle, req)?;
     let mut d = ctx.try_borrow_mut_data()?;
     write_return(&mut d[0..64], req_id, lp, asset, oracle, req, fee_cap);
@@ -212,7 +223,7 @@ fn process_batch(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> 
         let asset = u16::from_le_bytes(data[base..base + 2].try_into().unwrap()) as u64;
         let oracle = u64::from_le_bytes(data[base + 2..base + 10].try_into().unwrap());
         let req = i128::from_le_bytes(data[base + 10..base + 26].try_into().unwrap());
-        // One LP position is tracked; a batch on several assets is refused rather than mixed.
+        // As for single fills: only the first asset.
         if asset != 0 {
             return Err(ProgramError::InvalidInstructionData);
         }
