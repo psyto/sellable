@@ -175,6 +175,12 @@ The model in full, with its derivation and an earlier version: [`docs/ltv-model.
 The lending side (loan-to-value from the same exit and crash numbers) is in the same model and
 doc.
 
+## License
+
+Apache-2.0 ([`LICENSE`](LICENSE)). `percolator/matcher` is derived from percolator-prog's
+`tests/fixtures/auth_matcher` (Apache-2.0); the replay and probe tests run inside a percolator-prog
+checkout and use its test harness.
+
 ## How this was made
 
 Written with Claude Code (AI). Design choices, the model and the data checks are reviewed by the
