@@ -106,6 +106,27 @@ sellable-12h+backing     3.7x     23          19    $911,722          $0 (0)    
   Both `sellable-12h` rows use settings from closed bars only; the `sellable` row's settings were
   computed before that fix (with the 5-minute and daily bars that had not closed yet).
 
+## A second case: VINE's spike (15 Nov 2026)
+
+VINE tripled on 15 Nov and gave back more than half over the next three days (0.0141 at the
+22:00 UTC peak, 0.0065 at the low). One pool, VINE/SOL on Raydium. At the peak the model's
+trading estimate says only $2,757 could be sold within 5% average loss, so **Sellable gives VINE
+no market at all**. With the pool estimate instead ($46,607), it gives 2.4x at a $250K cap: MM
+37.33%, IM 41.68%, fee 22.27%, price cap 4 bps per slot. Those settings and 20x, replayed the
+same way as USELESS (a $100K long every hour around the peak, the maker posting $100K of
+backing; `SELLABLE_CASE=vine`, marks from `node engine/export-marks.ts`, report with
+`SELLABLE_EXIT=reserves` so the exit cost uses the same estimate as the settings):
+
+```
+market                 max lev  longs  liquidated      closed  insurance paid  lagged closes  closed on a rise  DEX impact      fees  fees − impact
+vine-20x+backing         20.0x     22          17  $1,574,447     $7,287 (10)        0 of 38                $0    $203,645    $2,175      -$201,470
+vine-sellable+backing     2.4x     22          16    $819,890          $0 (0)       0 of 349                $0     $40,978  $182,590       $141,612
+```
+
+At 20x, ten longs lose more than their margin and the fees pay for almost nothing of the exit.
+With the trading estimate of the exit instead, the 20x shortfall in fees is −$965,750 and
+Sellable's −$71,295; under that estimate Sellable would not have listed VINE.
+
 ## On devnet (2026-12-04)
 
 Percolator at `121d73ae`, built for SBPF v3 (`cargo build-sbf --tools-version v1.53 --arch v3`;

@@ -62,6 +62,11 @@ fund pays for five bankrupt longs and the fees cover less than a tenth of the ex
 Sellable's settings nothing reaches the fund and the fees cover all of it. All runs, including
 the ones without backing and an earlier model: [`percolator/README.md`](percolator/README.md).
 
+**A second case, VINE's spike (15 Nov 2026)**: the model's own exit estimate gives VINE no market
+at all; with the more generous pool estimate it gives 2.4x. Replayed the same way: at 20x the
+insurance fund paid $7,287 for 10 bankrupt longs and fees fell $201,470 short of the exit;
+with Sellable's settings, $0 and +$141,612 ([`percolator/README.md`](percolator/README.md)).
+
 **On devnet.** Percolator at `121d73ae` is deployed on devnet as
 `6UaTUmG5krhPrBpNDKbkEXQvqAcMmuW9UPQ8pyAHFCbC`. A market opened with USELESS's peak settings
 ([`HpQkSB…`](https://explorer.solana.com/address/HpQkSBuanDsFvSXKVdCyNuDVgYX3REGWUXfDKmhhpyr4?cluster=devnet))

@@ -1,0 +1,1591 @@
+{
+  "backing_atoms": 100000000,
+  "im_bps": 500,
+  "insurance_end": "-5112041",
+  "insurance_start": "0",
+  "ledgers": [
+    {
+      "after": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2186672498",
+        "insurance": "900000000",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "1780781693",
+        "maker_pnl": "86241359",
+        "maker_q": "-21838829438",
+        "price": 10668,
+        "trader_capital": "5890805",
+        "trader_pnl": "133085522",
+        "vault": "3406000000"
+      },
+      "before": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2406000000",
+        "insurance": "900000000",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "2000000000",
+        "maker_pnl": "0",
+        "maker_q": "-21838829438",
+        "price": 4579,
+        "trader_capital": "6000000",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "entry_index": 108
+    },
+    {
+      "after": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2206060934",
+        "insurance": "900000000",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "1802422511",
+        "maker_pnl": "93159432",
+        "maker_q": "-20358306188",
+        "price": 10041,
+        "trader_capital": "3638423",
+        "trader_pnl": "106779013",
+        "vault": "3406000000"
+      },
+      "before": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2406000000",
+        "insurance": "900000000",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "2000000000",
+        "maker_pnl": "0",
+        "maker_q": "-20358306188",
+        "price": 4912,
+        "trader_capital": "6000000",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "entry_index": 120
+    },
+    {
+      "after": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2203963259",
+        "insurance": "900000000",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "1799300440",
+        "maker_pnl": "88335539",
+        "maker_q": "-20571898786",
+        "price": 10323,
+        "trader_capital": "4662819",
+        "trader_pnl": "113700566",
+        "vault": "3406000000"
+      },
+      "before": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2406000000",
+        "insurance": "900000000",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "2000000000",
+        "maker_pnl": "0",
+        "maker_q": "-20571898786",
+        "price": 4861,
+        "trader_capital": "6000000",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "entry_index": 132
+    },
+    {
+      "after": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2203963270",
+        "insurance": "900000000",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "1799300447",
+        "maker_pnl": "77843857",
+        "maker_q": "-20571898786",
+        "price": 10833,
+        "trader_capital": "4662823",
+        "trader_pnl": "124192224",
+        "vault": "3406000000"
+      },
+      "before": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2406000000",
+        "insurance": "900000000",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "2000000000",
+        "maker_pnl": "0",
+        "maker_q": "-20571898786",
+        "price": 4861,
+        "trader_capital": "6000000",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "entry_index": 144
+    },
+    {
+      "after": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2203620904",
+        "insurance": "900000000",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "1797620904",
+        "maker_pnl": "77120179",
+        "maker_q": "-20686801820",
+        "price": 10889,
+        "trader_capital": "6000000",
+        "trader_pnl": "125258262",
+        "vault": "3406000000"
+      },
+      "before": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2406000000",
+        "insurance": "900000000",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "2000000000",
+        "maker_pnl": "0",
+        "maker_q": "-20686801820",
+        "price": 4834,
+        "trader_capital": "6000000",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "entry_index": 156
+    },
+    {
+      "after": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2400000000",
+        "insurance": "899732218",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "267782"
+        ],
+        "maker_capital": "2000000000",
+        "maker_pnl": "6267777",
+        "maker_q": "0",
+        "price": 10214,
+        "trader_capital": "0",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "before": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2406000000",
+        "insurance": "900000000",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "2000000000",
+        "maker_pnl": "0",
+        "maker_q": "-9176837661",
+        "price": 10897,
+        "trader_capital": "6000000",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "entry_index": 168
+    },
+    {
+      "after": {
+        "a_long": "1000000000000000",
+        "a_short": "199407589819619",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2394163192",
+        "insurance": "900379692",
+        "insurance_domain_budget": [
+          "450189846",
+          "450189846"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "1993690334",
+        "maker_pnl": "10887496",
+        "maker_q": "-10419922892",
+        "price": 9377,
+        "trader_capital": "472858",
+        "trader_pnl": "569025",
+        "vault": "3406000000"
+      },
+      "before": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2406000000",
+        "insurance": "900000000",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "2000000000",
+        "maker_pnl": "0",
+        "maker_q": "-10419922892",
+        "price": 9597,
+        "trader_capital": "6000000",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "entry_index": 180
+    },
+    {
+      "after": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2353419540",
+        "insurance": "899531615",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "468385"
+        ],
+        "maker_capital": "1953419540",
+        "maker_pnl": "53048299",
+        "maker_q": "0",
+        "price": 9327,
+        "trader_capital": "0",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "before": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2406000000",
+        "insurance": "900000000",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "2000000000",
+        "maker_pnl": "0",
+        "maker_q": "-10028078620",
+        "price": 9972,
+        "trader_capital": "6000000",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "entry_index": 192
+    },
+    {
+      "after": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2383613328",
+        "insurance": "900195338",
+        "insurance_domain_budget": [
+          "450138934",
+          "450138935"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "82531"
+        ],
+        "maker_capital": "1983613328",
+        "maker_pnl": "22191255",
+        "maker_q": "0",
+        "price": 11641,
+        "trader_capital": "0",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "before": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2406000000",
+        "insurance": "900000000",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "2000000000",
+        "maker_pnl": "0",
+        "maker_q": "-7962417389",
+        "price": 12559,
+        "trader_capital": "6000000",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "entry_index": 204
+    },
+    {
+      "after": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2386372818",
+        "insurance": "899011476",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "988524"
+        ],
+        "maker_capital": "1986372818",
+        "maker_pnl": "20615655",
+        "maker_q": "0",
+        "price": 11965,
+        "trader_capital": "0",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "before": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2406000000",
+        "insurance": "900000000",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "2000000000",
+        "maker_pnl": "0",
+        "maker_q": "-7773631840",
+        "price": 12864,
+        "trader_capital": "6000000",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "entry_index": 216
+    },
+    {
+      "after": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2397124553",
+        "insurance": "897601413",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "2398587"
+        ],
+        "maker_capital": "1997124553",
+        "maker_pnl": "11274014",
+        "maker_q": "0",
+        "price": 12870,
+        "trader_capital": "0",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "before": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2406000000",
+        "insurance": "900000000",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "2000000000",
+        "maker_pnl": "0",
+        "maker_q": "-7117437722",
+        "price": 14050,
+        "trader_capital": "6000000",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "entry_index": 228
+    },
+    {
+      "after": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2395470112",
+        "insurance": "900049298",
+        "insurance_domain_budget": [
+          "450024649",
+          "450024649"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "1995470112",
+        "maker_pnl": "10480558",
+        "maker_q": "0",
+        "price": 11253,
+        "trader_capital": "0",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "before": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2406000000",
+        "insurance": "900000000",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "2000000000",
+        "maker_pnl": "0",
+        "maker_q": "-8357709987",
+        "price": 11965,
+        "trader_capital": "6000000",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "entry_index": 240
+    },
+    {
+      "after": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2400000000",
+        "insurance": "899215703",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "784297"
+        ],
+        "maker_capital": "2000000000",
+        "maker_pnl": "6784289",
+        "maker_q": "0",
+        "price": 11253,
+        "trader_capital": "0",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "before": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2406000000",
+        "insurance": "900000000",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "2000000000",
+        "maker_pnl": "0",
+        "maker_q": "-8283631544",
+        "price": 12072,
+        "trader_capital": "6000000",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "entry_index": 252
+    },
+    {
+      "after": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2395621197",
+        "insurance": "900471868",
+        "insurance_domain_budget": [
+          "450235934",
+          "450235934"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "1995621197",
+        "maker_pnl": "9906900",
+        "maker_q": "0",
+        "price": 9946,
+        "trader_capital": "0",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "before": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2406000000",
+        "insurance": "900000000",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "2000000000",
+        "maker_pnl": "0",
+        "maker_q": "-9498480243",
+        "price": 10528,
+        "trader_capital": "6000000",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "entry_index": 264
+    },
+    {
+      "after": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2400000000",
+        "insurance": "898745241",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "1254759"
+        ],
+        "maker_capital": "2000000000",
+        "maker_pnl": "7254749",
+        "maker_q": "0",
+        "price": 9946,
+        "trader_capital": "0",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "before": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2406000000",
+        "insurance": "900000000",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "2000000000",
+        "maker_pnl": "0",
+        "maker_q": "-9324878776",
+        "price": 10724,
+        "trader_capital": "6000000",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "entry_index": 276
+    },
+    {
+      "after": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2378876537",
+        "insurance": "899901032",
+        "insurance_domain_budget": [
+          "450126577",
+          "450126577"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "352122"
+        ],
+        "maker_capital": "1978876537",
+        "maker_pnl": "27222107",
+        "maker_q": "0",
+        "price": 9327,
+        "trader_capital": "0",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "before": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2406000000",
+        "insurance": "900000000",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "2000000000",
+        "maker_pnl": "0",
+        "maker_q": "-9889240506",
+        "price": 10112,
+        "trader_capital": "6000000",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "entry_index": 288
+    },
+    {
+      "after": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2394475779",
+        "insurance": "900269633",
+        "insurance_domain_budget": [
+          "450134815",
+          "450134818"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "1994475779",
+        "maker_pnl": "11254549",
+        "maker_q": "0",
+        "price": 10364,
+        "trader_capital": "0",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "before": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2406000000",
+        "insurance": "900000000",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "2000000000",
+        "maker_pnl": "0",
+        "maker_q": "-8953353030",
+        "price": 11169,
+        "trader_capital": "6000000",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "entry_index": 300
+    },
+    {
+      "after": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2399295706",
+        "insurance": "900387688",
+        "insurance_domain_budget": [
+          "450223122",
+          "450223127"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "58561"
+        ],
+        "maker_capital": "1999295706",
+        "maker_pnl": "6316338",
+        "maker_q": "0",
+        "price": 9644,
+        "trader_capital": "0",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "before": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2406000000",
+        "insurance": "900000000",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "2000000000",
+        "maker_pnl": "0",
+        "maker_q": "-9266981744",
+        "price": 10791,
+        "trader_capital": "6000000",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "entry_index": 312
+    },
+    {
+      "after": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2381179657",
+        "insurance": "899558282",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "441718"
+        ],
+        "maker_capital": "1981179657",
+        "maker_pnl": "25261812",
+        "maker_q": "0",
+        "price": 9644,
+        "trader_capital": "0",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "before": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2406000000",
+        "insurance": "900000000",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "2000000000",
+        "maker_pnl": "0",
+        "maker_q": "-9701202949",
+        "price": 10308,
+        "trader_capital": "6000000",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "entry_index": 324
+    },
+    {
+      "after": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2395366957",
+        "insurance": "899853860",
+        "insurance_domain_budget": [
+          "450050961",
+          "450050962"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "248063"
+        ],
+        "maker_capital": "1995366957",
+        "maker_pnl": "10779152",
+        "maker_q": "0",
+        "price": 10892,
+        "trader_capital": "0",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "before": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2406000000",
+        "insurance": "900000000",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "2000000000",
+        "maker_pnl": "0",
+        "maker_q": "-8563843452",
+        "price": 11677,
+        "trader_capital": "6000000",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "entry_index": 336
+    },
+    {
+      "after": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2400000000",
+        "insurance": "899561314",
+        "insurance_domain_budget": [
+          "450072212",
+          "450072213"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "583111"
+        ],
+        "maker_capital": "2000000000",
+        "maker_pnl": "6438678",
+        "maker_q": "0",
+        "price": 10892,
+        "trader_capital": "0",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "before": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2406000000",
+        "insurance": "900000000",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "2000000000",
+        "maker_pnl": "0",
+        "maker_q": "-8500510030",
+        "price": 11764,
+        "trader_capital": "6000000",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "entry_index": 348
+    },
+    {
+      "after": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2400000000",
+        "insurance": "900422288",
+        "insurance_domain_budget": [
+          "450228457",
+          "450228464"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "34633"
+        ],
+        "maker_capital": "2000000000",
+        "maker_pnl": "5577544",
+        "maker_q": "0",
+        "price": 9644,
+        "trader_capital": "0",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "before": {
+        "a_long": "1000000000000000",
+        "a_short": "1000000000000000",
+        "b_long_num": "0",
+        "b_short_num": "0",
+        "c_tot": "2406000000",
+        "insurance": "900000000",
+        "insurance_domain_budget": [
+          "450000000",
+          "450000000"
+        ],
+        "insurance_domain_spent": [
+          "0",
+          "0"
+        ],
+        "maker_capital": "2000000000",
+        "maker_pnl": "0",
+        "maker_q": "-9142439202",
+        "price": 10938,
+        "trader_capital": "6000000",
+        "trader_pnl": "0",
+        "vault": "3406000000"
+      },
+      "entry_index": 360
+    }
+  ],
+  "liq_fee_bps": 50,
+  "liquidations": [
+    {
+      "bar": 1,
+      "capital_after": "0",
+      "closed_q": "9176837661",
+      "entry_index": 168,
+      "entry_price_e6": 10897,
+      "entry_ts": 1794762000,
+      "left_q": "0",
+      "market_price_e6": 10214,
+      "oracle_price_e6": 10214,
+      "slot": 775,
+      "ts": 1794762300
+    },
+    {
+      "bar": 5,
+      "capital_after": "472858",
+      "closed_q": "8342111182",
+      "entry_index": 180,
+      "entry_price_e6": 9597,
+      "entry_ts": 1794765600,
+      "left_q": "2077811710",
+      "market_price_e6": 9103,
+      "oracle_price_e6": 9103,
+      "slot": 6763,
+      "ts": 1794767100
+    },
+    {
+      "bar": 266,
+      "capital_after": "0",
+      "closed_q": "10028078620",
+      "entry_index": 192,
+      "entry_price_e6": 9972,
+      "entry_ts": 1794769200,
+      "left_q": "0",
+      "market_price_e6": 9327,
+      "oracle_price_e6": 9327,
+      "slot": 397737,
+      "ts": 1794849000
+    },
+    {
+      "bar": 36,
+      "capital_after": "992416",
+      "closed_q": "4644687344",
+      "entry_index": 204,
+      "entry_price_e6": 12559,
+      "entry_ts": 1794772800,
+      "left_q": "3317730045",
+      "market_price_e6": 11965,
+      "oracle_price_e6": 11965,
+      "slot": 53205,
+      "ts": 1794783600
+    },
+    {
+      "bar": 38,
+      "capital_after": "0",
+      "closed_q": "3317730045",
+      "entry_index": 204,
+      "entry_price_e6": 12559,
+      "entry_ts": 1794772800,
+      "left_q": "0",
+      "market_price_e6": 11641,
+      "oracle_price_e6": 11641,
+      "slot": 56193,
+      "ts": 1794784200
+    },
+    {
+      "bar": 24,
+      "capital_after": "0",
+      "closed_q": "7773631840",
+      "entry_index": 216,
+      "entry_price_e6": 12864,
+      "entry_ts": 1794776400,
+      "left_q": "0",
+      "market_price_e6": 11965,
+      "oracle_price_e6": 11965,
+      "slot": 35229,
+      "ts": 1794783600
+    },
+    {
+      "bar": 11,
+      "capital_after": "0",
+      "closed_q": "7117437722",
+      "entry_index": 228,
+      "entry_price_e6": 14050,
+      "entry_ts": 1794780000,
+      "left_q": "0",
+      "market_price_e6": 12870,
+      "oracle_price_e6": 12870,
+      "slot": 15755,
+      "ts": 1794783300
+    },
+    {
+      "bar": 15,
+      "capital_after": "0",
+      "closed_q": "8357709987",
+      "entry_index": 240,
+      "entry_price_e6": 11965,
+      "entry_ts": 1794783600,
+      "left_q": "0",
+      "market_price_e6": 11253,
+      "oracle_price_e6": 11253,
+      "slot": 21747,
+      "ts": 1794788100
+    },
+    {
+      "bar": 3,
+      "capital_after": "0",
+      "closed_q": "8283631544",
+      "entry_index": 252,
+      "entry_price_e6": 12072,
+      "entry_ts": 1794787200,
+      "left_q": "0",
+      "market_price_e6": 11253,
+      "oracle_price_e6": 11253,
+      "slot": 3771,
+      "ts": 1794788100
+    },
+    {
+      "bar": 18,
+      "capital_after": "0",
+      "closed_q": "9498480243",
+      "entry_index": 264,
+      "entry_price_e6": 10528,
+      "entry_ts": 1794790800,
+      "left_q": "0",
+      "market_price_e6": 9946,
+      "oracle_price_e6": 9946,
+      "slot": 26237,
+      "ts": 1794796200
+    },
+    {
+      "bar": 6,
+      "capital_after": "0",
+      "closed_q": "9324878776",
+      "entry_index": 276,
+      "entry_price_e6": 10724,
+      "entry_ts": 1794794400,
+      "left_q": "0",
+      "market_price_e6": 9946,
+      "oracle_price_e6": 9946,
+      "slot": 8261,
+      "ts": 1794796200
+    },
+    {
+      "bar": 169,
+      "capital_after": "1118528",
+      "closed_q": "5249970494",
+      "entry_index": 288,
+      "entry_price_e6": 10112,
+      "entry_ts": 1794798000,
+      "left_q": "4639270012",
+      "market_price_e6": 9644,
+      "oracle_price_e6": 9644,
+      "slot": 252431,
+      "ts": 1794848700
+    },
+    {
+      "bar": 170,
+      "capital_after": "0",
+      "closed_q": "4639270012",
+      "entry_index": 288,
+      "entry_price_e6": 10112,
+      "entry_ts": 1794798000,
+      "left_q": "0",
+      "market_price_e6": 9327,
+      "oracle_price_e6": 9327,
+      "slot": 253929,
+      "ts": 1794849000
+    },
+    {
+      "bar": 13,
+      "capital_after": "1563238",
+      "closed_q": "3105100131",
+      "entry_index": 300,
+      "entry_price_e6": 11169,
+      "entry_ts": 1794801600,
+      "left_q": "5848252899",
+      "market_price_e6": 10692,
+      "oracle_price_e6": 10692,
+      "slot": 18739,
+      "ts": 1794805500
+    },
+    {
+      "bar": 14,
+      "capital_after": "1090442",
+      "closed_q": "1743832085",
+      "entry_index": 300,
+      "entry_price_e6": 11169,
+      "entry_ts": 1794801600,
+      "left_q": "4104420814",
+      "market_price_e6": 10627,
+      "oracle_price_e6": 10627,
+      "slot": 20233,
+      "ts": 1794805800
+    },
+    {
+      "bar": 18,
+      "capital_after": "0",
+      "closed_q": "4104420814",
+      "entry_index": 300,
+      "entry_price_e6": 11169,
+      "entry_ts": 1794801600,
+      "left_q": "0",
+      "market_price_e6": 10364,
+      "oracle_price_e6": 10364,
+      "slot": 26233,
+      "ts": 1794807000
+    },
+    {
+      "bar": 6,
+      "capital_after": "1953474",
+      "closed_q": "1727522076",
+      "entry_index": 312,
+      "entry_price_e6": 10791,
+      "entry_ts": 1794805200,
+      "left_q": "7539459668",
+      "market_price_e6": 10364,
+      "oracle_price_e6": 10364,
+      "slot": 8257,
+      "ts": 1794807000
+    },
+    {
+      "bar": 7,
+      "capital_after": "424988",
+      "closed_q": "5873003439",
+      "entry_index": 312,
+      "entry_price_e6": 10791,
+      "entry_ts": 1794805200,
+      "left_q": "1666456229",
+      "market_price_e6": 10201,
+      "oracle_price_e6": 10201,
+      "slot": 9751,
+      "ts": 1794807300
+    },
+    {
+      "bar": 59,
+      "capital_after": "408338",
+      "closed_q": "64031036",
+      "entry_index": 312,
+      "entry_price_e6": 10791,
+      "entry_ts": 1794805200,
+      "left_q": "1602425193",
+      "market_price_e6": 10193,
+      "oracle_price_e6": 10193,
+      "slot": 87647,
+      "ts": 1794822900
+    },
+    {
+      "bar": 94,
+      "capital_after": "242879",
+      "closed_q": "641479595",
+      "entry_index": 312,
+      "entry_price_e6": 10791,
+      "entry_ts": 1794805200,
+      "left_q": "960945598",
+      "market_price_e6": 10110,
+      "oracle_price_e6": 10110,
+      "slot": 140077,
+      "ts": 1794833400
+    },
+    {
+      "bar": 95,
+      "capital_after": "169972",
+      "closed_q": "284372805",
+      "entry_index": 312,
+      "entry_price_e6": 10791,
+      "entry_ts": 1794805200,
+      "left_q": "676572793",
+      "market_price_e6": 10049,
+      "oracle_price_e6": 10049,
+      "slot": 141571,
+      "ts": 1794833700
+    },
+    {
+      "bar": 96,
+      "capital_after": "163239",
+      "closed_q": "26282982",
+      "entry_index": 312,
+      "entry_price_e6": 10791,
+      "entry_ts": 1794805200,
+      "left_q": "650289811",
+      "market_price_e6": 10041,
+      "oracle_price_e6": 10041,
+      "slot": 143069,
+      "ts": 1794834000
+    },
+    {
+      "bar": 144,
+      "capital_after": "133264",
+      "closed_q": "117446949",
+      "entry_index": 312,
+      "entry_price_e6": 10791,
+      "entry_ts": 1794805200,
+      "left_q": "532842862",
+      "market_price_e6": 10004,
+      "oracle_price_e6": 10004,
+      "slot": 214981,
+      "ts": 1794848400
+    },
+    {
+      "bar": 145,
+      "capital_after": "0",
+      "closed_q": "532842862",
+      "entry_index": 312,
+      "entry_price_e6": 10791,
+      "entry_ts": 1794805200,
+      "left_q": "0",
+      "market_price_e6": 9644,
+      "oracle_price_e6": 9644,
+      "slot": 216479,
+      "ts": 1794848700
+    },
+    {
+      "bar": 133,
+      "capital_after": "0",
+      "closed_q": "9701202949",
+      "entry_index": 324,
+      "entry_price_e6": 10308,
+      "entry_ts": 1794808800,
+      "left_q": "0",
+      "market_price_e6": 9644,
+      "oracle_price_e6": 9644,
+      "slot": 198503,
+      "ts": 1794848700
+    },
+    {
+      "bar": 10,
+      "capital_after": "1890190",
+      "closed_q": "1818585178",
+      "entry_index": 336,
+      "entry_price_e6": 11677,
+      "entry_ts": 1794812400,
+      "left_q": "6745258274",
+      "market_price_e6": 11209,
+      "oracle_price_e6": 11209,
+      "slot": 14245,
+      "ts": 1794815400
+    },
+    {
+      "bar": 15,
+      "capital_after": "0",
+      "closed_q": "6745258274",
+      "entry_index": 336,
+      "entry_price_e6": 11677,
+      "entry_ts": 1794812400,
+      "left_q": "0",
+      "market_price_e6": 10892,
+      "oracle_price_e6": 10892,
+      "slot": 21739,
+      "ts": 1794816900
+    },
+    {
+      "bar": 2,
+      "capital_after": "1673323",
+      "closed_q": "2562529193",
+      "entry_index": 348,
+      "entry_price_e6": 11764,
+      "entry_ts": 1794816000,
+      "left_q": "5937980837",
+      "market_price_e6": 11272,
+      "oracle_price_e6": 11272,
+      "slot": 2261,
+      "ts": 1794816600
+    },
+    {
+      "bar": 3,
+      "capital_after": "0",
+      "closed_q": "5937980837",
+      "entry_index": 348,
+      "entry_price_e6": 11764,
+      "entry_ts": 1794816000,
+      "left_q": "0",
+      "market_price_e6": 10892,
+      "oracle_price_e6": 10892,
+      "slot": 3763,
+      "ts": 1794816900
+    },
+    {
+      "bar": 7,
+      "capital_after": "1337358",
+      "closed_q": "4023855335",
+      "entry_index": 360,
+      "entry_price_e6": 10938,
+      "entry_ts": 1794819600,
+      "left_q": "5118583867",
+      "market_price_e6": 10451,
+      "oracle_price_e6": 10451,
+      "slot": 9751,
+      "ts": 1794821700
+    },
+    {
+      "bar": 9,
+      "capital_after": "598872",
+      "closed_q": "2800743519",
+      "entry_index": 360,
+      "entry_price_e6": 10938,
+      "entry_ts": 1794819600,
+      "left_q": "2317840348",
+      "market_price_e6": 10335,
+      "oracle_price_e6": 10335,
+      "slot": 12747,
+      "ts": 1794822300
+    },
+    {
+      "bar": 10,
+      "capital_after": "495089",
+      "closed_q": "394977935",
+      "entry_index": 360,
+      "entry_price_e6": 10938,
+      "entry_ts": 1794819600,
+      "left_q": "1922862413",
+      "market_price_e6": 10299,
+      "oracle_price_e6": 10299,
+      "slot": 14241,
+      "ts": 1794822600
+    },
+    {
+      "bar": 11,
+      "capital_after": "241582",
+      "closed_q": "974831412",
+      "entry_index": 360,
+      "entry_price_e6": 10938,
+      "entry_ts": 1794819600,
+      "left_q": "948031001",
+      "market_price_e6": 10193,
+      "oracle_price_e6": 10193,
+      "slot": 15743,
+      "ts": 1794822900
+    },
+    {
+      "bar": 46,
+      "capital_after": "143682",
+      "closed_q": "379556224",
+      "entry_index": 360,
+      "entry_price_e6": 10938,
+      "entry_ts": 1794819600,
+      "left_q": "568474777",
+      "market_price_e6": 10110,
+      "oracle_price_e6": 10110,
+      "slot": 68173,
+      "ts": 1794833400
+    },
+    {
+      "bar": 47,
+      "capital_after": "100552",
+      "closed_q": "168227987",
+      "entry_index": 360,
+      "entry_price_e6": 10938,
+      "entry_ts": 1794819600,
+      "left_q": "400246790",
+      "market_price_e6": 10049,
+      "oracle_price_e6": 10049,
+      "slot": 69667,
+      "ts": 1794833700
+    },
+    {
+      "bar": 48,
+      "capital_after": "96569",
+      "closed_q": "15548055",
+      "entry_index": 360,
+      "entry_price_e6": 10938,
+      "entry_ts": 1794819600,
+      "left_q": "384698735",
+      "market_price_e6": 10041,
+      "oracle_price_e6": 10041,
+      "slot": 71165,
+      "ts": 1794834000
+    },
+    {
+      "bar": 96,
+      "capital_after": "78810",
+      "closed_q": "69584781",
+      "entry_index": 360,
+      "entry_price_e6": 10938,
+      "entry_ts": 1794819600,
+      "left_q": "315113954",
+      "market_price_e6": 10004,
+      "oracle_price_e6": 10004,
+      "slot": 143077,
+      "ts": 1794848400
+    },
+    {
+      "bar": 97,
+      "capital_after": "0",
+      "closed_q": "315113954",
+      "entry_index": 360,
+      "entry_price_e6": 10938,
+      "entry_ts": 1794819600,
+      "left_q": "0",
+      "market_price_e6": 9644,
+      "oracle_price_e6": 9644,
+      "slot": 144575,
+      "ts": 1794848700
+    }
+  ],
+  "longs_liquidated": 17,
+  "longs_opened": 22,
+  "market": "vine-20x+backing",
+  "max_accrual_dt_slots": 4,
+  "max_lag_bps": 1369,
+  "max_move_bps_per_slot": 40,
+  "mm_bps": 250,
+  "note": "VINE spike (peak 2026-11-15 22:00 UTC), longs hourly from 11:00 to 08:00 the next day (22 entries), each followed 24 h; maker posts $100K of backing per market (SELLABLE_BACKING=100000000). Sellable's settings use the pool estimate of the exit ($46,607 at the peak); with the model's own exit (the smaller trading estimate, $2,757) Sellable gives VINE no market. Report with SELLABLE_CASE=vine SELLABLE_EXIT=reserves."
+}
