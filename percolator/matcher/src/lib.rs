@@ -25,7 +25,8 @@
 //! - 0 quote one fill (called by Percolator): [delegate (signer), ctx (writable)]
 //! - 3 quote a batch (called by Percolator): [delegate (signer), ctx (writable)]
 //! - 6 set the tracked net position: [lp_owner (signer), ctx (writable)], data i128 LE
-//! - 7 set the cap in collateral atoms (0 = no cap) and mark it fresh now: [lp_owner (signer),
+//! - 7 set the cap in collateral atoms (u64::MAX = no cap; 0 = no growth at all; a new context
+//!   starts at 0, so nothing grows until the owner sets one) and mark it fresh now: [lp_owner (signer),
 //!   ctx (writable)], data u64 LE. A keeper (percolator/keeper.ts) sends this as the token's exit
 //!   widens or narrows.
 //! - 8 set how many slots a cap stays fresh (0 = forever): [lp_owner (signer), ctx (writable)],
@@ -174,7 +175,8 @@ pub fn notional(q: i128, price: u64) -> u128 {
 
 /// Whether a fill of `req` on top of the LP's tracked `net` is allowed: a fill that leaves the
 /// position no bigger always is; one that grows it needs a fresh cap (`stale` false) and must stay
-/// within it (`cap` 0 = none). Returns the position after the fill, or the error code.
+/// within it (0 lets nothing grow; u64::MAX means no cap). Returns the position after the fill,
+/// or the error code.
 pub fn fill_allowed(net: i128, req: i128, price: u64, cap: u64, stale: bool) -> Result<i128, u32> {
     let after = net.checked_add(req).ok_or(ERR_OVER_CAP)?;
     if after.unsigned_abs() <= net.unsigned_abs() {
@@ -183,7 +185,7 @@ pub fn fill_allowed(net: i128, req: i128, price: u64, cap: u64, stale: bool) -> 
     if stale {
         return Err(ERR_STALE_CAP);
     }
-    if cap == 0 || notional(after, price) <= cap as u128 {
+    if notional(after, price) <= cap as u128 {
         Ok(after)
     } else {
         Err(ERR_OVER_CAP)
@@ -299,8 +301,10 @@ mod tests {
     }
 
     #[test]
-    fn no_cap_means_no_limit() {
-        assert!(fill_allowed(0, q_usd(10_000_000), P, 0, false).is_ok());
+    fn a_zero_cap_stops_growth_and_max_means_none() {
+        assert_eq!(fill_allowed(0, q_usd(1), P, 0, false), Err(ERR_OVER_CAP));
+        assert!(fill_allowed(q_usd(1_000), -q_usd(1_000), P, 0, false).is_ok());
+        assert!(fill_allowed(0, q_usd(10_000_000), P, u64::MAX, false).is_ok());
     }
 
     #[test]

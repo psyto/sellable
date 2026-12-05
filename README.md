@@ -69,7 +69,7 @@ with Sellable's settings, $0 and +$141,612 ([`percolator/README.md`](percolator/
 
 **On devnet.** Percolator at `121d73ae` is deployed on devnet as
 `6UaTUmG5krhPrBpNDKbkEXQvqAcMmuW9UPQ8pyAHFCbC`. A market opened with USELESS's peak settings
-([`SQkBoQ…`](https://explorer.solana.com/address/SQkBoQ1Pmv87bcr8wPhyCzLyT3h1st4QP4XYwQXYaVs?cluster=devnet))
+([`AACmSe…`](https://explorer.solana.com/address/AACmSe7kW7Wn6njWbGhaHdjHRHEdKAVHbpia6kpm3NAV?cluster=devnet))
 takes a $10,000 long on a $2,791 deposit (3.7x) and refuses a 20x long with `EngineInvalidConfig`,
 the code for a trade beyond initial margin.
 
@@ -88,7 +88,7 @@ fills. In LiteSVM against Percolator's program: `percolator/sellable_matcher_cap
 cover selling the whole cap through the exit. Sellable's keeper ([`engine/keeper.ts`](engine/keeper.ts))
 re-measures the exit on a schedule and moves the matcher's cap to what that fee still covers
 (`cap = f·R/(1−f)`, f the fee less the liquidators' share, R = E·(1−L)/L), never above the
-listing cap. Each cap lasts a set number of slots: if the keeper stops, the matcher refuses every
+listing cap (a cap of 0, when the exit has gone, lets nothing grow). Each cap lasts a set number of slots: if the keeper stops, the matcher refuses every
 fill that would grow the position until it is back, and fills that shrink it still pass. On the same
 devnet market: USELESS's exit today is $126K against $154K at the peak, so the keeper takes the
 cap from $250K to $205K; a $1,000 long is refused (`0x5e11`), a $60,000 close fills; 25 slots

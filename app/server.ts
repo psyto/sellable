@@ -77,7 +77,8 @@ function openMarket(v: View, res: ServerResponse) {
   if (v.perp.stop || v.dt < 1) return send(res, 400, { error: "this token gets no perp market" });
   if (!existsSync(BIN)) return send(res, 500, { error: `build the example first: ${BIN}` });
   running = true;
-  const state = `${HOME}/.config/sellable-devnet/app-${v.meta.symbol.toLowerCase()}-${Date.now()}`;
+  // The symbol comes from CoinGecko: keep letters and digits only in the path.
+  const state = `${HOME}/.config/sellable-devnet/app-${v.meta.symbol.toLowerCase().replace(/[^a-z0-9]/g, "") || "token"}-${Date.now()}`;
   const p = v.perp;
   const child = spawn(BIN, [], {
     cwd: PERCOLATOR_DIR,
@@ -91,7 +92,7 @@ function openMarket(v: View, res: ServerResponse) {
       SELLABLE_MATCHER: MATCHER,
       SELLABLE_OI_CAP_USD: String(p.oiCapUsd),
       // Sellable's keeper re-measures this token's exit today and moves the matcher's cap.
-      SELLABLE_KEEPER: `cd '${new URL("..", import.meta.url).pathname}' && node --env-file=.env engine/keeper.ts`,
+      SELLABLE_KEEPER: new URL("..", import.meta.url).pathname, // the checkout the keeper runs from
       SELLABLE_KEEPER_MINT: v.meta.address,
       COINGECKO_API_KEY: "",
     },

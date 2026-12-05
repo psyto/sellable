@@ -2,52 +2,52 @@
   "im_bps": 2691,
   "initial_price_e6": 292880,
   "liq_fee_bps": 814,
-  "maker_portfolio": "insBMpbBjYaSD1jARCU4LUWRXz7QQk4EQ39ED8Af9Am",
-  "market": "SQkBoQ1Pmv87bcr8wPhyCzLyT3h1st4QP4XYwQXYaVs",
+  "maker_portfolio": "E8Hv7FFfzEVbukizwHqwkt71A2SmPfD9jaq3KdaWEJ51",
+  "market": "AACmSe7kW7Wn6njWbGhaHdjHRHEdKAVHbpia6kpm3NAV",
   "matcher": {
     "cap_usd": 250000,
-    "context": "98SVvjCP95cfATaQFgkhtJbiT3fHJ5is4t7gSvmpb94j",
+    "context": "5cbw8qtoHnDFHrZqxb1odXhwepr9fNSUb8LsvnUTuj1r",
     "program": "GVvCvEfKMQ1ioX4thTwAPPgXFNwFMv2ng9ycVEUjCr71"
   },
   "max_accrual_dt_slots": 150,
   "max_move_bps_per_slot": 2,
-  "mint": "CXcnkRHqrqb6fGc9nwwsMngXkUJZ3KY5NdZnFm1G27QN",
+  "mint": "7wpQnpLsuYvCQXBBvWbzxJ1vKkMKviSQa3EGL8sKEV2g",
   "mm_bps": 2270,
   "program": "6UaTUmG5krhPrBpNDKbkEXQvqAcMmuW9UPQ8pyAHFCbC",
   "steps": [
     {
       "ok": true,
-      "sig": "3knPUjNVkf6qsMgQthnGomXg18LRRQtUtqQBHoSnMFMt5syz5HL6bLXghfPHDwcwTRaqFXDww6xrucBWyeH1aNCj",
+      "sig": "3zKUAdNbew8f8kyX6H6Giig2a4k9ME9AFZE4bmd7vR6ejZEewwKzbasj4Dhgt4mK3pC7tbnJpmJ8asPecWTwQmSo",
       "step": "mint and token accounts"
     },
     {
       "ok": true,
-      "sig": "4szX5qdiArgq6YaiWeDHMWE5CP8oeKtYWU4M2ZZqVgVPHx3MPY9oqwSky73zxvTqdyjjrjmDyQWbZ9Lzw4ae4dkK",
+      "sig": "2JRXDaB5vPE5R4wYkCFcZfXXua5AvFX1CzkUvPPYndBP4zLyNXXAMchNwGfJAqmmiuiWLWh9sGjwakkNQSZ8kh7Z",
       "step": "InitMarket + ConfigureAuthMark"
     },
     {
       "ok": true,
-      "sig": "KevYi9FBnsWDb8jhjHA526BDwSWPKCkDu5rF6rcQxPLAyVjHZGTDSaSSsPyo1mQ3NFEdXezjjiDGR5XYFcNsWcE",
+      "sig": "2tq2QqjVhkbAvYWcnG798HtSTVwvxuSt5JGBtTRBhk4rpB94eDEsFu42SCvyYefbZookFJcUZuh1QLT7KKdqjUCn",
       "step": "InitPortfolio trader"
     },
     {
       "ok": true,
-      "sig": "5AdyvSAcrdgse6MuQ7SidUCFBRnBZBDefftiqrPqN8tPRxfRww7Zc3HbAHhPSmRi62ExHENiBdgbnz1QtLZA2JjZ",
+      "sig": "3qgkLa6ktVQTh4GNkS4dpSPAZ2AMaAvJNtu2j3HrxeUHX9xMCJa9uCabkV88cYe5M2ix9CmNsjVRjhJKfY2ySaxn",
       "step": "InitPortfolio maker"
     },
     {
       "ok": true,
-      "sig": "2SPc5Eqkvj2iHMJpzLdsBnjgVmH7rkCPNAGSeeZD5vyAPJWhVhCfjd7a3N9EZN3ZEtjMYbKAueydct3ggaNwcFwN",
+      "sig": "5cwrb95bkfovTVMt3MxJn1rzpJh3S7NFrEJZ41e9yjLbfTxyhQqjacshhrDZxgEtcrK6jvgJgsznLZJGZ4FpTN7r",
       "step": "Deposit trader $2791"
     },
     {
       "ok": true,
-      "sig": "3aWVFw9Uue4ayiedviJ4XyEL1xq81nhcLiJ6AFqDQ7HszqmT4GnSRk24arXLjAYUtS64CTbnSqr2EGigtCRJ41vx",
+      "sig": "28fGmqAHivTRmQPzU9XfqpLhWnztADRYWtRkafrmy4aTwrtMybLaHeA1h3zQyq2BTU6w21iCenhm8GnFQjaWFq8F",
       "step": "Deposit maker $500000"
     },
     {
       "ok": true,
-      "sig": "cf2Wk7MjhhRtwJFsxubuvoqRysuRZJ2DeqtSt36Tm3mUSas6hz1FzzdMTggCVaGnfHKUVEfrURUwsijfR35yRQz",
+      "sig": "5K2XcPvmUR7oddjGNbDeciDeKgQPgACcCi2x1owwrbsYmUCSPtdCuEbsyKiNfQU5aPUVNH32U4pDG7E4nR2qWoTB",
       "step": "TopUpInsurance $100K"
     },
     {
@@ -57,22 +57,22 @@
     },
     {
       "ok": true,
-      "sig": "mCGfEVswChpXtkPSAkMWRPTjcngPpMzGJVUTfv914Ku7djCZkyN6nT8qVi6hAFK6m8VaAopmmncyeoRYagknhjA",
+      "sig": "4fvfTYdBevmm2Ngs2AVWXtMkwmfqqwerVLpiLbw14qd1733i5UKroubw5Pu7aoV35rmAdQa6XcbVmiBJ2haWanf4",
       "step": "long $10000 (3.7x)"
     },
     {
       "ok": true,
-      "sig": "2inadFvuYxbTVniufS6ACGsrn1WnCxwivry3eHQ8U7UxHb89Mch9YCK2NotHoG39eh7idwh5tnVopn6RzCJxp6Mi",
+      "sig": "5ryMvT613MuMdyatkvEQAMjtM49JfRyNkVTxdLqtDh5f5Ez1spjcu3c58u5yCrMZBNJax3EyQRDgxViyynshzLoF",
       "step": "maker bound to Sellable's matcher, cap $250K"
     },
     {
       "ok": true,
-      "sig": "2KRfSKmXb5WoJ2mh12j3tksSWTRBdrnjtBq3jFrrpqbw7tnvVNwExxJkimpXwHUSngxd42Gr5HdgDNAqMYGRK3db",
+      "sig": "3H5VM2aa3YXKeN3HymabnXkwyTvcXeBVoUEmkCSkHSKa8B36HPS1uaJREWC2GVp2pFsp3nUhqeaW4XwocBwab5ZQ",
       "step": "Deposit trader $200000"
     },
     {
       "ok": true,
-      "sig": "5oSoeiWipgSm44vFahEy5QTvqVMZUfMcsHHfeBFkr2XPWpSLfEmmw98GCnUzmh5jU8T9ZffyzWLPSQdFh29MgPL9",
+      "sig": "4WRyKYrzomzixCfNKTWR7MYY7fsKGFKZTbMzLSZbazw8GRd296MD4Y6Bb7j2YVstoBThWyJdQGYoUr9Pd3X3wWPa",
       "step": "long $190000 via matcher (total $200000)"
     },
     {
@@ -82,23 +82,23 @@
     },
     {
       "ok": true,
-      "sig": "svh65Mu9nHH6jf3YekYzbwzPEwojeqPZntrNQEsHbGqnGNfxAb8uDHd5fwxXKfitoakdsH6vyeomUfjWs86QkyB",
+      "sig": "3DMLckxY18xmB7TqN6A4u9azYfYeQbDEojxfKAZaYDPhKo2JFUMKDT39w2S3xEHuBdDyUNoHSK5iCbLqeYqMxnH1",
       "step": "long $49999 via matcher (to the cap)"
     },
     {
       "ok": true,
-      "sig": "4qdYiXoPp193xcn1aT3yWbFghtmeB3WuUVEj4T7F9Aj6zfzqZ5ztqcTcXUvaU3ZMcrKkUTZAZWsHrYSPHmsUs2Ey",
+      "sig": "5V3uxspDMBBjc1NpAGzie1dGxiZ1s9NFsty1HvFMJED27EmyAig6s5J8ri43eXdnpyivVR5iJvEoUncnh47KcjJv",
       "step": "keeper: a cap lasts 25 slots"
     },
     {
       "keeper": {
-        "at": "2026-12-05T04:01:44.440Z",
+        "at": "2026-12-05T04:06:22.106Z",
         "cap_usd": 205194,
         "exit_usd": 126078,
         "fee_bps": 814,
         "listing_cap_usd": 250000,
         "token": "USELESS",
-        "tx": "https://explorer.solana.com/tx/2G6CFK1zLmN8RcgkJfWKBBWfyDAthqxbdVanzZitnyx7BjRn8U9BoSeQ8zAbqt8mkLZfwHgTyRU7VtBhUh2o7Bp4?cluster=devnet",
+        "tx": "https://explorer.solana.com/tx/3HGFHfk73tbgtEn5ujBXB7uKLzT2qU66a3WN12t3etEfAXKs5nfuuL4NskjkqtBh9NWY7i9SGEVto4UtTmJQQWUt?cluster=devnet",
         "would_set": {
           "initial_margin_bps": 2816,
           "liquidation_fee_bps": 971,
@@ -107,7 +107,7 @@
         }
       },
       "ok": true,
-      "sig": "2G6CFK1zLmN8RcgkJfWKBBWfyDAthqxbdVanzZitnyx7BjRn8U9BoSeQ8zAbqt8mkLZfwHgTyRU7VtBhUh2o7Bp4",
+      "sig": "3HGFHfk73tbgtEn5ujBXB7uKLzT2qU66a3WN12t3etEfAXKs5nfuuL4NskjkqtBh9NWY7i9SGEVto4UtTmJQQWUt",
       "step": "keeper: USELESS exit today $126K, cap $250K -> $205K"
     },
     {
@@ -117,7 +117,7 @@
     },
     {
       "ok": true,
-      "sig": "26WC8wYowKGiV3TXb8hN8PJxRY3YCNrHjWpDRfL2zuFscCzijHYmqk1xzfGh4QowsGnyuXXVN3R1pwS5avwLRdaB",
+      "sig": "2a2VU4Tn1GxLr3V8Xe6XmtHSkwG5XLZH8NQmcNdKbQa6oYXc2EX4Fsobw8YAByhiAZWaCbkXTZMG68JQ621akHFE",
       "step": "close $60000 via matcher"
     },
     {
@@ -127,10 +127,10 @@
     },
     {
       "ok": true,
-      "sig": "2SjNyHT2HXjQLenMW5jSh98r4aC8YVTisSfxhYecdhYdtvucrLB8HFBWous9wJxda69enzXqh8kL8gtRHX7QSuzp",
+      "sig": "2K3A3p3q6KBXgG6E8d1A6A5wQsLMSdrJQ7Rs7cD1cp3VPofUUjHGVySQ1q7aRuowcEKnLH2MxZrGqcyYhGcwWNCA",
       "step": "close $1000 via matcher (cap stale)"
     }
   ],
-  "trader_portfolio": "4dSVdVF2zqWwC6FRB3ii1tqYJhuSnTaGswSPVUFFdtc7",
-  "vault": "GnunY7eAzEG9NRkXAd8tbGJ9MSRQZ9QspwJx9mVyJzG7"
+  "trader_portfolio": "HxtA9WSMqU2ERoiwQm3CjGCXwf5XFUugZq22RWRpNaG1",
+  "vault": "4e9Zw3nSGvrQfBm6vvBukrhTtt4VoJqMPdeHotQF1TxX"
 }

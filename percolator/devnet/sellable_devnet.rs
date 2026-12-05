@@ -418,6 +418,7 @@ fn main() {
 
             // Sellable's keeper (engine/keeper.ts), if given: it re-measures the token's exit today and
             // moves the cap to what the listing fee still covers, with a short lifetime for the demo.
+            // SELLABLE_KEEPER is the sellable checkout to run it from; no shell is involved.
             if let (Ok(keeper), Ok(measure)) = (std::env::var("SELLABLE_KEEPER"), std::env::var("SELLABLE_KEEPER_MINT")) {
                 let lifetime = 25u64; // slots, about 10 s
                 let partial = serde_json::json!({
@@ -425,9 +426,9 @@ fn main() {
                     "matcher": { "program": matcher.to_string(), "context": ctx.pubkey().to_string(), "cap_usd": cap_usd as u64 },
                 });
                 std::fs::write(format!("{dir}/record.json"), serde_json::to_string_pretty(&partial).unwrap()).unwrap();
-                let out = std::process::Command::new("sh")
-                    .arg("-c")
-                    .arg(format!("{keeper} '{dir}' {measure}"))
+                let out = std::process::Command::new("node")
+                    .args(["--env-file=.env", "engine/keeper.ts", dir.as_str(), measure.as_str()])
+                    .current_dir(&keeper)
                     .env("SELLABLE_KEEPER_LIFETIME_SLOTS", lifetime.to_string())
                     .output()
                     .expect("run the keeper");
