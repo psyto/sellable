@@ -52,9 +52,16 @@ export type Result = {
  */
 export type BarCost = { ts: number; closed: number; impact: number; fees: number; shortfall: number };
 
+// The exit the impact is priced with: the model's (the smaller of the pool and trading
+// estimates), or with SELLABLE_EXIT=reserves the pool estimate alone, for a case whose settings
+// were computed that way.
+const RESERVES_ONLY = process.env.SELLABLE_EXIT === "reserves";
 const exitAt = new Map<number, number>();
 const exit = (ts: number) => {
-  if (!exitAt.has(ts)) exitAt.set(ts, exitWidth(inputsAt(ts), DEFAULT_PARAMS).width);
+  if (!exitAt.has(ts)) {
+    const e = exitWidth(inputsAt(ts), DEFAULT_PARAMS);
+    exitAt.set(ts, RESERVES_ONLY ? e.reserves : e.width);
+  }
   return exitAt.get(ts)!;
 };
 

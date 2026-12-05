@@ -13,6 +13,11 @@ const CASES = {
     from: "2026-08-29T00:00:00Z",
     to: "2026-09-09T00:00:00Z",
   },
+  vine: {
+    token: "6AJcP7wuLwmRYLBNbi825wgguaPsWzPBEHcHndpRpump",
+    from: "2026-11-07T00:00:00Z",
+    to: "2026-11-19T00:00:00Z",
+  },
 };
 
 const name = process.argv[2] ?? "useless";

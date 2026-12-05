@@ -22,6 +22,11 @@ const CASES = {
     from: "2026-09-04T16:00:00Z", // 25 h before the 09-05 17:00 peak
     to: "2026-09-07T18:00:00Z", // 49 h after
   },
+  vine: {
+    token: "6AJcP7wuLwmRYLBNbi825wgguaPsWzPBEHcHndpRpump",
+    from: "2026-11-14T21:00:00Z", // 25 h before the 11-15 22:00 peak
+    to: "2026-11-17T23:00:00Z", // 49 h after
+  },
 };
 const SLICE = 15 * 60;
 const PAGES = 2; // 100 trades per page

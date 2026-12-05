@@ -1,4 +1,6 @@
-// The USELESS crash (5 Sep 2026): data loading shared by the replays.
+// A recorded crash: data loading shared by the replays. USELESS (5 Sep 2026) by default;
+// SELLABLE_CASE=vine for VINE (15 Nov 2026). Each case needs node scripts/fetch-free-data.mjs <case>
+// and, for the past pool depth, node --env-file=.env scripts/fetch-trades.mjs <case>.
 //
 // Past reserves:
 // - Constant-product pools: rebuilt from that pool's trades in the hour before t, the median of
@@ -13,11 +15,21 @@ import { existsSync, readFileSync } from "node:fs";
 import { readBars, readCohort, readPools, readTradeSamples } from "./data.ts";
 import { impliedTokenSideUsd, quantile, type Bar, type Inputs, type Pool } from "./model.ts";
 
-export const DIR = "data/raw/useless";
-export const PEAK = Date.parse("2026-09-05T17:00:00Z") / 1000;
+const CASES: Record<string, { symbol: string; peak: string; marks: [string, string] }> = {
+  // the peak the settings are computed at, and the window of oracle marks for the Percolator replay
+  useless: { symbol: "USELESS", peak: "2026-09-05T17:00:00Z", marks: ["2026-09-04T17:00:00Z", "2026-09-07T17:00:00Z"] },
+  vine: { symbol: "VINE", peak: "2026-11-15T22:00:00Z", marks: ["2026-11-14T22:00:00Z", "2026-11-17T22:00:00Z"] },
+};
+export const CASE = process.env.SELLABLE_CASE ?? "useless";
+const c = CASES[CASE];
+if (!c) throw new Error(`unknown case ${CASE}; known: ${Object.keys(CASES).join(", ")}`);
+export const SYMBOL = c.symbol;
+export const DIR = `data/raw/${CASE}`;
+export const PEAK = Date.parse(c.peak) / 1000;
+export const MARKS = c.marks.map((s) => Date.parse(s) / 1000);
 
 if (!existsSync(`${DIR}/pools.json`)) {
-  console.error("Run: node scripts/fetch-free-data.mjs useless");
+  console.error(`Run: node scripts/fetch-free-data.mjs ${CASE}`);
   process.exit(1);
 }
 
@@ -46,7 +58,7 @@ function reserveFromTrades(address: string, t: number): number {
   return sides.length ? 2 * quantile(sides, 0.5) : 0;
 }
 
-export const cohortAll = readCohort("data/raw", ["USELESS"]);
+export const cohortAll = readCohort("data/raw", [SYMBOL]);
 const pNowFromPools = readPoolsPrice();
 
 function readPoolsPrice(): number {
