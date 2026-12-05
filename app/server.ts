@@ -94,7 +94,9 @@ function openMarket(v: View, res: ServerResponse) {
       // Sellable's keeper re-measures this token's exit today and moves the matcher's cap.
       SELLABLE_KEEPER: new URL("..", import.meta.url).pathname, // the checkout the keeper runs from
       SELLABLE_KEEPER_MINT: v.meta.address,
-      COINGECKO_API_KEY: "",
+      // No API key in the example's environment: the keeper it runs reads it from .env itself
+      // (node --env-file does not override a variable that is already set, even to "").
+      COINGECKO_API_KEY: undefined,
     },
   });
   res.writeHead(200, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });

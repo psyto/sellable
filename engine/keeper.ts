@@ -107,6 +107,18 @@ async function rpc(url: string, method: string, params: unknown[]) {
 
 /** One instruction to the matcher, signed and paid by its owner: [owner (signer), ctx (writable)]. */
 async function sendOwnerIx(url: string, owner: Key, program: Uint8Array, ctx: Uint8Array, data: number[]): Promise<string> {
+  // A public RPC node can be a moment behind; try a fresh blockhash up to three times.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await sendOwnerIxOnce(url, owner, program, ctx, data);
+    } catch (e) {
+      if (attempt >= 3) throw e;
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  }
+}
+
+async function sendOwnerIxOnce(url: string, owner: Key, program: Uint8Array, ctx: Uint8Array, data: number[]): Promise<string> {
   const { value } = await rpc(url, "getLatestBlockhash", [{ commitment: "confirmed" }]);
   // accounts: owner (writable signer, fee payer), ctx (writable), program (read-only)
   const message = Uint8Array.from([
@@ -128,7 +140,13 @@ async function sendOwnerIx(url: string, owner: Key, program: Uint8Array, ctx: Ui
 
 // ---- the keeper ----
 
-if (process.argv[1]?.endsWith("keeper.ts")) {
+if (process.argv[1]?.endsWith("keeper.ts")) main().catch((e) => {
+  // one line, so that a caller reading the end of stderr sees why
+  console.error(`keeper: ${(e as Error).message.replace(/\s+/g, " ").slice(0, 400)}`);
+  process.exit(1);
+});
+
+async function main() {
   const [dir, mint] = process.argv.slice(2);
   if (!dir || !mint) throw new Error("usage: node --env-file=.env engine/keeper.ts <state dir> <mint> [--every <seconds>]");
   const everyArg = process.argv.indexOf("--every");
