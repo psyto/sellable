@@ -64,10 +64,20 @@ the ones without backing and an earlier model: [`percolator/README.md`](percolat
 
 **On devnet.** Percolator at `121d73ae` is deployed on devnet as
 `6UaTUmG5krhPrBpNDKbkEXQvqAcMmuW9UPQ8pyAHFCbC`. A market opened with USELESS's peak settings
-([`BSvYgG…`](https://explorer.solana.com/address/BSvYgGPwrXEfSUvjnm9LDrqfCCVpwWP6krc2mihSwPZv?cluster=devnet))
+([`t1RLXD…`](https://explorer.solana.com/address/t1RLXDavo9eBsb6nfvTwX4B2mZypz93DM4hRhqmFcrc?cluster=devnet))
 takes a $10,000 long on a $2,791 deposit (3.7x) and refuses a 20x long with `EngineInvalidConfig`,
-the code for a trade beyond initial margin. Every signature:
-[`percolator/devnet/useless_peak_record.json`](percolator/devnet/useless_peak_record.json).
+the code for a trade beyond initial margin.
+
+**The open-interest cap, held on-chain.** The settings are priced for an open-interest cap
+($250K a side here), and Percolator has no per-market cap. Sellable's matcher
+([`percolator/matcher/`](percolator/matcher/), devnet
+[`GVvCvE…`](https://explorer.solana.com/address/GVvCvEfKMQ1ioX4thTwAPPgXFNwFMv2ng9ycVEUjCr71?cluster=devnet))
+is the program Percolator calls to fill against the maker: it refuses any fill that would take the
+maker's position past the cap, and lets fills that shrink it through. Once the maker is bound to
+it, nobody can trade against the maker without it. On the same devnet market: longs to $200K fill,
+a $100K long that would make $300K is refused by the matcher (`0x5e11`), $49,999 more to the cap
+fills. In LiteSVM against Percolator's program: `percolator/sellable_matcher_cap.rs`. Every
+signature: [`percolator/devnet/useless_peak_record.json`](percolator/devnet/useless_peak_record.json).
 
 ## Run it
 
@@ -120,6 +130,7 @@ rerun them: [`percolator/README.md`](percolator/README.md).
 | the USELESS case at any past moment, no look-ahead | [`engine/useless-case.ts`](engine/useless-case.ts) |
 | replay through Percolator in LiteSVM, and the cost report | [`percolator/`](percolator/), [`engine/percolator-costs.ts`](engine/percolator-costs.ts) |
 | devnet: open a market with the settings and trade on it | [`percolator/devnet/`](percolator/devnet/) |
+| matcher: holds the maker to the open-interest cap on-chain | [`percolator/matcher/`](percolator/matcher/), [`percolator/sellable_matcher_cap.rs`](percolator/sellable_matcher_cap.rs) |
 | screen | [`app/`](app/) |
 
 ## How CoinGecko's API is used
@@ -148,9 +159,10 @@ $5.2M: its LPs did not leave; the price fell through a pool of about the same de
 - One long per market in the replay: after the first liquidation Percolator takes no new
   positions on the asset until the opposite side has drained (auto-deleveraging).
 - Funding and the maker's own margin are not modelled.
-- Percolator (at `121d73ae`) has no per-market open-interest cap, only a program-wide bound. The
-  cap the settings are priced for has to be kept by whoever makes the market (the maker quoting at
-  most that much); the devnet market does not enforce it.
+- The matcher holds one maker to the cap, not the whole market: two traders can still trade each
+  other directly, and another maker can bind a looser matcher. Liquidation and auto-deleveraging
+  change the maker's position outside the matcher; Percolator then unbinds the maker, who sets
+  the matcher's position again (instruction 6) before rebinding.
 - The settings are computed off-chain and passed to `InitMarket`; nothing on-chain checks them yet.
 
 The model in full, with its derivation and an earlier version: [`docs/ltv-model.md`](docs/ltv-model.md).

@@ -291,7 +291,7 @@ async function devnet() {
   try {
     devnetReady = d.ready && d.sol > 0.3;
     $("devnet").textContent = d.ready
-      ? `Program ${d.program.slice(0, 6)}…, payer ${d.payer.slice(0, 6)}… with ${d.sol.toFixed(2)} SOL (about 0.16 SOL per market). Opens the market, deposits, then tries a 20x long and a long at the market's own maximum.`
+      ? `Program ${d.program.slice(0, 6)}…, payer ${d.payer.slice(0, 6)}… with ${d.sol.toFixed(2)} SOL (about 0.16 SOL per market). Opens the market, deposits, tries a 20x long and a long at the market's own maximum, then binds the maker to Sellable's matcher with the open-interest cap and tries longs up to it and past it.`
       : "The devnet example is not built or the payer key is missing (see app/server.ts).";
   } catch { $("devnet").textContent = "devnet unreachable"; }
 }
@@ -312,7 +312,7 @@ async function recordedRun(lookups) {
   $("devnet").replaceChildren(
     "On 4 Dec 2026 a market with USELESS's peak settings ($250K cap) was opened on Percolator's program on devnet: ",
     Object.assign(document.createElement("a"), { href: ex("address", d.market), target: "_blank", rel: "noopener", textContent: `${d.market.slice(0, 6)}…` }),
-    ". Each step below links its transaction. Opening a new market needs Sellable running locally (README).",
+    ". Each step below links its transaction; the last ones go through Sellable's matcher, which holds the maker to the $250K open-interest cap on-chain. Opening a new market needs Sellable running locally (README).",
   );
   $("steps").replaceChildren();
   for (const s of d.steps) addStep(s.ok ? `ok ${s.step} ${ex("tx", s.sig)}` : `FAIL ${s.step}  ${s.error}`);
@@ -344,11 +344,16 @@ function addStep(line) {
   const m = /^(ok|FAIL)\s+(.*?)(?:\s+(https:\/\/\S+))?$/.exec(line.trim());
   if (m) {
     // The example tries a 20x long first; Percolator refusing it is the point.
-    const expected = m[1] === "FAIL" && m[2].includes("(20x)");
-    li.className = m[1] === "ok" || expected ? "ok" : "fail";
-    li.textContent = expected
-      ? `✗ ${m[2].replace(/\s{2,}.*$/, "")}: refused by Percolator (beyond initial margin), as intended `
-      : `${m[1] === "ok" ? "✓" : "✗"} ${m[2]} `;
+    // The example tries a long past the open-interest cap through Sellable's matcher too.
+    const at20x = m[1] === "FAIL" && m[2].includes("(20x)");
+    const overCap = m[1] === "FAIL" && m[2].includes("(over cap)");
+    li.className = m[1] === "ok" || at20x || overCap ? "ok" : "fail";
+    const what = m[2].replace(/\s{2,}.*$/, "").replace(/\s+RPC response error.*$/, "");
+    li.textContent = at20x
+      ? `✗ ${what}: refused by Percolator (beyond initial margin), as intended `
+      : overCap
+        ? `✗ ${what}: refused on-chain by Sellable's matcher (past the open-interest cap), as intended `
+        : `${m[1] === "ok" ? "✓" : "✗"} ${m[2]} `;
     if (m[3]) li.append(Object.assign(document.createElement("a"), { href: m[3], target: "_blank", rel: "noopener", textContent: "tx" }));
   } else {
     li.textContent = line;

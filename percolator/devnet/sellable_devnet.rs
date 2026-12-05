@@ -7,10 +7,14 @@
 //! - SELLABLE_MARKET: "mm_bps,im_bps,liq_fee_bps,max_move_bps_per_slot,max_accrual_dt_slots"
 //! - SELLABLE_PRICE_E6: initial oracle price (e6)
 //! - SELLABLE_RPC (default https://api.devnet.solana.com)
+//! - SELLABLE_MATCHER (optional): Sellable's matcher program id (percolator/matcher); with it,
+//!   SELLABLE_OI_CAP_USD (default 250000) is the cap the maker is held to
 //!
 //! Steps: mint and token accounts, market and two portfolios (a trader and a maker), InitMarket,
 //! ConfigureAuthMark, deposits, insurance, then two trades: a long at 20x (expected refused) and a
-//! long at the market's own maximum leverage (expected accepted). Prints every signature.
+//! long at the market's own maximum leverage (expected accepted). With SELLABLE_MATCHER, the maker
+//! is then bound to Sellable's matcher with the open-interest cap, and the trader takes longs through
+//! it (TradeCpi): up to the cap they fill, past it the matcher refuses them. Prints every signature.
 
 use percolator_prog::{ix::Instruction as ProgInstruction, state};
 use solana_client::rpc_client::RpcClient;
@@ -294,11 +298,132 @@ fn main() {
     let _ = trade(&mut c, &format!("long ${} (20x)", at_20x / ATOMS_PER_USD), at_20x);
     let _ = trade(&mut c, &format!("long ${} ({:.1}x)", NOTIONAL_ATOMS / ATOMS_PER_USD, 10_000.0 / im as f64), NOTIONAL_ATOMS);
 
+    let mut matcher_record = serde_json::Value::Null;
+    if let Ok(matcher) = std::env::var("SELLABLE_MATCHER") {
+        let matcher: Pubkey = matcher.parse().unwrap();
+        let cap_usd: u128 = std::env::var("SELLABLE_OI_CAP_USD").ok().and_then(|s| s.parse().ok()).unwrap_or(250_000);
+        let ctx = load_or_new(&dir, "matcher_context");
+        let delegate = Pubkey::find_program_address(
+            &[b"matcher", market.pubkey().as_ref(), maker_pf.pubkey().as_ref(), maker.pubkey().as_ref(), matcher.as_ref(), ctx.pubkey().as_ref()],
+            &program,
+        )
+        .0;
+        let ctx_len = 320usize;
+        let rent = c.rpc.get_minimum_balance_for_rent_exemption(ctx_len).unwrap();
+        // The maker's position so far (the $10K long above, through TradeNoCpi), as the sum of the
+        // sizes the trader took: the matcher starts from it.
+        let opened = (NOTIONAL_ATOMS * POS_SCALE / price as u128) as i128;
+        let owner_ix = |tag: u8, payload: &[u8]| {
+            let mut data = vec![tag];
+            data.extend_from_slice(payload);
+            Instruction { program_id: matcher, accounts: vec![AccountMeta::new_readonly(maker.pubkey(), true), AccountMeta::new(ctx.pubkey(), false)], data }
+        };
+        let kd = c.data(&maker_pf.pubkey());
+        let frontier = state::read_market(&c.data(&market.pubkey())).unwrap().1.next_market_id;
+        let ixs = vec![
+            system_instruction::create_account(&admin, &ctx.pubkey(), rent, ctx_len as u64, &matcher),
+            Instruction {
+                program_id: matcher,
+                accounts: vec![
+                    AccountMeta::new_readonly(maker.pubkey(), true),
+                    AccountMeta::new_readonly(delegate, false),
+                    AccountMeta::new(ctx.pubkey(), false),
+                    AccountMeta::new_readonly(program, false),
+                    AccountMeta::new_readonly(market.pubkey(), false),
+                    AccountMeta::new_readonly(maker_pf.pubkey(), false),
+                ],
+                data: vec![2],
+            },
+            owner_ix(7, &((cap_usd * ATOMS_PER_USD) as u64).to_le_bytes()),
+            owner_ix(6, &opened.to_le_bytes()),
+            c.prog(
+                ProgInstruction::SetMatcherConfig {
+                    portfolio_id: state::read_portfolio_id(&kd).unwrap(),
+                    expected_sequence: state::read_portfolio_matcher_sequence(&kd).unwrap(),
+                    position_epoch: state::read_portfolio_position_epoch(&kd).unwrap(),
+                    asset_generation_frontier: frontier,
+                    enabled: 1,
+                    trade_fee_cap_bps: 10_000,
+                    expiry_slot: u64::MAX,
+                },
+                vec![
+                    AccountMeta::new(maker.pubkey(), true),
+                    AccountMeta::new_readonly(market.pubkey(), false),
+                    AccountMeta::new(maker_pf.pubkey(), false),
+                    AccountMeta::new_readonly(matcher, false),
+                    AccountMeta::new_readonly(ctx.pubkey(), false),
+                    AccountMeta::new_readonly(delegate, false),
+                ],
+            ),
+        ];
+        let ctx_kp = ctx.insecure_clone();
+        let bound = c.send(&format!("maker bound to Sellable's matcher, cap ${}K", cap_usd / 1000), ixs, &[&maker, &ctx_kp]).is_ok();
+
+        if bound {
+            // More collateral for the trader, so that only the cap can stop the next longs.
+            let extra: u128 = 200_000 * ATOMS_PER_USD;
+            let d = c.data(&trader_pf.pubkey());
+            let ix = c.prog(
+                ProgInstruction::Deposit {
+                    portfolio_id: state::read_portfolio_id(&d).unwrap(),
+                    expected_sequence: state::read_portfolio_matcher_sequence(&d).unwrap(),
+                    amount: extra,
+                },
+                vec![
+                    AccountMeta::new(trader.pubkey(), true),
+                    AccountMeta::new(market.pubkey(), false),
+                    AccountMeta::new(trader_pf.pubkey(), false),
+                    AccountMeta::new(ata(&trader.pubkey(), &mint.pubkey()), false),
+                    AccountMeta::new(vault, false),
+                    AccountMeta::new_readonly(spl_token::ID, false),
+                ],
+            );
+            let _ = c.send(&format!("Deposit trader ${}", extra / ATOMS_PER_USD), vec![ix], &[&trader]);
+
+            let trade_cpi = |c: &mut Ctx, label: &str, notional_atoms: u128| {
+                let (td, kd) = (c.data(&trader_pf.pubkey()), c.data(&maker_pf.pubkey()));
+                let ix = c.prog(
+                    ProgInstruction::TradeCpi {
+                        account_a_portfolio_id: state::read_portfolio_id(&td).unwrap(),
+                        account_a_position_epoch: state::read_portfolio_position_epoch(&td).unwrap(),
+                        account_b_portfolio_id: state::read_portfolio_id(&kd).unwrap(),
+                        account_b_position_epoch: state::read_portfolio_position_epoch(&kd).unwrap(),
+                        account_b_matcher_sequence: state::read_portfolio_matcher_sequence(&kd).unwrap(),
+                        asset_index: 0,
+                        market_id,
+                        size_q: (notional_atoms * POS_SCALE / price as u128) as i128,
+                        fee_bps: 0,
+                        limit_price: 0,
+                        backing_fee_cap_bps: 0,
+                    },
+                    vec![
+                        AccountMeta::new(trader.pubkey(), true),
+                        AccountMeta::new(market.pubkey(), false),
+                        AccountMeta::new(trader_pf.pubkey(), false),
+                        AccountMeta::new(maker_pf.pubkey(), false),
+                        AccountMeta::new_readonly(matcher, false),
+                        AccountMeta::new(ctx.pubkey(), false),
+                        AccountMeta::new_readonly(delegate, false),
+                    ],
+                );
+                c.send(label, vec![ix], &[&trader])
+            };
+            let held = NOTIONAL_ATOMS / ATOMS_PER_USD;
+            let first = cap_usd * 4 / 5 - held; // up to 80% of the cap
+            let _ = trade_cpi(&mut c, &format!("long ${first} via matcher (total ${})", held + first), first * ATOMS_PER_USD);
+            let over = cap_usd * 2 / 5; // would end at 120% of the cap
+            let _ = trade_cpi(&mut c, &format!("long ${over} via matcher (over cap)"), over * ATOMS_PER_USD);
+            let rest = cap_usd / 5 - 1; // up to the cap, less rounding
+            let _ = trade_cpi(&mut c, &format!("long ${rest} via matcher (to the cap)"), rest * ATOMS_PER_USD);
+        }
+        matcher_record = serde_json::json!({ "program": matcher.to_string(), "context": ctx.pubkey().to_string(), "cap_usd": cap_usd as u64 });
+    }
+
     let record = serde_json::json!({
         "program": program.to_string(), "market": market.pubkey().to_string(), "mint": mint.pubkey().to_string(),
         "vault": vault.to_string(), "trader_portfolio": trader_pf.pubkey().to_string(), "maker_portfolio": maker_pf.pubkey().to_string(),
         "mm_bps": mm, "im_bps": im, "liq_fee_bps": fee, "max_move_bps_per_slot": cap, "max_accrual_dt_slots": dt,
-        "initial_price_e6": price, "steps": c.log,
+        "initial_price_e6": price, "matcher": matcher_record, "steps": c.log,
     });
     std::fs::write(format!("{dir}/record.json"), serde_json::to_string_pretty(&record).unwrap()).unwrap();
 }

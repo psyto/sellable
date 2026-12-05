@@ -20,6 +20,11 @@ percolator-prog is changed.
   Percolator reports a short balance with that code. A long's profit is backed by the short side's
   domain (domain 1 for asset 0), and one backing ledger account serves one domain (a second
   domain on the same ledger is refused with `Unauthorized`, 8).
+- `sellable_matcher_cap.rs`: Sellable's matcher (`matcher/`) loaded in place of the harness's
+  matcher, with a $250K cap on the maker: longs fill up to the cap, one dollar past it is refused
+  (`Custom(0x5e11)`), and closing frees room again. Build the matcher first
+  (`cd matcher && cargo build-sbf --tools-version v1.52`) and set
+  `SELLABLE_MATCHER_SO=<sellable>/percolator/matcher/target/deploy/sellable_matcher.so`.
 
 ## Run
 
@@ -117,6 +122,13 @@ checkout) opens a market with Sellable's settings at USELESS's peak and trades o
   ($55,820) is refused with `EngineInvalidConfig` (14), the code Percolator returns for a trade
   beyond initial margin: `sellable_margin_probe.rs` shows the boundary in LiteSVM ($10,371 accepted,
   $10,400 refused).
+
+The current record (`devnet/useless_peak_record.json`, market `t1RLXD…`) also binds the maker to
+Sellable's matcher (devnet `GVvCvEfKMQ1ioX4thTwAPPgXFNwFMv2ng9ycVEUjCr71`, built with
+`cargo build-sbf --tools-version v1.53 --arch v3`, sha256 of the `.so`:
+`5d9d823c5887a713a3d2d410748073422fe0988af04ceba5ae3d70669fdfdaca`) with a $250K cap: longs to
+$200K fill through it, a $100K long that would make $300K is refused by the matcher, and $49,999
+more fills.
 
 Two things the replay did not show:
 

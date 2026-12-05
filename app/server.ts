@@ -31,6 +31,8 @@ const PROGRAM = process.env.SELLABLE_PROGRAM ?? "6UaTUmG5krhPrBpNDKbkEXQvqAcMmuW
 const KEY = process.env.SELLABLE_KEY ?? `${HOME}/.config/solana/sellable-devnet.json`;
 const RPC = "https://api.devnet.solana.com";
 const BIN = `${PERCOLATOR_DIR}/target/release/examples/sellable_devnet`;
+// Sellable's matcher on devnet (percolator/matcher): holds the maker to the open-interest cap.
+const MATCHER = process.env.SELLABLE_MATCHER ?? "GVvCvEfKMQ1ioX4thTwAPPgXFNwFMv2ng9ycVEUjCr71";
 
 const views = new Map<string, View>();
 // Inputs per token, so that changing the open-interest cap does not fetch again.
@@ -86,6 +88,8 @@ function openMarket(v: View, res: ServerResponse) {
       SELLABLE_STATE: state,
       SELLABLE_MARKET: [p.maintenanceMarginBps, p.initialMarginBps, p.liquidationFeeBps, p.maxPriceMoveBpsPerSlot, v.dt].join(","),
       SELLABLE_PRICE_E6: String(v.priceE6),
+      SELLABLE_MATCHER: MATCHER,
+      SELLABLE_OI_CAP_USD: String(p.oiCapUsd),
       COINGECKO_API_KEY: "",
     },
   });

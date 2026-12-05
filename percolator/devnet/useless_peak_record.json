@@ -2,47 +2,52 @@
   "im_bps": 2691,
   "initial_price_e6": 292880,
   "liq_fee_bps": 814,
-  "maker_portfolio": "GMtXPbxqRtHTcFM93NYf6F9PnzmTfpwQnhWxLYoGHPbR",
-  "market": "BSvYgGPwrXEfSUvjnm9LDrqfCCVpwWP6krc2mihSwPZv",
+  "maker_portfolio": "93ek1f4VFPpDZZntuSo8W4Na6pesHSsRFMzahYLAnfWU",
+  "market": "t1RLXDavo9eBsb6nfvTwX4B2mZypz93DM4hRhqmFcrc",
+  "matcher": {
+    "cap_usd": 250000,
+    "context": "95ckMJwzRr1mKowCQ6ESgrwM4x3CrstSD9GKJ3FvUApt",
+    "program": "GVvCvEfKMQ1ioX4thTwAPPgXFNwFMv2ng9ycVEUjCr71"
+  },
   "max_accrual_dt_slots": 150,
   "max_move_bps_per_slot": 2,
-  "mint": "891uZuR6MWKQfx4maQmRNMJin7nbZnzKo8xzCoZJRFdk",
+  "mint": "EaLo58L9JPoRpneLCkyyFTZdPJmyCri9xvCMyy8CJVAa",
   "mm_bps": 2270,
   "program": "6UaTUmG5krhPrBpNDKbkEXQvqAcMmuW9UPQ8pyAHFCbC",
   "steps": [
     {
       "ok": true,
-      "sig": "bqGhPSACbozaLCRQ2X2sf5EoZ1MDAVnFmiAi3fHXfcrG2X3J4CxNUWMwAU8xzUe7p6FGY1S1JHqEug5jokFauQM",
+      "sig": "43jkAG3QuWU54ztDHpqWiuUZ22Gf3zJjgmjeuk6oF5MJytL2JW1hEViFLA1kfJMnSKQ8nAfkTn8nbbbLTGYNLjjq",
       "step": "mint and token accounts"
     },
     {
       "ok": true,
-      "sig": "2Uu2TknhtYhzRZ3FiaMCFg93dqPPJoMo8At2J5SG2ovchoywemXbWQRzx6cWiHNdm3XtuJB2x5h8ttjBaprtmqV4",
+      "sig": "5nPo8g5jKDcwmEExUtgUoFZkoercbpFEZ7ZD4HZxSeRmNJFByUid6JCyacRh3fa71DKsUy97etE3B6Hjz9G3cedz",
       "step": "InitMarket + ConfigureAuthMark"
     },
     {
       "ok": true,
-      "sig": "5cxAKoHNtHFixE4ZFoGuoGFWRarsH5Q1HpATrrNrF66jVLGBYX9LZtwshB2ShRxaUJS9cxLTEBMmdWsTio7ysTna",
+      "sig": "5KJYQqxCYDdeNuszCYjU3Fm5nsVDwbM65X9an5M1qMxMsEgkjGKBxKEtuh8iA6PXvpueFRPDy7bGDByqQyXWbTJX",
       "step": "InitPortfolio trader"
     },
     {
       "ok": true,
-      "sig": "5Xu7E4X1iKUEDrG1YxLpozLT2R3MqQ1t6A9es6wS7dbcn4jtJgw4Vk3UxqpAiJcNimHzeh25THgYJSfc6wFyc6f7",
+      "sig": "5wXVPoJua9y7uQ7xSo7yP9So86QTRB3uKErjWtizRDfAfiaAzNr2xZwJw1Uiwb34qyksxcTMejqbpu2uFB9qJE1E",
       "step": "InitPortfolio maker"
     },
     {
       "ok": true,
-      "sig": "48X4aP9cJSPSj4wYuvAMqrWvwPYTr3x19XzkGUmGMzQMkqiqnDsBkwQQQs1sPBpcvcXXQJsz9sPWQZSsGXCV1QrG",
+      "sig": "4DmuYzbu6Lo2kLbjEkFCRBDS6CQg9HDUBni4fWRZewr6GX2oBvYrL4cmmfCd9dZZoSoJXR8CZTKYRKRi28aqTWqa",
       "step": "Deposit trader $2791"
     },
     {
       "ok": true,
-      "sig": "3wrqfAo4Eg4RoQFQSw51V1aE1rhW8J1xDfXmJKqjNQHBoy6MXXPvgdErbcRdMSYkdtW8LF4rBTc9fdTeJGTqJQxj",
+      "sig": "59NArFTfsdj3kMhiWaewMWFt7LPtzoQDcYJ2VYbKGbZF2FR618niJVAUULBhKc6jUbtmZZ91PECJwZpcZTbSNGiF",
       "step": "Deposit maker $500000"
     },
     {
       "ok": true,
-      "sig": "v4kAS96AffpRHzMsXWTibRTkw3BJPJ7nQomhV9tAy4caNBR5xKrZdv9YMi61nd2dE6MSad66XhEh3Y1Sw6T3JaR",
+      "sig": "4MHr5hPCjuCYUaubM3qgGHMwCGrjqcL1ViWLq3Szmyy2dU3LrWjuTLkAqdE773QgebuH8ZbQRVujdTusznesZkqY",
       "step": "TopUpInsurance $100K"
     },
     {
@@ -52,10 +57,35 @@
     },
     {
       "ok": true,
-      "sig": "odSmPZ63QUYbwSzGAoVb47xwZ99QggmH1hekoH3YqBRqKnA39DRKYcFZL3gX1wZTYmKuMQFnSYj21jjoAemRP5c",
+      "sig": "2R8RE4tCV7dM9hXrCmpvauYWDhd1hP3Z6hQbpVYMJrRC6HtCd5Zi8Sggc1Z5kHZ4h2s28CU2JfZY1JYafueSLkL5",
       "step": "long $10000 (3.7x)"
+    },
+    {
+      "ok": true,
+      "sig": "2KihmX1XywxCcyWTWKCTvBSbYWx772GassaoVnKbxpJhkaYQueWaBPgSUeh1CgAuadi2fsZq34raHw4SWBvVzqiv",
+      "step": "maker bound to Sellable's matcher, cap $250K"
+    },
+    {
+      "ok": true,
+      "sig": "4ggjNxzE7ycnS9He5sxPPB61538sXcCxew7gs9EpS5nS5MqgatXZAVfbEBwoK8ae5haLaWVvEzUQhPhkSoAyZawE",
+      "step": "Deposit trader $200000"
+    },
+    {
+      "ok": true,
+      "sig": "2TbqyxoqfRhCJAWcDMKEqMwEuDtDYSCU2rzA1cD9tKJ5jzuC5uSv1kCjz8jGKNARn3Pj9pbsZQRvp8Np9MRyKDEJ",
+      "step": "long $190000 via matcher (total $200000)"
+    },
+    {
+      "error": "RPC response error -32002: Transaction simulation failed: Error processing Instruction 1: custom program error: 0x5e11 [9 log messages]",
+      "ok": false,
+      "step": "long $100000 via matcher (over cap)"
+    },
+    {
+      "ok": true,
+      "sig": "6526m9qM7nXgjesLpCZfDuoc6wLUGknYh6yBJ8P3THLV36Kr9TCQ8Qa84YLsBCkkPv4Aj6WRLG1RvqqkiEn8UPFx",
+      "step": "long $49999 via matcher (to the cap)"
     }
   ],
-  "trader_portfolio": "9oQNTt1Y9UJqjuM82vwAp3j5YdG1wAjDUHXwtBdgpwJS",
-  "vault": "Ks3KLsjcNFcq4w6AREmcMFb7bnVb2E5ufXt4rHUe5KN"
+  "trader_portfolio": "2B4GB1zuste8wviNRyYyYfbMfpcS5hX5r1PzHasLgi4d",
+  "vault": "Exqsfej4d9wwckZFUR861XNd9QfTKf8dFspN2qJ21buX"
 }
