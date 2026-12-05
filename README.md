@@ -100,7 +100,8 @@ close fills. Every signature: [`percolator/devnet/useless_peak_record.json`](per
 24.03%, IM 28.16%, 3.55x, against 22.70%, 26.91%, 3.7x at the peak). If Percolator took a
 margin update from the market's admin, the same keeper could apply them; raising a live market's
 margins would need care (the initial margin for new positions first, the maintenance margin in
-steps, so that existing positions are not liquidated at once).
+steps, so that existing positions are not liquidated at once). Proposed upstream, with a per-asset open-interest
+cap: [percolator-prog#488](https://github.com/aeyakovenko/percolator-prog/issues/488).
 
 ## Run it
 
