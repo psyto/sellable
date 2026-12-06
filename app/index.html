@@ -11,6 +11,7 @@
 <meta property="og:image" content="https://sellable-perps.fly.dev/og.png">
 <meta property="og:url" content="https://sellable-perps.fly.dev/">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23121212'/%3E%3Ctext x='16' y='23' font-family='system-ui,sans-serif' font-size='20' font-weight='700' text-anchor='middle' fill='%235fd39a'%3ES%3C/text%3E%3C/svg%3E">
 <style>
   :root {
     color-scheme: light dark;
@@ -190,7 +191,7 @@
     <div class="lanes" id="lanes"></div>
     <div class="finale" id="finale" hidden>
       <span>Sellable's settings for USELESS at its peak: 3.7x, maintenance margin 22.70%.</span>
-      <button type="button" class="primary" id="toDevnet">Open this market on devnet ↓</button>
+      <button type="button" class="primary" id="toDevnet">See it on devnet ↓</button>
     </div>
   </section>
 
@@ -262,8 +263,8 @@ function render(v) {
       ? `Exit: ${money(p.exit.width)} of ${v.meta.symbol} can be sold right now through Jupiter for at most 5% average loss (estimates from CoinGecko: pools ${money(p.exit.reserves)}, trading ${p.exit.trades ? money(p.exit.trades) : "n/a"}).`
       : `Exit: ${money(p.exit.width)} could be sold across ${v.meta.symbol}'s pools for at most 5% average loss (pool depth rebuilt from trades ${money(p.exit.reserves)}, trading ${p.exit.trades ? money(p.exit.trades) : "n/a"}).`,
     `Liquidation fee ${pct(p.liquidationFeeBps)}: selling the whole ${money(p.oiCapUsd)} cap through that exit costs ${(p.liquidationImpact * 100).toFixed(2)}%, plus 0.25% for liquidators.`,
-    `Maintenance margin: the 1-in-100 fall of 33 listed Solana tokens (the same set for every token) over ${p.liquidationHours} h (${(v.why.crashOverLiquidation * 100).toFixed(2)}%) plus the fee.`,
-    `Initial margin adds the 1-in-100 fall over the 1 h oracle delay (${(v.why.crashOverDelay * 100).toFixed(2)}%).`,
+    `Maintenance margin: the 1-in-100 daily fall of 33 listed Solana tokens (the same set for every token), scaled to ${p.liquidationHours} h (${(v.why.crashOverLiquidation * 100).toFixed(2)}%) plus the fee.`,
+    `Initial margin adds the same daily fall scaled to the 1 h oracle delay (${(v.why.crashOverDelay * 100).toFixed(2)}%).`,
     `Percolator refuses a market whose price can move past maintenance margin between two cranks: cap × interval + fee must stay under it, so the market must be cranked every ${v.dt} slots (${(v.dt * 0.4).toFixed(0)} s).`,
   ];
   $("why").replaceChildren(...why.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
@@ -311,9 +312,9 @@ async function recordedRun(lookups) {
   const d = await (await fetch("static/devnet.json")).json();
   const ex = (kind, id) => `https://explorer.solana.com/${kind}/${id}?cluster=devnet`;
   $("devnet").replaceChildren(
-    "On 4 Dec 2026 a market with USELESS's peak settings ($250K cap) was opened on Percolator's program on devnet: ",
+    "On 5 Dec 2026 a market with USELESS's peak settings ($250K cap) was opened on Percolator's program on devnet: ",
     Object.assign(document.createElement("a"), { href: ex("address", d.market), target: "_blank", rel: "noopener", textContent: `${d.market.slice(0, 6)}…` }),
-    ". Each step below links its transaction; the last ones go through Sellable's matcher, which holds the maker to the $250K open-interest cap on-chain, and Sellable's keeper, which moves that cap as the token's exit changes. Opening a new market needs Sellable running locally (README).",
+    ". Each step that went through links its transaction (the refusals were rejected when the transaction was simulated against the program, so they have none); the last ones go through Sellable's matcher, which holds the maker's net position to the $250K open-interest cap on-chain, and Sellable's keeper, which moves that cap as the token's exit changes. Opening a new market needs Sellable running locally (README).",
   );
   $("steps").replaceChildren();
   for (const s of d.steps) addStep(s.ok ? `ok ${s.step} ${ex("tx", s.sig)}` : `FAIL ${s.step}  ${s.error}`);
@@ -346,17 +347,20 @@ function addStep(line) {
   if (m) {
     // The example tries a 20x long first; Percolator refusing it is the point.
     // The example tries a long past the open-interest cap through Sellable's matcher too.
-    const at20x = m[1] === "FAIL" && m[2].includes("(20x)");
-    const overCap = m[1] === "FAIL" && m[2].includes("(over cap)");
-    const stale = m[1] === "FAIL" && m[2].includes("(cap stale)");
+    // Shown as intended only when the refusal carries the expected error code; any other failure
+    // is shown as it is.
+    const refused = (label, code) => m[1] === "FAIL" && m[2].includes(label) && new RegExp(`custom program error: ${code}\\b`).test(m[2]);
+    const at20x = refused("(20x)", "0xe");
+    const overCap = refused("(over cap)", "0x5e11");
+    const stale = refused("(cap stale)", "0x5e12");
     li.className = m[1] === "ok" || at20x || overCap || stale ? "ok" : "fail";
     const what = m[2].replace(/\s{2,}.*$/, "").replace(/\s+RPC response error.*$/, "");
     li.textContent = at20x
-      ? `✗ ${what}: refused by Percolator (beyond initial margin), as intended `
+      ? `✗ ${what}: refused by Percolator (0xe, beyond initial margin; rejected when simulated, so never sent), as intended `
       : overCap
-        ? `✗ ${what}: refused on-chain by Sellable's matcher (past the open-interest cap), as intended `
+        ? `✗ ${what}: refused on-chain by Sellable's matcher (0x5e11, past the cap; rejected when simulated, so never sent), as intended `
         : stale
-          ? `✗ ${what}: refused on-chain by Sellable's matcher (the keeper stopped, so only fills that shrink the position pass), as intended `
+          ? `✗ ${what}: refused on-chain by Sellable's matcher (0x5e12, the keeper stopped, so only fills that shrink the position pass; rejected when simulated, so never sent), as intended `
           : `${m[1] === "ok" ? "✓" : "✗"} ${m[2]} `;
     if (m[3]) li.append(Object.assign(document.createElement("a"), { href: m[3], target: "_blank", rel: "noopener", textContent: "tx" }));
   } else {
@@ -397,7 +401,7 @@ async function stage() {
     [top[0], `${when(top[0])}: the top, $${top[1].toFixed(4)}. Then it falls.`, "Both markets keep opening a long every hour, until 04:00 the next morning."],
     [first20, `${when(first20)}: the first 20x long is liquidated, on a ${dropAt(first20)}% dip.`, "With a 2.5% maintenance margin, a dip is enough. Each close sends the maker's hedge out through USELESS's thin exit."],
     [firstBankrupt, `${when(firstBankrupt)}: a 20x long loses more than its margin. The insurance fund pays the rest.`, "Percolator closes in parts, over several cranks. At 20x the price runs past the margin before the close is done."],
-    [firstS, `${when(firstS)}: Sellable's first liquidation, ${Math.round((firstS - first20) / H)} hours after 20x's.`, `Its ${(mS.liquidationFeeBps / 100).toFixed(2)}% liquidation fee is what selling through USELESS's exit costs, so the fees pay for the unwind.`],
+    [firstS, `${when(firstS)}: Sellable's first liquidation, ${Math.round((firstS - first20) / H)} hours after 20x's.`, `Its ${(mS.liquidationFeeBps / 100).toFixed(2)}% liquidation fee is sized to what selling through USELESS's exit costs, so the fees match the cost of the unwind.`],
     [lastEvent + 1800, `20x: the insurance fund paid ${money(T(m20).shortfall)}, and fees fell ${money(-T(m20).net)} short of the cost of selling. Sellable: insurance ${money(T(mS).shortfall)}, ${signed(T(mS).net)} after the exit.`, `Same crash, same longs; only the settings differ. ${never} of Sellable's 23 longs were never liquidated. Percolator's program in LiteSVM, the maker posting $100K of backing per market.`],
   ].sort((a, b) => a[0] - b[0]);
 

@@ -146,8 +146,11 @@ checkout) opens a market with Sellable's settings at USELESS's peak and trades o
 
 The current record (`devnet/useless_peak_record.json`, market `AACmSe…`) also binds the maker to
 Sellable's matcher (devnet `GVvCvEfKMQ1ioX4thTwAPPgXFNwFMv2ng9ycVEUjCr71`, built with
-`cargo build-sbf --tools-version v1.53 --arch v3`, sha256 of the `.so`:
-`e50936441933781e5fcf921e98ab31395bb8cc8198c18bfd1221d469a2078b35`) with a $250K cap: longs to
+`cargo build-sbf --tools-version v1.53 --arch v3`; the record was made with the build whose `.so`
+has sha256 `e50936441933781e5fcf921e98ab31395bb8cc8198c18bfd1221d469a2078b35`, and on 6 Dec the
+program was upgraded to `4a8e591527dd283ea99f47d844af71a5d2989fea19262daf0a9df67010d61724`, which
+also refuses a fill that flips the maker to the other side while the cap is stale or zero, and
+dust under a zero cap) with a $250K cap: longs to
 $200K fill through it, a $100K long that would make $300K is refused by the matcher, and $49,999
 more fills. Then the keeper (`SELLABLE_KEEPER`, `engine/keeper.ts`) measures USELESS's exit today
 ($126K) and lowers the cap to $205K: a $1,000 long is refused, a $60,000 close fills; after 25

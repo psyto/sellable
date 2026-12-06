@@ -173,17 +173,23 @@ pub fn notional(q: i128, price: u64) -> u128 {
     q.unsigned_abs().saturating_mul(price as u128) / POS_SCALE
 }
 
-/// Whether a fill of `req` on top of the LP's tracked `net` is allowed: a fill that leaves the
-/// position no bigger always is; one that grows it needs a fresh cap (`stale` false) and must stay
-/// within it (0 lets nothing grow; u64::MAX means no cap). Returns the position after the fill,
-/// or the error code.
+/// Whether a fill of `req` on top of the LP's tracked `net` is allowed: a fill that only shrinks
+/// the position (same side, or flat) always is; one that grows it, or flips it to the other side,
+/// needs a fresh cap (`stale` false) and must stay within it (0 lets nothing grow; u64::MAX means
+/// no cap). Returns the position after the fill, or the error code.
 pub fn fill_allowed(net: i128, req: i128, price: u64, cap: u64, stale: bool) -> Result<i128, u32> {
     let after = net.checked_add(req).ok_or(ERR_OVER_CAP)?;
-    if after.unsigned_abs() <= net.unsigned_abs() {
+    let same_side_or_flat = after == 0 || (net != 0 && (after > 0) == (net > 0));
+    if same_side_or_flat && after.unsigned_abs() <= net.unsigned_abs() {
         return Ok(after);
     }
     if stale {
         return Err(ERR_STALE_CAP);
+    }
+    // A zero cap lets nothing grow, not even dust that rounds to zero notional; without a price
+    // there is nothing to measure against.
+    if cap == 0 || price == 0 {
+        return Err(ERR_OVER_CAP);
     }
     if notional(after, price) <= cap as u128 {
         Ok(after)
@@ -305,6 +311,10 @@ mod tests {
         assert_eq!(fill_allowed(0, q_usd(1), P, 0, false), Err(ERR_OVER_CAP));
         assert!(fill_allowed(q_usd(1_000), -q_usd(1_000), P, 0, false).is_ok());
         assert!(fill_allowed(0, q_usd(10_000_000), P, u64::MAX, false).is_ok());
+        // dust that rounds to zero notional, and a dust flip, are still growth
+        assert_eq!(fill_allowed(0, 1, P, 0, false), Err(ERR_OVER_CAP));
+        assert_eq!(fill_allowed(1, -2, P, 0, false), Err(ERR_OVER_CAP));
+        assert_eq!(fill_allowed(0, 1, 0, u64::MAX, false), Err(ERR_OVER_CAP));
     }
 
     #[test]
@@ -314,6 +324,21 @@ mod tests {
         assert_eq!(fill_allowed(net, q_usd(1_000), P, cap, true), Err(ERR_STALE_CAP));
         assert!(fill_allowed(net, -q_usd(1_000), P, cap, true).is_ok());
         assert!(fill_allowed(0, 0, P, cap, true).is_ok());
+    }
+
+    #[test]
+    fn flipping_to_the_other_side_needs_a_fresh_cap() {
+        let cap = 250_000 * 1_000_000;
+        let net = q_usd(100_000);
+        // long 100K -> short 100K: smaller in size, but a new position on the other side
+        assert_eq!(fill_allowed(net, -q_usd(200_000), P, cap, true), Err(ERR_STALE_CAP));
+        assert_eq!(fill_allowed(net, -q_usd(200_000), P, 0, false), Err(ERR_OVER_CAP));
+        assert_eq!(fill_allowed(-net, q_usd(200_000), P, 0, false), Err(ERR_OVER_CAP));
+        // with a fresh cap it is checked like any other growth
+        assert!(fill_allowed(net, -q_usd(200_000), P, cap, false).is_ok());
+        assert_eq!(fill_allowed(net, -q_usd(400_000), P, cap, false), Err(ERR_OVER_CAP));
+        // closing to flat still passes when stale
+        assert_eq!(fill_allowed(net, -net, P, cap, true), Ok(0));
     }
 
     #[test]

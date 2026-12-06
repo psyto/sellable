@@ -98,6 +98,8 @@ fn sellable_matcher_follows_its_keeper_and_stops_when_the_keeper_does() {
     println!("30 slots without the keeper");
     assert_eq!(trade(&mut env, "long $1K (cap stale)", 1_000), "Custom(24082)");
     assert_eq!(trade(&mut env, "close $10K (cap stale)", -10_000), "ok");
+    // Selling $260K would flip the maker from $135K short to $125K long: smaller, but a new position.
+    assert_eq!(trade(&mut env, "short $260K (flips the maker, cap stale)", -260_000), "Custom(24082)");
     // The keeper is back.
     owner_ix(&mut env, 7, (150_000 * ATOMS_PER_USD) as u64);
     println!("keeper: cap $150K again");

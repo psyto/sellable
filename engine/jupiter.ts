@@ -8,7 +8,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function quote(mint: string, atoms: bigint): Promise<number> {
   for (let i = 0; i < 4; i++) {
-    const r = await fetch(`${JUP}?inputMint=${mint}&outputMint=${SOL}&amount=${atoms}&slippageBps=50`);
+    const r = await fetch(`${JUP}?inputMint=${mint}&outputMint=${SOL}&amount=${atoms}&slippageBps=50`, { signal: AbortSignal.timeout(20_000) });
     await sleep(700); // stay under the free rate limit
     if (r.status === 429) {
       await sleep(5000);

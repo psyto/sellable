@@ -97,6 +97,14 @@ export function settingsJson(v: View) {
     listing: v.listing,
     // The same, as Percolator's InitMarket arguments.
     percolator_init_market: v.initMarket,
+    // How the numbers are estimated, so that nobody reads them as measured guarantees.
+    method: {
+      exit: v.perp.exit.router != null
+        ? "measured on Jupiter's router at <=5% average loss; the cost of selling more is extrapolated from that point as a constant-product pool"
+        : "estimated from the token's pools (reserves, and depth rebuilt from trades) at <=5% average loss; the cost of selling more is extrapolated as a constant-product pool",
+      crash: "1-in-100 daily fall of 33 listed Solana tokens, scaled by the square root of time to the assumed horizons",
+      open_interest_cap: "the position size the liquidation fee is priced to unwind; on Percolator, Sellable's matcher holds one maker's net position to it",
+    },
   };
 }
 

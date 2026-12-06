@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { capForFee } from "./keeper.ts";
+import { capForFee, keeperCap } from "./keeper.ts";
 import { perpSettings, type Inputs } from "./model.ts";
 
 test("the keeper's cap is the position the listing fee still covers through today's exit", () => {
@@ -21,4 +21,17 @@ test("the cap inverts the model's fee", () => {
   const p = perpSettings({ ...inputs, bars5m: [[0, 1, 1, 1, 1, 1], [300, 1, 1, 1, 1, 1]] } as Inputs, 100_000);
   const cap = capForFee(p.liquidationFeeBps, p.exit.width, 1e9);
   assert.ok(Math.abs(cap - 100_000) / 100_000 < 0.01, `cap ${cap}`);
+});
+
+test("a token the model would not list today gets a cap of 0, whatever its exit", () => {
+  assert.equal(keeperCap(814, 400_000, 250_000, "holders"), 0);
+  assert.equal(keeperCap(814, 9_000, 250_000, "thin"), 0);
+  assert.equal(keeperCap(814, 400_000, 250_000, null), 250_000);
+});
+
+test("the keeper's cap is 0 when the model stops on holders, with ample exit", () => {
+  const inputs = { pools: [], bars5m: [[0, 1, 1, 1, 1, 1], [300, 1, 1, 1, 1, 1]], cohort: [], mintAuthority: false, freezeAuthority: false, top10Share: 0.9, routerExitUsd: 500_000 } as unknown as Inputs;
+  const p = perpSettings(inputs, 250_000);
+  assert.ok(p.stop, "the model stops on a 90% top-10 share");
+  assert.equal(keeperCap(814, p.exit.width, 250_000, p.stop), 0);
 });

@@ -149,8 +149,34 @@ async function source(q: string, fresh: boolean, ip: string): Promise<void> {
   }
   const stale = !have || (PUBLIC ? Date.now() / 1000 - have.at > CACHE_SECONDS : fresh);
   if (!stale) return;
+  // Visitors asking for the same token at the same time share one lookup (and one count).
+  const shared = inFlight.get(q);
+  if (shared) return shared;
   if (PUBLIC && !allowLookup(ip)) throw new Limited("too many lookups right now; try again in a few minutes");
-  inputsCache.set(q, { ...(await liveInputs(q)), at: Math.floor(Date.now() / 1000) });
+  const lookup = oneAtATime(() => liveInputs(q))
+    .then((inp) => void inputsCache.set(q, { ...inp, at: Math.floor(Date.now() / 1000) }))
+    .finally(() => inFlight.delete(q));
+  inFlight.set(q, lookup);
+  return lookup;
+}
+const inFlight = new Map<string, Promise<void>>();
+
+// Lookups for different tokens run at most two at a time, so that a burst of visitors does not
+// hit CoinGecko's and Jupiter's rate limits all at once; the rest wait their turn.
+const LOOKUPS_AT_ONCE = 2;
+let lookupsRunning = 0;
+const waiting: (() => void)[] = [];
+async function oneAtATime<T>(job: () => Promise<T>): Promise<T> {
+  // A finishing lookup hands its slot straight to the next one waiting.
+  if (lookupsRunning >= LOOKUPS_AT_ONCE) await new Promise<void>((go) => waiting.push(go));
+  else lookupsRunning++;
+  try {
+    return await job();
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else lookupsRunning--;
+  }
 }
 
 function viewOrStatic(q: string, oi: number): View {
@@ -167,6 +193,10 @@ createServer(async (req, res) => {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       const page = readFileSync(new URL("./index.html", import.meta.url), "utf8");
       return res.end(PUBLIC ? page : page.replace('<meta name="open-token" content="">', `<meta name="open-token" content="${OPEN_TOKEN}">`));
+    }
+    if (req.method === "GET" && url.pathname === "/favicon.ico") {
+      res.writeHead(204, { "cache-control": "max-age=86400" });
+      return res.end();
     }
     const file = /^\/(replay\.json|og\.png|static\/(peak-\d+|devnet)\.json)$/.exec(url.pathname);
     if (req.method === "GET" && file) {

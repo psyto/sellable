@@ -18,7 +18,7 @@ const BASE = "https://pro-api.coingecko.com/api/v3/onchain";
 async function get(path: string): Promise<any> {
   const key = process.env.COINGECKO_API_KEY;
   if (!key) throw new Error("COINGECKO_API_KEY is not set (node --env-file=.env ...)");
-  const res = await fetch(BASE + path, { headers: { "x-cg-pro-api-key": key } });
+  const res = await fetch(BASE + path, { headers: { "x-cg-pro-api-key": key }, signal: AbortSignal.timeout(20_000) });
   if (!res.ok) throw new Error(`CoinGecko ${res.status} on ${path.split("?")[0]}`);
   return res.json();
 }

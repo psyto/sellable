@@ -3,12 +3,13 @@
 //
 // A market's liquidation fee was set at listing to cover selling the whole cap through the exit.
 // When the exit narrows, the same fee covers a smaller position, so the cap comes down to what the
-// fee still covers; when it widens again the cap goes back up, never above the listing cap. Every
+// fee still covers; when it widens again the cap goes back up, never above the listing cap. If the
+// model would not list the token today (a hard stop), the cap goes to 0: nothing may grow. Every
 // run also records the full settings the model would give the token now: Percolator (121d73ae) takes
 // margins only at InitMarket, so those are logged, not applied.
 //
-// The matcher refuses fills that grow the position once the cap is older than its lifetime
-// (instruction 8), so a keeper that stops fails closed.
+// The matcher refuses fills that grow the position, or flip it to the other side, once the cap is
+// older than its lifetime (instruction 8), so a keeper that stops fails closed.
 //
 // Usage: node --env-file=.env engine/keeper.ts <state dir> <mint to measure> [--every <seconds>]
 //   <state dir>: a devnet run of percolator/devnet/sellable_devnet.rs with SELLABLE_MATCHER set
@@ -19,7 +20,7 @@
 import { readFileSync } from "node:fs";
 import { createPrivateKey, sign } from "node:crypto";
 import { liveInputs } from "./live.ts";
-import { exitWidth, perpSettings, DEFAULT_PARAMS } from "./model.ts";
+import { exitWidth, perpSettings, DEFAULT_PARAMS, type Stop } from "./model.ts";
 
 const LIQUIDATOR_MARGIN = 0.0025; // the part of the fee that pays liquidators (engine/model.ts)
 const ATOMS_PER_USD = 1_000; // collateral of the devnet runs: 1 atom = $0.001
@@ -34,6 +35,15 @@ export function capForFee(feeBps: number, exitUsd: number, ceilingUsd: number, l
   if (f <= 0 || exitUsd <= 0) return 0;
   const r = (exitUsd * (1 - loss)) / loss;
   return Math.min(ceilingUsd, Math.floor((f * r) / (1 - f)));
+}
+
+/**
+ * The cap the keeper writes: what the listing fee still covers, or 0 (nothing may grow) when the
+ * model would not list the token today (`stop`, e.g. a live mint authority, the top 10 holding
+ * more than half, or less than $10K of exit).
+ */
+export function keeperCap(feeBps: number, exitUsd: number, ceilingUsd: number, stop: Stop, loss = DEFAULT_PARAMS.loss): number {
+  return stop ? 0 : capForFee(feeBps, exitUsd, ceilingUsd, loss);
 }
 
 // ---- Solana transactions without dependencies: base58, ed25519, a legacy message ----
@@ -166,8 +176,8 @@ async function main() {
   for (;;) {
     const { meta, inputs } = await liveInputs(mint);
     const exit = exitWidth(inputs, DEFAULT_PARAMS).width;
-    const cap = capForFee(feeBps, exit, ceiling);
     const now = perpSettings(inputs, ceiling);
+    const cap = keeperCap(feeBps, exit, ceiling, now.stop);
     const sig = await sendOwnerIx(url, owner, program, ctx, [7, ...u64le(BigInt(cap) * BigInt(ATOMS_PER_USD))]);
     console.log(
       JSON.stringify({
@@ -176,6 +186,7 @@ async function main() {
         exit_usd: Math.round(exit),
         fee_bps: feeBps,
         cap_usd: cap,
+        ...(now.stop ? { cap_zero_because: now.stop } : {}),
         listing_cap_usd: ceiling,
         tx: `https://explorer.solana.com/tx/${sig}?cluster=devnet`,
         // What the market would move to if Percolator took margin updates (not applied).

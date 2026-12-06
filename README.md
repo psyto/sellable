@@ -18,9 +18,11 @@ Sellable sets those numbers token by token, from data:
 
 1. **Exit width**: how much of the token can be sold right now for at most 5% average loss,
    measured on Jupiter's router (and estimated from every pool's reserves and trading, from
-   CoinGecko's onchain API).
-2. **Crash base rate**: the 1-in-100 fall of 33 listed Solana tokens over the time Percolator takes to
-   liquidate (12 hours) and over the oracle delay (1 hour).
+   CoinGecko's onchain API). The cost of selling more than that is estimated from this one point
+   as a constant-product curve, not measured.
+2. **Crash base rate**: the 1-in-100 daily fall of 33 listed Solana tokens, scaled by the square
+   root of time to the time Percolator takes to liquidate (assumed 12 hours) and to the oracle
+   delay (1 hour).
 3. **Hard stops**: no market while the mint or freeze authority is live, while the top 10 holders
    own more than half, or while less than $10K can be sold within the loss limit.
 
@@ -38,7 +40,7 @@ markets runs only locally; a copy without a server: https://psyto.github.io/sell
 
 > Built for the Solana Foundation **Perps and Prediction Markets** hackathon (Dec 2026). The exit
 > and crash model is shared with a lending version for the CoinGecko × Superteam **Long Tail**
-> hackathon; everything in this repository was written from 1 Dec 2026. Unaudited. Devnet only.
+> hackathon; everything in this repository was written from 2 Dec 2026 (the first commit). Unaudited. Devnet only.
 
 ## What it showed: the USELESS crash on Percolator
 
@@ -58,8 +60,10 @@ against a maker that posts $100K of backing, followed for 24 hours, with a keepe
 Percolator already refuses a price cap that lets the price move past the maintenance margin
 between cranks, and it liquidates only after its price has caught up with the oracle. What it
 does not see is the exit: the maker on the other side unwinds through thin DEX pools. At 20x the
-fund pays for five bankrupt longs and the fees cover less than a tenth of the exit's cost; with
-Sellable's settings nothing reaches the fund and the fees cover all of it. All runs, including
+fund pays for five bankrupt longs and the fees come to less than a tenth of the exit's cost; with
+Sellable's settings nothing reaches the fund and the fees exceed it. This is a comparison:
+Percolator pays liquidation fees into the insurance fund, and nothing here passes them to the
+party that unwinds (how a venue shares them with its maker is its own choice). All runs, including
 the ones without backing and an earlier model: [`percolator/README.md`](percolator/README.md).
 
 **A second case, VINE's spike (15 Nov 2026)**: the model's own exit estimate gives VINE no market
@@ -73,12 +77,14 @@ with Sellable's settings, $0 and +$141,612 ([`percolator/README.md`](percolator/
 takes a $10,000 long on a $2,791 deposit (3.7x) and refuses a 20x long with `EngineInvalidConfig`,
 the code for a trade beyond initial margin.
 
-**The open-interest cap, held on-chain.** The settings are priced for an open-interest cap
-($250K a side here), and Percolator has no per-market cap. Sellable's matcher
+**The open-interest cap, held on-chain for the maker.** The settings are priced for an
+open-interest cap ($250K a side here), and Percolator has no per-market cap. Sellable's matcher
 ([`percolator/matcher/`](percolator/matcher/), devnet
 [`GVvCvE…`](https://explorer.solana.com/address/GVvCvEfKMQ1ioX4thTwAPPgXFNwFMv2ng9ycVEUjCr71?cluster=devnet))
 is the program Percolator calls to fill against the maker: it refuses any fill that would take the
-maker's position past the cap, and lets fills that shrink it through. Once the maker is bound to
+maker's net position past the cap, and lets fills that shrink it through (a fill that flips it to
+the other side counts as a new position). It caps the maker's net exposure, the position whose
+unwind the fee is priced for, not the market's gross open interest on each side. Once the maker is bound to
 it, no taker can trade against the maker without it; only the maker's owner can (by signing a
 direct trade, or rewriting the cap), and a price rise can lift an existing position past the cap. On the same devnet market: longs to $200K fill,
 a $100K long that would make $300K is refused by the matcher (`0x5e11`), $49,999 more to the cap
@@ -88,12 +94,15 @@ fills. In LiteSVM against Percolator's program: `percolator/sellable_matcher_cap
 cover selling the whole cap through the exit. Sellable's keeper ([`engine/keeper.ts`](engine/keeper.ts))
 re-measures the exit on a schedule and moves the matcher's cap to what that fee still covers
 (`cap = f·R/(1−f)`, f the fee less the liquidators' share, R = E·(1−L)/L), never above the
-listing cap (a cap of 0, when the exit has gone, lets nothing grow). Each cap lasts a set number of slots: if the keeper stops, the matcher refuses every
-fill that would grow the position until it is back, and fills that shrink it still pass. On the same
+listing cap. When the exit has gone, or the model would not list the token today (a hard stop),
+the cap is 0 and nothing may grow. Each cap lasts a set number of slots: if the keeper stops, the
+matcher refuses every fill that would grow the position or flip it to the other side until it is
+back, and fills that shrink it still pass. On the same
 devnet market: USELESS's exit today is $126K against $154K at the peak, so the keeper takes the
 cap from $250K to $205K; a $1,000 long is refused (`0x5e11`), a $60,000 close fills; 25 slots
 without the keeper, a $1,000 long that would fit the new cap is refused as stale (`0x5e12`), a
-close fills. Every signature: [`percolator/devnet/useless_peak_record.json`](percolator/devnet/useless_peak_record.json).
+close fills. Every signature (the refusals were rejected in simulation, so they have none):
+[`percolator/devnet/useless_peak_record.json`](percolator/devnet/useless_peak_record.json).
 
 **What the keeper cannot move yet: the margins.** Percolator (121d73ae) takes margins only at
 `InitMarket`. The keeper recomputes them every run and records them (today USELESS would get MM
@@ -138,8 +147,9 @@ them on devnet. Opening markets needs a percolator-prog checkout at `121d73ae` w
 
 **Public copy** (the [`Dockerfile`](Dockerfile), for example on Fly.io with
 [`fly.toml`](fly.toml)): lookups for any token, cached for 15 minutes and limited per visitor, the
-recorded USELESS case and devnet run, no devnet access. `fly secrets set COINGECKO_API_KEY=...`
-then `fly deploy`.
+recorded USELESS case and devnet run, no devnet access. The image copies the comparison cohort
+from `data/raw/`, so run `node scripts/fetch-cohort.mjs` first; then
+`fly secrets set COINGECKO_API_KEY=...` and `fly deploy`.
 
 The free API serves only the last 180 days, so a fetch on another day gives a slightly different
 cohort; the numbers here use the data fetched on 3 Dec 2026. The Percolator replays and how to
@@ -184,11 +194,16 @@ $5.2M: its LPs did not leave; the price fell through a pool of about the same de
 - One long per market in the replay: after the first liquidation Percolator takes no new
   positions on the asset until the opposite side has drained (auto-deleveraging).
 - Funding and the maker's own margin are not modelled.
-- The matcher holds one maker to the cap, not the whole market: two traders can still trade each
-  other directly, and another maker can bind a looser matcher. Liquidation and auto-deleveraging
+- The matcher holds one maker's net position to the cap, not the whole market: two traders can
+  still trade each other directly, another maker can bind a looser matcher, and takers on both
+  sides can grow each side's open interest while the maker stays near flat. Liquidation and auto-deleveraging
   change the maker's position outside the matcher; Percolator then unbinds the maker, who sets
   the matcher's position again (instruction 6) before rebinding.
 - The settings are computed off-chain and passed to `InitMarket`; nothing on-chain checks them.
+- The devnet market is a test: its collateral is a test mint and its price is pushed by the
+  example (an admin-fed mark), not an oracle; no crank service runs it continuously.
+- The crash horizons (12 h to liquidate, 1 h oracle delay) are assumptions, and the quantiles are
+  daily ones scaled by the square root of time.
   The keeper signs as the maker and is trusted by it; nobody else can move the cap.
 
 The model in full, with its derivation and an earlier version: [`docs/ltv-model.md`](docs/ltv-model.md).
