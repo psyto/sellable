@@ -2,6 +2,10 @@
 
 **Perp settings for any Solana token, from how much of it can actually be sold.**
 
+**Try it: https://sellable-perps.fly.dev** · **Videos**: [pitch and demo, 3 min](https://youtu.be/XiDYtsDNepM) · [how it works, 2 min](https://youtu.be/HEfOUOhIL14)
+
+![The USELESS crash replayed through Percolator's program: at 20x the insurance fund paid $6,443 and fees fell $77,780 short of the cost of selling; with Sellable's settings (3.7x) the fund paid $0 and fees covered the exit with $30,507 left](docs/img/replay.png)
+
 Anyone can now open a perp market on a long-tail token: [Percolator](https://github.com/aeyakovenko/percolator-prog)
 takes a margin, a liquidation fee and a price cap per slot, and runs the market. What it cannot
 tell you is which numbers to give it. A token can show $50K of liquidity and still fetch $8K when a
@@ -33,8 +37,6 @@ Sellable sets those numbers token by token, from data:
 | initial margin | maintenance plus the crash over the oracle delay (max leverage = 1 / initial) |
 | price cap per slot, crank interval | the largest pair that Percolator's solvency envelope accepts |
 
-**Videos**: [pitch and demo, 3 min](https://youtu.be/XiDYtsDNepM) · [how it works, 2 min](https://youtu.be/HEfOUOhIL14) (the model, the Percolator replay, the matcher and the keeper, on real code and output).
-
 **Try it: https://sellable-perps.fly.dev** — paste any Solana mint for its settings today (about
 15 s), play the USELESS crash, see the devnet run with every transaction. The same settings as
 JSON: `https://sellable-perps.fly.dev/api/settings?mint=<mint>&oi=250000`. (Opening new devnet
@@ -43,6 +45,10 @@ markets runs only locally; a copy without a server: https://psyto.github.io/sell
 > Built for the Solana Foundation **Perps and Prediction Markets** hackathon (Dec 2026). The exit
 > and crash model is shared with a lending version for the CoinGecko × Superteam **Long Tail**
 > hackathon; everything in this repository was written from 2 Dec 2026 (the first commit). Unaudited. Devnet only.
+
+**How it fits together**: the model runs off-chain and hands Percolator its `InitMarket` arguments; on-chain, Sellable's matcher (a Solana program Percolator calls on every fill against the maker) holds the maker to the open-interest cap, and the keeper moves that cap as the exit changes. Every number is checked by replaying real crashes through Percolator's compiled program in LiteSVM.
+
+![Architecture: Jupiter and CoinGecko feed the Sellable model, which gives Percolator its InitMarket arguments; Percolator calls Sellable's matcher on every fill against the maker; Sellable's keeper sets the matcher's cap and its lifetime; a replay harness runs Percolator's compiled program in LiteSVM](docs/img/architecture.png)
 
 ## What it showed: the USELESS crash on Percolator
 
@@ -105,6 +111,8 @@ cap from $250K to $205K; a $1,000 long is refused (`0x5e11`), a $60,000 close fi
 without the keeper, a $1,000 long that would fit the new cap is refused as stale (`0x5e12`), a
 close fills. Every signature (the refusals were rejected in simulation, so they have none):
 [`percolator/devnet/useless_peak_record.json`](percolator/devnet/useless_peak_record.json).
+
+<img src="docs/img/devnet.png" width="520" alt="The devnet run as the public screen shows it: every step that went through links its transaction; the 20x long is refused by Percolator (0xe), longs past the cap and after the keeper lowers it are refused by Sellable's matcher (0x5e11), and a long with a stale cap is refused (0x5e12)">
 
 **What the keeper cannot move yet: the margins.** Percolator (121d73ae) takes margins only at
 `InitMarket`. The keeper recomputes them every run and records them (today USELESS would get MM
