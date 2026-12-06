@@ -1,12 +1,17 @@
 // Fetch replay data from the free GeckoTerminal API (CoinGecko's onchain data, no key).
 // The free API serves only the past 180 days, so run this before a case ages out.
 //
-// Usage: node scripts/fetch-free-data.mjs [case]   (default: useless)
+// Usage: node [--env-file=.env] scripts/fetch-free-data.mjs [case]   (default: useless)
 // Writes data/raw/<case>/{pools.json, <pool>_m5.json, <pool>_h1.json} (git-ignored).
 
 import { mkdir, writeFile } from "node:fs/promises";
 
-const BASE = "https://api.geckoterminal.com/api/v2";
+// With COINGECKO_API_KEY set (node --env-file=.env ...), the same onchain endpoints come from
+// CoinGecko's paid API, whose rate limit lets this finish in a minute or two instead of 40.
+const KEY = process.env.COINGECKO_API_KEY;
+const BASE = KEY ? "https://pro-api.coingecko.com/api/v3/onchain" : "https://api.geckoterminal.com/api/v2";
+const HEADERS = KEY ? { "x-cg-pro-api-key": KEY } : { Accept: "application/json;version=20230302" };
+const GAP = KEY ? 150 : 2500; // ms between calls: the free API allows 30 calls a minute
 const CASES = {
   useless: {
     token: "Dz9mQ9NzkBcCsuGPFJ3r1bS4wgqKMHBPiVuniW8Mbonk",
@@ -29,14 +34,14 @@ async function get(path) {
   for (let attempt = 0; attempt < 6; attempt++) {
     let res;
     try {
-      res = await fetch(BASE + path, { headers: { Accept: "application/json;version=20230302" }, signal: AbortSignal.timeout(30_000) });
+      res = await fetch(BASE + path, { headers: HEADERS, signal: AbortSignal.timeout(30_000) });
     } catch (e) {
       // a dropped connection or a timeout: wait and try again instead of losing the run
       console.error(`\n${e.cause?.code ?? e.name} on ${path.slice(0, 60)}; retrying`);
       await sleep(5000 * (attempt + 1));
       continue;
     }
-    await sleep(2500); // stay well under the free limit (30 calls/min)
+    await sleep(GAP);
     if (res.status === 429 || res.status >= 500) {
       await sleep(30000);
       continue;

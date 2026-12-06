@@ -151,18 +151,22 @@ cap: [percolator-prog#488](https://github.com/aeyakovenko/percolator-prog/issues
 Node 23.6 or later (runs TypeScript directly). No npm dependencies.
 
 ```bash
-npm test                                   # model tests
-node scripts/fetch-free-data.mjs useless   # USELESS pools and bars, free GeckoTerminal API -> data/raw (git-ignored)
-node scripts/fetch-cohort.mjs              # the comparison tokens' daily bars, free API (about 40 min)
-cp .env.example .env                       # add a CoinGecko API key (Analyst plan or above), then:
-node --env-file=.env scripts/fetch-trades.mjs useless   # trades, to rebuild past pool depth (about 25 min)
-node --env-file=.env app/server.ts         # the screen: http://localhost:8787
+npm test                                                 # model tests
+cp .env.example .env                                     # add a CoinGecko API key (Analyst plan or above), then:
+node --env-file=.env scripts/fetch-free-data.mjs useless # USELESS pools and bars -> data/raw (git-ignored)
+node --env-file=.env scripts/fetch-cohort.mjs            # the comparison tokens' daily bars (about 1 min)
+node --env-file=.env scripts/fetch-trades.mjs useless    # trades, to rebuild past pool depth (about 25 min)
+node --env-file=.env app/server.ts                       # the screen: http://localhost:8787
 ```
 
-The fetches pace themselves under the APIs' rate limits, so they are slow; they retry dropped
-connections, and `fetch-trades` skips pools it has already written, so a rerun picks up where it
-stopped. Checked from a fresh clone on 6 Dec 2026: 19 tests pass, the USELESS peak comes out at
-3.73x against the 3.72x recorded here (the cohort shifts by the day, see below).
+With the key, the first two fetches use CoinGecko's paid onchain API; without one (`node
+scripts/...`) they use the free GeckoTerminal API, the same data at 30 calls a minute (the cohort
+then took 40 min on 6 Dec, mostly waiting out the free API's rate limit). `fetch-trades` needs the key. The fetches retry dropped connections, and
+`fetch-trades` skips pools it has already written, so a rerun picks up where it stopped. The screen
+runs after the first two fetches; the trades rebuild USELESS's past pool depth for the recorded case
+and the replays. Checked from a fresh clone on 6 Dec 2026:
+19 tests pass, the USELESS peak comes out at 3.73x against the 3.72x recorded here (the cohort
+moves with the date, see below).
 
 **For market creators**: the screen shows the `InitMarket` arguments for the token as JSON (copy
 button), and the same comes from the API:

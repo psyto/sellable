@@ -2,14 +2,20 @@
 // token, its deepest pool's daily closes. The crash quantiles (engine/model.ts crashQuantile)
 // read them; the replay cuts them at its own time, so nothing later leaks in.
 //
-// Usage: node scripts/fetch-cohort.mjs        -> data/raw/d_<SYMBOL>.json (git-ignored)
+// Usage: node [--env-file=.env] scripts/fetch-cohort.mjs   -> data/raw/d_<SYMBOL>.json (git-ignored)
 //
 // The free API serves the last 180 days only, so a fetch on another day gives another window and
-// slightly different quantiles. The numbers in the docs use the bars fetched on 3 Dec 2026.
+// slightly different quantiles. The numbers in the docs use the bars fetched on 3 Dec 2026. Each
+// token's deepest pool can also change over time.
 
 import { mkdir, writeFile } from "node:fs/promises";
 
-const BASE = "https://api.geckoterminal.com/api/v2";
+// With COINGECKO_API_KEY set (node --env-file=.env ...), the same onchain endpoints come from
+// CoinGecko's paid API, whose rate limit lets this finish in a minute or two instead of 40.
+const KEY = process.env.COINGECKO_API_KEY;
+const BASE = KEY ? "https://pro-api.coingecko.com/api/v3/onchain" : "https://api.geckoterminal.com/api/v2";
+const HEADERS = KEY ? { "x-cg-pro-api-key": KEY } : { Accept: "application/json;version=20230302" };
+const GAP = KEY ? 150 : 2500; // ms between calls: the free API allows 30 calls a minute
 // Listed Solana tokens with pools over $100K on 3 Dec 2026. No dead pools yet (that needs the
 // paid API's pool search by creation time).
 const COHORT = [
@@ -58,14 +64,14 @@ async function get(path) {
   for (let attempt = 0; attempt < 6; attempt++) {
     let res;
     try {
-      res = await fetch(BASE + path, { headers: { Accept: "application/json;version=20230302" }, signal: AbortSignal.timeout(30_000) });
+      res = await fetch(BASE + path, { headers: HEADERS, signal: AbortSignal.timeout(30_000) });
     } catch (e) {
       // a dropped connection or a timeout: wait and try again instead of losing the run
       console.error(`\n${e.cause?.code ?? e.name} on ${path.slice(0, 60)}; retrying`);
       await sleep(5000 * (attempt + 1));
       continue;
     }
-    await sleep(2500); // stay well under the free limit (30 calls/min)
+    await sleep(GAP);
     if (res.status === 429 || res.status >= 500) {
       await sleep(30000);
       continue;
@@ -88,7 +94,10 @@ for (const [symbol, mint] of COHORT) {
   if (!deepest) { console.log(symbol, "no pool"); continue; }
   // The token may be either side of the pool; ask for its own price.
   const side = deepest.relationships.base_token.data.id === `solana_${mint}` ? "base" : "quote";
+  // With a key: the paid API goes further back, so keep what the free API serves, the latest 183
+  // daily bars (today's open bar included); checked on 6 Dec 2026, the same days and closes.
   const bars = await get(`/networks/solana/pools/${deepest.attributes.address}/ohlcv/day?limit=1000&currency=usd&token=${side}`);
+  if (KEY) bars.data.attributes.ohlcv_list = bars.data.attributes.ohlcv_list.sort((a, b) => b[0] - a[0]).slice(0, 183);
   await writeFile(`data/raw/d_${symbol}.json`, JSON.stringify(bars));
   console.log(symbol, bars.data.attributes.ohlcv_list.length, "days");
 }
