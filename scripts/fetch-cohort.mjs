@@ -55,17 +55,30 @@ const COHORT = [
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function get(path) {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const res = await fetch(BASE + path, { headers: { Accept: "application/json;version=20230302" } });
+  for (let attempt = 0; attempt < 6; attempt++) {
+    let res;
+    try {
+      res = await fetch(BASE + path, { headers: { Accept: "application/json;version=20230302" }, signal: AbortSignal.timeout(30_000) });
+    } catch (e) {
+      // a dropped connection or a timeout: wait and try again instead of losing the run
+      console.error(`\n${e.cause?.code ?? e.name} on ${path.slice(0, 60)}; retrying`);
+      await sleep(5000 * (attempt + 1));
+      continue;
+    }
     await sleep(2500); // stay well under the free limit (30 calls/min)
-    if (res.status === 429) {
+    if (res.status === 429 || res.status >= 500) {
       await sleep(30000);
       continue;
     }
     if (!res.ok) throw new Error(`${res.status} ${path}: ${(await res.text()).slice(0, 200)}`);
-    return res.json();
+    try {
+      return await res.json();
+    } catch (e) {
+      console.error(`\n${e.cause?.code ?? e.name} reading ${path.slice(0, 60)}; retrying`);
+      await sleep(5000 * (attempt + 1));
+    }
   }
-  throw new Error(`rate limited: ${path}`);
+  throw new Error(`gave up after 6 tries: ${path}`);
 }
 
 await mkdir("data/raw", { recursive: true });

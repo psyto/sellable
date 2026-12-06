@@ -7,7 +7,8 @@
 // Writes data/raw/<case>/<pool>_trades.json (git-ignored): one sample per 15-minute slice,
 // the last ~200 trades of that slice, oldest first.
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 
 const BASE = "https://pro-api.coingecko.com/api/v3";
 const KEY = process.env.COINGECKO_API_KEY;
@@ -39,17 +40,30 @@ await mkdir(dir, { recursive: true });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function get(path) {
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const res = await fetch(BASE + path, { headers: { "x-cg-pro-api-key": KEY } });
+  for (let attempt = 0; attempt < 6; attempt++) {
+    let res;
+    try {
+      res = await fetch(BASE + path, { headers: { "x-cg-pro-api-key": KEY }, signal: AbortSignal.timeout(30_000) });
+    } catch (e) {
+      // a dropped connection or a timeout: wait and try again instead of losing the run
+      console.error(`\n${e.cause?.code ?? e.name} on ${path.slice(0, 60)}; retrying`);
+      await sleep(5000 * (attempt + 1));
+      continue;
+    }
     await sleep(150); // Analyst allows 500 calls/min
-    if (res.status === 429) {
+    if (res.status === 429 || res.status >= 500) {
       await sleep(15000);
       continue;
     }
     if (!res.ok) throw new Error(`${res.status} ${path}: ${(await res.text()).slice(0, 200)}`);
-    return res.json();
+    try {
+      return await res.json();
+    } catch (e) {
+      console.error(`\n${e.cause?.code ?? e.name} reading ${path.slice(0, 60)}; retrying`);
+      await sleep(5000 * (attempt + 1));
+    }
   }
-  throw new Error(`rate limited: ${path}`);
+  throw new Error(`gave up after 6 tries: ${path}`);
 }
 
 // Constant-product pools only: a concentrated pool's trades show depth near the price, not
@@ -63,6 +77,8 @@ const from = Date.parse(c.from) / 1000;
 const to = Date.parse(c.to) / 1000;
 for (const p of pools) {
   const pool = p.attributes.address;
+  const out = `${dir}/${pool}_trades.json`;
+  if (existsSync(out)) { console.log(`${pool}: already fetched (${out}); delete it to fetch again`); continue; }
   const samples = [];
   for (let s = from; s < to; s += SLICE) {
     const rows = [];
@@ -91,6 +107,8 @@ for (const p of pools) {
     samples.push({ from: s, to: s + SLICE, trades });
     process.stdout.write(`\r${pool.slice(0, 6)} ${new Date(s * 1000).toISOString().slice(5, 16)} ${trades.length} trades   `);
   }
-  await writeFile(`${dir}/${pool}_trades.json`, JSON.stringify(samples));
-  console.log(`\n${pool}: ${samples.length} slices -> ${dir}/${pool}_trades.json`);
+  // written whole, then renamed: an interrupted run never leaves a file the next run would skip
+  await writeFile(`${out}.tmp`, JSON.stringify(samples));
+  await rename(`${out}.tmp`, out);
+  console.log(`\n${pool}: ${samples.length} slices -> ${out}`);
 }
