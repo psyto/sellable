@@ -22,6 +22,7 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { liveInputs } from "../engine/live.ts";
+import { trendingSolanaTokens, type Trending } from "../engine/board.ts";
 import { makeView, settingsJson, uselessPeak, OI_CAPS, DEFAULT_OI_CAP, type Source, type View } from "./view.ts";
 
 const PORT = Number(process.env.PORT ?? 8787);
@@ -140,36 +141,86 @@ function allowLookup(ip: string): boolean {
 }
 
 class Limited extends Error {}
+class Expired extends Error {}
 
-async function source(q: string, fresh: boolean, ip: string): Promise<void> {
+async function source(q: string, fresh: boolean, ip: string, cacheOnly = false): Promise<void> {
   const have = inputsCache.get(q);
   if (q === "useless-peak") {
     if (!have && !PUBLIC) inputsCache.set(q, await uselessPeak());
     return;
   }
-  const stale = !have || (PUBLIC ? Date.now() / 1000 - have.at > CACHE_SECONDS : fresh);
+  // A token measured for the board stays good for as long as the board shows it.
+  const ttl = have?.board ? BOARD_TTL : CACHE_SECONDS;
+  const stale = !have || (PUBLIC || cacheOnly ? Date.now() / 1000 - have.at > ttl : fresh);
   if (!stale) return;
+  // A click on the board never starts a lookup: the board's measurement or nothing.
+  if (cacheOnly) throw new Expired("this board measurement has expired; paste the mint above for a fresh lookup");
   // Visitors asking for the same token at the same time share one lookup (and one count).
   const shared = inFlight.get(q);
   if (shared) return shared;
   if (PUBLIC && !allowLookup(ip)) throw new Limited("too many lookups right now; try again in a few minutes");
-  const lookup = oneAtATime(() => liveInputs(q))
-    .then((inp) => void inputsCache.set(q, { ...inp, at: Math.floor(Date.now() / 1000) }))
-    .finally(() => inFlight.delete(q));
+  return fetchInputs(q);
+}
+
+// One lookup per token at a time, shared by visitors and the board; at most two tokens at once.
+const inFlight = new Map<string, Promise<void>>();
+const LOOKUP_DEADLINE = 180_000;
+function fetchInputs(q: string, forBoard = false): Promise<void> {
+  const shared = inFlight.get(q);
+  if (shared) return shared;
+  // The deadline runs from the moment the lookup is asked for, queue included, and cancels every
+  // request still to come, so a slow lookup gives its slot back.
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(new Error("the lookup took too long")), LOOKUP_DEADLINE);
+  const lookup = oneAtATime(() => {
+    stop.signal.throwIfAborted();
+    return liveInputs(q, stop.signal);
+  }, stop.signal)
+    .then((inp) => {
+      inputsCache.set(q, { ...inp, at: Math.floor(Date.now() / 1000), board: forBoard });
+      evict();
+    })
+    .finally(() => {
+      clearTimeout(timer);
+      inFlight.delete(q);
+    });
   inFlight.set(q, lookup);
   return lookup;
 }
-const inFlight = new Map<string, Promise<void>>();
+
+// Keep the caches small: inputs nobody needed for two hours go, and never more than 200 tokens.
+function evict(): void {
+  const old = Date.now() / 1000 - 2 * 3600;
+  const entries = [...inputsCache].filter(([q]) => q !== "useless-peak").sort((a, b) => a[1].at - b[1].at);
+  entries.forEach(([q, src], i) => {
+    if (src.at < old || entries.length - i > 200) inputsCache.delete(q);
+  });
+  for (const k of views.keys()) if (!inputsCache.has(k.split("@")[0])) views.delete(k);
+}
 
 // Lookups for different tokens run at most two at a time, so that a burst of visitors does not
 // hit CoinGecko's and Jupiter's rate limits all at once; the rest wait their turn.
 const LOOKUPS_AT_ONCE = 2;
 let lookupsRunning = 0;
 const waiting: (() => void)[] = [];
-async function oneAtATime<T>(job: () => Promise<T>): Promise<T> {
-  // A finishing lookup hands its slot straight to the next one waiting.
-  if (lookupsRunning >= LOOKUPS_AT_ONCE) await new Promise<void>((go) => waiting.push(go));
-  else lookupsRunning++;
+async function oneAtATime<T>(job: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  // A finishing lookup hands its slot straight to the next one waiting; a cancelled one leaves the queue.
+  if (lookupsRunning >= LOOKUPS_AT_ONCE) {
+    await new Promise<void>((go, no) => {
+      const entry = () => {
+        signal?.removeEventListener("abort", leave);
+        go();
+      };
+      const leave = () => {
+        const i = waiting.indexOf(entry);
+        if (i >= 0) waiting.splice(i, 1);
+        no(signal!.reason);
+      };
+      if (signal?.aborted) return no(signal.reason);
+      signal?.addEventListener("abort", leave, { once: true });
+      waiting.push(entry);
+    });
+  } else lookupsRunning++;
   try {
     return await job();
   } finally {
@@ -177,6 +228,84 @@ async function oneAtATime<T>(job: () => Promise<T>): Promise<T> {
     if (next) next();
     else lookupsRunning--;
   }
+}
+
+// The long-tail board: Solana's trending tokens (CoinGecko), each measured like a lookup, every
+// hour. It shares the lookups (and the two slots) with visitors, one token at a time, and fills the
+// same cache: a board token opens without a new lookup while the board shows it.
+const BOARD_SIZE = 30;
+const BOARD_EVERY = 60 * 60_000;
+const BOARD_TTL = 75 * 60; // seconds a board-measured token stays good for clicks
+// Long-tail tokens: priced for $50K of open interest (or collateral) a side, not the screen's $250K.
+const BOARD_OI = 50_000;
+type BoardRow = Trending & {
+  name: string | null;
+  priceUsd: number | null;
+  exitUsd: number | null;
+  maxLeverage: number | null;
+  ltv: number | null;
+  stop: string | null;
+  error: string | null;
+};
+// rows: the last complete board; measured: how far the refresh in progress has got.
+const board = { at: 0, startedAt: 0, refreshing: false, measured: 0, rows: [] as BoardRow[], error: null as string | null };
+
+// A board token opens from the cache only while its measured inputs are still there and fresh.
+function opensWithoutLookup(r: BoardRow): boolean {
+  const src = inputsCache.get(r.mint);
+  return r.exitUsd != null && !r.error && !!src && Date.now() / 1000 - src.at <= BOARD_TTL;
+}
+
+async function refreshBoard(): Promise<void> {
+  // A refresh that has run for 45 minutes is given up on, so that the next one can start.
+  if (board.refreshing && Date.now() - board.startedAt < 45 * 60_000) return;
+  board.refreshing = true;
+  board.startedAt = Date.now();
+  board.measured = 0;
+  const started = board.startedAt;
+  try {
+    const trending = (await trendingSolanaTokens(2)).slice(0, BOARD_SIZE);
+    const rows: BoardRow[] = [];
+    for (const t of trending) {
+      if (board.startedAt !== started) return; // a newer refresh took over
+      const row: BoardRow = { ...t, name: null, priceUsd: null, exitUsd: null, maxLeverage: null, ltv: null, stop: null, error: null };
+      try {
+        const have = inputsCache.get(t.mint);
+        if (!have || Date.now() / 1000 - have.at > CACHE_SECONDS) await fetchInputs(t.mint, true);
+        const src = inputsCache.get(t.mint)!;
+        src.board = true;
+        const v = makeView(t.mint, src, BOARD_OI);
+        Object.assign(row, {
+          symbol: v.meta.symbol,
+          name: v.meta.name,
+          priceUsd: v.meta.priceUsd,
+          exitUsd: Math.round(v.perp.exit.width),
+          maxLeverage: v.perp.stop ? null : v.perp.maxLeverage,
+          ltv: v.lending.stop ? null : v.lending.ltv,
+          stop: v.perp.stop,
+        });
+      } catch (e) {
+        const m = (e as Error).message;
+        // No pool deep enough is a verdict, not a failure.
+        if (m.startsWith("no pool over")) row.stop = "no-pool";
+        else row.error = m.slice(0, 120);
+      }
+      rows.push(row);
+      board.measured = rows.length;
+      if (!board.at) board.rows = [...rows]; // the very first board fills in as it goes
+    }
+    board.rows = rows;
+    board.at = Math.floor(Date.now() / 1000);
+    board.error = null;
+  } catch (e) {
+    board.error = (e as Error).message.slice(0, 200);
+  } finally {
+    if (board.startedAt === started) board.refreshing = false;
+  }
+}
+if (process.env.COINGECKO_API_KEY && process.env.SELLABLE_BOARD !== "0") {
+  refreshBoard();
+  setInterval(refreshBoard, BOARD_EVERY);
 }
 
 function viewOrStatic(q: string, oi: number): View {
@@ -213,9 +342,12 @@ createServer(async (req, res) => {
       const oi = Number(url.searchParams.get("oi") ?? DEFAULT_OI_CAP);
       if (!OI_CAPS.includes(oi)) return send(res, 400, { error: `the open-interest cap (oi) must be one of ${OI_CAPS.join(", ")}` });
       if (q !== "useless-peak" && !ADDRESS.test(q)) return send(res, 400, { error: settings ? "give ?mint=<Solana mint address>" : "give a Solana mint address" });
-      await source(q, url.searchParams.get("fresh") === "1", ip);
+      await source(q, url.searchParams.get("fresh") === "1", ip, url.searchParams.get("board") === "1");
       const v = viewOrStatic(q, oi);
       return send(res, 200, settings ? settingsJson(v) : v, settings);
+    }
+    if (req.method === "GET" && url.pathname === "/api/board") {
+      return send(res, 200, { as_of_utc: board.at ? new Date(board.at * 1000).toISOString() : null, open_interest_cap_usd: BOARD_OI, refreshing: board.refreshing, measured_so_far: board.measured, error: board.error, rows: board.rows.map((r) => ({ ...r, opens_without_lookup: opensWithoutLookup(r) })) }, true);
     }
     if (req.method === "GET" && url.pathname === "/api/devnet") {
       return send(res, 200, PUBLIC ? { public: true } : await devnetStatus());
@@ -232,6 +364,6 @@ createServer(async (req, res) => {
     }
     send(res, 404, { error: "not found" });
   } catch (e) {
-    send(res, e instanceof Limited ? 429 : 500, { error: (e as Error).message });
+    send(res, e instanceof Limited ? 429 : e instanceof Expired ? 409 : 500, { error: (e as Error).message });
   }
 }).listen(PORT, PUBLIC ? "0.0.0.0" : "127.0.0.1", () => console.log(`Sellable${PUBLIC ? " (public)" : ""}: http://localhost:${PORT}`));

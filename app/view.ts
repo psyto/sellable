@@ -2,19 +2,21 @@
 // crank interval Percolator's envelope allows. Used by app/server.ts, and by engine/export-site.ts
 // for the static copy of the screen.
 
-import { perpSettings, type Inputs, type Perp } from "../engine/model.ts";
+import { perpSettings, lendingLtv, type Inputs, type Perp, type Lending } from "../engine/model.ts";
 import type { TokenMeta } from "../engine/live.ts";
 
 export const OI_CAPS = [50_000, 100_000, 250_000, 1_000_000];
 export const DEFAULT_OI_CAP = 250_000;
 const MAX_DT = 150; // slots a market may go without a crank: about a minute
 
-export type Source = { meta: TokenMeta; inputs: Inputs; at: number };
+export type Source = { meta: TokenMeta; inputs: Inputs; at: number; board?: boolean };
 export type View = {
   key: string;
   meta: TokenMeta;
   at: number;
   perp: Perp;
+  // The same token as collateral in a lending market that accepts up to the cap of it.
+  lending: Lending;
   dt: number; // crank interval the envelope allows, capped at MAX_DT
   priceE6: number;
   // Maintenance margin = crash quantile over the liquidation time + fee; initial adds the crash
@@ -26,6 +28,7 @@ export type View = {
 
 export function makeView(q: string, { meta, inputs, at }: Source, oiCap: number): View {
   const perp = perpSettings(inputs, oiCap);
+  const lending = lendingLtv(inputs, oiCap);
   // Percolator's envelope: cap × dt + liquidation fee must stay inside the maintenance margin.
   const room = perp.maintenanceMarginBps - perp.liquidationFeeBps - 1;
   const dt = perp.stop ? 0 : Math.max(0, Math.min(MAX_DT, Math.floor(room / perp.maxPriceMoveBpsPerSlot)));
@@ -35,6 +38,7 @@ export function makeView(q: string, { meta, inputs, at }: Source, oiCap: number)
     meta,
     at,
     perp,
+    lending,
     dt,
     priceE6: Math.max(1, Math.round(meta.priceUsd * 1e6)),
     why: {
@@ -97,12 +101,23 @@ export function settingsJson(v: View) {
     listing: v.listing,
     // The same, as Percolator's InitMarket arguments.
     percolator_init_market: v.initMarket,
+    // The same token as collateral in a lending market that accepts up to the cap of it.
+    lending: v.lending.stop
+      ? null
+      : {
+          max_ltv: Math.round(v.lending.ltv * 10_000) / 10_000,
+          collateral_cap_usd: v.perp.oiCapUsd,
+          days_to_sell_the_cap: Math.round(v.lending.days * 100) / 100,
+          crash_over_that_time: Math.round(v.lending.crash * 10_000) / 10_000,
+          daily_volatility: Math.round(v.lending.sigmaDaily * 10_000) / 10_000,
+        },
     // How the numbers are estimated, so that nobody reads them as measured guarantees.
     method: {
       exit: v.perp.exit.router != null
         ? "measured on Jupiter's router at <=5% average loss; the cost of selling more is extrapolated from that point as a constant-product pool"
         : "estimated from the token's pools (reserves, and depth rebuilt from trades) at <=5% average loss; the cost of selling more is extrapolated as a constant-product pool",
       crash: "1-in-100 daily fall of 33 listed Solana tokens, scaled by the square root of time to the assumed horizons",
+      lending: "max LTV = the smaller of 1 − (1-in-100 fall over the days it takes to sell the cap through the exit) − 5% loss, and a volatility bound (SmartLTV form); the exit is assumed to refill once a day",
       open_interest_cap: "the position size the liquidation fee is priced to unwind; on Percolator, Sellable's matcher holds one maker's net position to it",
     },
   };

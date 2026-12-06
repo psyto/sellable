@@ -13,7 +13,7 @@ export type Pool = {
 };
 
 export const SOL = "So11111111111111111111111111111111111111112";
-export const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wGGkMDTVTEFhR";
+export const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 export const USDT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
 const DEEP_QUOTES = new Set([SOL, USDC, USDT]);
 

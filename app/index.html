@@ -50,6 +50,22 @@
   .stop { color: var(--bad); font-weight: 600; }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
   @media (width < 800px) { .cols { grid-template-columns: 1fr; } }
+  .board h2 { margin: 0; font-size: 18px; }
+  .board .scroll { overflow-x: auto; margin-top: 10px; }
+  .board table { font-size: 14px; min-width: 760px; }
+  .board th { color: var(--mute); font-weight: 500; font-size: 12.5px; }
+  .board td:first-child, .board th:first-child, .board td:nth-child(2), .board th:nth-child(2) { text-align: left; }
+  .board tbody tr { cursor: pointer; }
+  .board tbody tr:hover { background: var(--bg); }
+  .board .gap { color: var(--bad); font-weight: 600; }
+  .board .okv { color: var(--ok); font-weight: 600; }
+  .board .no { color: var(--mute); }
+  .trader { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 14px; }
+  .trader h3 { margin: 0 0 8px; font-size: 15px; }
+  .trader form { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .trader input { width: 130px; font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+  .trader ul { margin: 10px 0 0; padding-left: 20px; }
+
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
   td, th { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: right; }
   td:first-child, th:first-child { text-align: left; }
@@ -153,6 +169,15 @@
     </a>
   </header>
 
+  <section class="card board" id="board" hidden>
+    <h2>The long tail right now: what Solana's trending tokens can actually carry</h2>
+    <p id="boardsum" style="font-size:17px;margin:8px 0 4px"></p>
+    <p class="mute" id="boardnote">Solana's trending pools on CoinGecko, each token measured like a lookup: how much can be sold through Jupiter for at most 5% loss, and the perp leverage and loan-to-value that survive it, priced for $50K a side. Trading volume is not exit.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>token</th><th>trending pool</th><th>traded 24 h</th><th>pool depth</th><th>sellable at ≤5% loss</th><th>max leverage</th><th>max LTV</th></tr></thead>
+      <tbody id="boardrows"></tbody>
+    </table></div>
+  </section>
 
   <section class="card" id="result" hidden>
     <p class="verdict" id="verdict"></p>
@@ -165,8 +190,17 @@
       <div class="stat"><div class="k">liquidation fee</div><div class="v" id="fee"></div></div>
       <div class="stat"><div class="k">price cap / slot</div><div class="v" id="cap"></div></div>
       <div class="stat"><div class="k">crank at least every</div><div class="v" id="dt"></div></div>
+      <div class="stat"><div class="k">lending: max LTV</div><div class="v" id="ltv"></div></div>
     </div>
     <ul class="why" id="why"></ul>
+    <div class="trader" id="trader">
+      <h3>Before you take a position</h3>
+      <form id="tform">
+        <label>position $<input type="number" id="tsize" min="100" step="100" value="10000"></label>
+        <label>leverage <input type="number" id="tlev" min="1" max="50" step="0.1" value="3"></label>
+      </form>
+      <ul id="tout"></ul>
+    </div>
     <details class="init" id="initbox">
       <summary>Listing settings as JSON, for any venue and as Percolator <code>InitMarket</code> arguments</summary>
       <pre id="initjson"></pre>
@@ -217,6 +251,15 @@ const $ = (id) => document.getElementById(id);
 const pct = (bps) => `${(bps / 100).toFixed(2)}%`;
 const usd = (x) => x >= 1 ? `$${x.toLocaleString("en-US", { maximumFractionDigits: 2 })}` : `$${x.toPrecision(4)}`;
 const money = (x) => `$${Math.round(x).toLocaleString("en-US")}`;
+// Limits are shown rounded down, so the number on screen is always allowed.
+const levx = (x) => `${(Math.floor(x * 10 + 1e-9) / 10).toFixed(1)}x`;
+const STOPS = {
+  "mint-authority": "the mint authority is live",
+  "freeze-authority": "the freeze authority is live",
+  holders: "the top 10 holders own more than half (CoinGecko counts pools and locks as holders)",
+  thin: "less than $10K can be sold within 5% loss",
+  "no-pool": "no pool deeper than $100K",
+};
 let current = null;
 let lastQ = "useless-peak";
 // Static copy (GitHub Pages, no server): the recorded USELESS case and the recorded devnet run only.
@@ -224,13 +267,13 @@ let STATIC = false;
 // No devnet behind this page (static or public server): the devnet panel shows the recorded run.
 let RECORDED = false;
 
-async function lookup(q, fresh = false) {
+async function lookup(q, fresh = false, fromBoard = false) {
   lastQ = q;
   $("status").textContent = q === "useless-peak" ? "Loading the recorded case…" : "Fetching pools and 7 days of 5-minute bars from CoinGecko, and measuring the exit on Jupiter (about 15 s)…";
   $("open").disabled = true;
   if (STATIC && q !== "useless-peak") { $("status").textContent = "Looking up today's tokens needs the local server and a CoinGecko key (see the README)."; return; }
   try {
-    const r = await fetch(STATIC ? `static/peak-${$("oi").value}.json` : `api/token?q=${encodeURIComponent(q)}&oi=${$("oi").value}${fresh ? "&fresh=1" : ""}`);
+    const r = await fetch(STATIC ? `static/peak-${$("oi").value}.json` : `api/token?q=${encodeURIComponent(q)}&oi=${$("oi").value}${fresh ? "&fresh=1" : ""}${fromBoard ? "&board=1" : ""}`);
     const v = await r.json();
     if (!r.ok) throw new Error(v.error);
     current = v;
@@ -249,15 +292,17 @@ function render(v) {
   $("price").textContent = usd(v.meta.priceUsd);
   $("verdict").replaceChildren(...(p.stop
     ? [`No perp market for ${v.meta.symbol}.`]
-    : [`${v.meta.symbol} can carry `, Object.assign(document.createElement("span"), { className: "lev", textContent: `${p.maxLeverage.toFixed(1)}x` }), ` with ${money(p.oiCapUsd)} of open interest a side.`]));
+    : [`${v.meta.symbol} can carry `, Object.assign(document.createElement("span"), { className: "lev", textContent: levx(p.maxLeverage) }), ` with ${money(p.oiCapUsd)} of open interest a side.`]));
   $("stopline").hidden = !p.stop;
-  $("stopline").textContent = p.stop ? `No market: ${{ "mint-authority": "the mint authority is live", "freeze-authority": "the freeze authority is live", holders: v.meta.top10Share == null ? "CoinGecko has no holder data for it" : "the top 10 holders own more than half", thin: "less than $10K can be sold within 5% impact" }[p.stop]}` : "";
-  $("lev").textContent = p.stop ? "–" : `${p.maxLeverage.toFixed(1)}x`;
+  $("stopline").textContent = p.stop ? `No market: ${p.stop === "holders" && v.meta.top10Share == null ? "CoinGecko has no holder data for it" : STOPS[p.stop]}` : "";
+  $("lev").textContent = p.stop ? "–" : levx(p.maxLeverage);
   $("mm").textContent = pct(p.maintenanceMarginBps);
   $("im").textContent = pct(p.initialMarginBps);
   $("fee").textContent = pct(p.liquidationFeeBps);
   $("cap").textContent = `${p.maxPriceMoveBpsPerSlot} bps`;
   $("dt").textContent = v.dt ? `${v.dt} slots` : "–";
+  const l = v.lending;
+  $("ltv").textContent = l.stop ? "–" : `${(Math.floor(l.ltv * 1000) / 10).toFixed(1)}%`;
   const why = [
     p.exit.router != null
       ? `Exit: ${money(p.exit.width)} of ${v.meta.symbol} can be sold right now through Jupiter for at most 5% average loss (estimates from CoinGecko: pools ${money(p.exit.reserves)}, trading ${p.exit.trades ? money(p.exit.trades) : "n/a"}).`
@@ -266,6 +311,9 @@ function render(v) {
     `Maintenance margin: the 1-in-100 daily fall of 33 listed Solana tokens (the same set for every token), scaled to ${p.liquidationHours} h (${(v.why.crashOverLiquidation * 100).toFixed(2)}%) plus the fee.`,
     `Initial margin adds the same daily fall scaled to the 1 h oracle delay (${(v.why.crashOverDelay * 100).toFixed(2)}%).`,
     `Percolator refuses a market whose price can move past maintenance margin between two cranks: cap × interval + fee must stay under it, so the market must be cranked every ${v.dt} slots (${(v.dt * 0.4).toFixed(0)} s).`,
+    l.stop
+      ? `Lending: no loans against it, for the same reason.`
+      : `Lending: a market taking up to ${money(p.oiCapUsd)} of it as collateral needs ${l.days.toFixed(1)} days to sell that through the exit; the 1-in-100 fall over that time is ${(l.crash * 100).toFixed(1)}%, so loans up to ${(l.ltv * 100).toFixed(1)}% of its value (the smaller of that bound and a volatility bound, less the 5% loss of selling).`,
   ];
   $("why").replaceChildren(...why.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
   $("initbox").hidden = !v.initMarket;
@@ -280,9 +328,87 @@ function render(v) {
     ["liquidation fees − cost of the exit", "−$77,780", "+$30,507"],
   ];
   for (const r of rows) $("cmp").append(Object.assign(document.createElement("tr"), { innerHTML: r.map((c) => `<td>${c}</td>`).join("") }));
+  trader();
   $("open").disabled = !!p.stop || !v.dt || !devnetReady;
   if (!RECORDED) $("steps").replaceChildren();
 }
+
+// Before you take a position: what selling it through the exit costs, when the leverage gets it
+// liquidated, and what it would borrow. Same exit and formulas as the settings (engine/model.ts).
+function trader() {
+  const v = current;
+  if (!v) return;
+  const p = v.perp, l = v.lending, sym = v.meta.symbol;
+  const x = Math.max(0, Number($("tsize").value) || 0);
+  const lev = Math.max(1, Number($("tlev").value) || 1);
+  const L = 0.05, r = (p.exit.width * (1 - L)) / L;
+  const cost = r > 0 ? x / (r + x) : 1;
+  const mm = p.maintenanceMarginBps / 10_000;
+  const maxLev = Math.floor(p.maxLeverage * 10 + 1e-9) / 10;
+  const out = [`Unwinding ${money(x)} of ${sym} in one go right now: about ${(cost * 100).toFixed(1)}% (${money(x * cost)}) of price impact. An estimate: the exit is measured at 5% loss on Jupiter and extended along a constant-product curve, like the liquidation fee. A venue's liquidation fee (${pct(p.liquidationFeeBps)} with Sellable's settings) is charged on top.`];
+  if (p.stop) out.push(`No perp: Sellable would not list ${sym} (${STOPS[p.stop]}).`);
+  else if (lev > maxLev + 1e-9) out.push(`${lev}x is more than ${sym} can carry (${levx(p.maxLeverage)}): a venue using Sellable's settings refuses it.`);
+  else out.push(`A long at ${lev}x with Sellable's maintenance margin (${pct(p.maintenanceMarginBps)}) reaches liquidation after roughly a ${((1 / lev - mm) * 100).toFixed(1)}% fall from entry (1/leverage − maintenance margin; funding and fees left out). At 20x with 2.5%, a 2.5% fall does.`);
+  const priced = Math.min(x, p.oiCapUsd);
+  const ltvShown = Math.floor(l.ltv * 1000) / 1000;
+  out.push(l.stop
+    ? `As collateral: no loan.`
+    : `As collateral: up to ${money(priced * ltvShown)} can be borrowed against ${money(priced)} of it (${(ltvShown * 100).toFixed(1)}% LTV, priced for a market that takes up to ${money(p.oiCapUsd)} of it${x > p.oiCapUsd ? "; more than that is not priced here" : ""}).`);
+  $("tout").replaceChildren(...out.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
+}
+$("tform").addEventListener("input", trader);
+$("tform").addEventListener("submit", (e) => e.preventDefault());
+
+async function loadBoard() {
+  let d;
+  try { const r = await fetch(STATIC ? "static/board.json" : "api/board"); d = r.ok && (await r.json()); } catch {}
+  // Keep checking: every 15 s while a refresh runs, every 5 minutes otherwise (never on the static copy).
+  if (!STATIC) setTimeout(loadBoard, d?.refreshing ? 15_000 : d ? 300_000 : 60_000);
+  if (!d || !d.rows?.length) return;
+  $("board").hidden = false;
+  const k = (x) => x == null ? "–" : x >= 1e6 ? `$${(x / 1e6).toFixed(2)}M` : `$${Math.round(x / 1e3)}K`;
+  $("boardrows").replaceChildren(...d.rows.map((b) => {
+    const tr = document.createElement("tr");
+    const verdict = b.error ? `not measured: ${b.error}` : b.stop ? `no market: ${STOPS_SHORT[b.stop] ?? b.stop}` : null;
+    const cells = [
+      `<b>${esc(b.symbol)}</b>`,
+      `<span class="mute">${esc(b.poolName)} · ${esc(b.dex)}</span>`,
+      k(b.volume24hUsd),
+      k(b.poolReserveUsd),
+      b.exitUsd == null ? "–" : `<span class="${b.exitUsd < 50_000 ? "gap" : "okv"}">${k(b.exitUsd)}</span>`,
+    ];
+    tr.innerHTML = cells.map((c) => `<td>${c}</td>`).join("") + (verdict
+      ? `<td colspan="2" class="no">${esc(verdict)}</td>`
+      : `<td class="okv">${levx(b.maxLeverage)}</td><td class="okv">${(Math.floor(b.ltv * 1000) / 10).toFixed(1)}%</td>`);
+    // Only measured tokens open: their inputs are cached; the others would only fail again.
+    if (!STATIC && b.opens_without_lookup) {
+      tr.title = `Open ${b.symbol}'s settings`;
+      tr.addEventListener("click", () => { $("oi").value = String(d.open_interest_cap_usd); $("q").value = b.mint; lookup(b.mint, false, true); $("result").scrollIntoView({ behavior: "smooth" }); });
+    } else tr.style.cursor = "default";
+    return tr;
+  }));
+  const measured = d.rows.filter((b) => !b.error);
+  const listed = measured.filter((b) => !b.stop);
+  const traded = measured.reduce((a, b) => a + b.volume24hUsd, 0);
+  const withExit = measured.filter((b) => b.exitUsd != null);
+  const sellable = withExit.reduce((a, b) => a + b.exitUsd, 0);
+  $("boardsum").replaceChildren(
+    Object.assign(document.createElement("b"), { textContent: `${measured.length - listed.length} of ${measured.length}` }),
+    ` trending tokens get no market at all. Their ${measured.length} trending pools traded `,
+    Object.assign(document.createElement("b"), { textContent: k(traded) }),
+    ` in 24 h; the ${withExit.length} tokens with a measured exit can be sold, each on its own, for `,
+    Object.assign(document.createElement("b"), { className: "gap", textContent: k(sellable) }),
+    ` in all at most 5% loss.`,
+  );
+  const at = d.as_of_utc ? new Date(d.as_of_utc).toISOString().slice(0, 16).replace("T", " ") + " UTC" : null;
+  $("boardnote").textContent = `Solana's trending pools on CoinGecko, each token measured like a lookup: how much can be sold through Jupiter for at most 5% loss, and the perp leverage and loan-to-value that survive it, priced for ${money(d.open_interest_cap_usd)} a side. Trading volume is not exit. ` +
+    (at ? `As of ${at}; measured every hour.` : `Measuring now: ${d.rows.length} so far.`) +
+    (d.refreshing && at ? ` Remeasuring now (${d.measured_so_far} done).` : "") +
+    (d.error ? ` The last refresh failed (${d.error}); this is the board before it.` : "") +
+    (STATIC ? " A snapshot; the live board is at sellable-perps.fly.dev." : " Click a measured token for its settings (paste any mint above for a fresh lookup).");
+}
+const STOPS_SHORT = { "mint-authority": "mint authority live", "freeze-authority": "freeze authority live", holders: "top 10 hold over half", thin: "under $10K sellable", "no-pool": "no pool over $100K" };
+const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 let devnetReady = false;
 async function devnet() {
@@ -521,7 +647,7 @@ $("proof").addEventListener("click", (e) => {
   $("stage").scrollIntoView({ behavior: reduce.matches ? "auto" : "smooth", block: "start" });
   if ($("play").textContent !== "Pause") $("play").click();
 });
-devnet().then(() => lookup("useless-peak"));
+devnet().then(() => { lookup("useless-peak"); loadBoard(); });
 </script>
 </body>
 </html>

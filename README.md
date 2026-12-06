@@ -17,6 +17,8 @@ unwinding costs.
 opens a market on [Percolator](https://github.com/aeyakovenko/percolator-prog). One API call gives
 the listing settings for a token (initial and maintenance margin, liquidation fee, open-interest cap,
 price cap) and the reasons behind them; for Percolator, the same comes as `InitMarket` arguments.
+The same exit gives a lending market its loan-to-value, and shows a trader what a position
+costs to unwind before taking it.
 
 Sellable sets those numbers token by token, from data:
 
@@ -45,6 +47,26 @@ markets runs only locally; a copy without a server: https://psyto.github.io/sell
 > Built for the Solana Foundation **Perps and Prediction Markets** hackathon (Dec 2026). The exit
 > and crash model is shared with a lending version for the CoinGecko × Superteam **Long Tail**
 > hackathon; everything in this repository was written from 2 Dec 2026 (the first commit). Unaudited. Devnet only.
+
+## The long tail right now
+
+![The long-tail board: Solana's 30 trending tokens on CoinGecko; 21 of them get no market (no pool over $100K, mint authority live, top 10 holders over half, or under $10K sellable); for the rest, how much can be sold at 5% loss, the max leverage and the max loan-to-value](docs/img/board.png)
+
+**The long-tail board** (top of the live screen, `GET /api/board`): every hour Sellable takes
+Solana's trending pools from CoinGecko and measures each token like a lookup, priced for $50K a
+side: how much can be sold through Jupiter for at most 5% loss, the perp leverage and the
+loan-to-value that survive it, or why there is no market. On 6 Dec 2026, 21 of the 30 trending
+tokens got no market at all; 10 of those have no pool deeper than $100K, yet one of them
+traded $2.4M in a day through the pool it has. Trading volume is not exit. A measured token on
+the board opens in one click from the same cache, without a new lookup, while the board shows it.
+
+<img src="docs/img/token.png" width="640" alt="WIF's settings for $50K a side: 4.4x (shown rounded down), maintenance margin 17.96%, liquidation fee 3.06%, lending max LTV 78.5%, each with its reason; and 'Before you take a position': unwinding $10,000 in one go costs about 0.6% of price impact, a long at 3x reaches liquidation after roughly a 15.4% fall, up to $7,850 can be borrowed against it">
+
+**For lenders and traders, from the same exit**: next to the perp settings, the max
+loan-to-value for a lending market that takes up to the cap as collateral (the 1-in-100 fall over
+the days it takes to sell the cap through the exit, and a volatility bound in the SmartLTV form,
+less the 5% loss of selling). And **before you take a position**: what selling it through the
+exit costs right now, the fall that starts liquidation at your leverage, and what it would borrow.
 
 **How it fits together**: the model runs off-chain and hands Percolator its `InitMarket` arguments; on-chain, Sellable's matcher (a Solana program Percolator calls on every fill against the maker) holds the maker to the open-interest cap, and the keeper moves that cap as the exit changes. Every number is checked by replaying real crashes through Percolator's compiled program in LiteSVM.
 
@@ -176,6 +198,7 @@ rerun them: [`percolator/README.md`](percolator/README.md).
 | devnet: open a market with the settings and trade on it | [`percolator/devnet/`](percolator/devnet/) |
 | matcher: holds the maker to the open-interest cap on-chain | [`percolator/matcher/`](percolator/matcher/), [`percolator/sellable_matcher_cap.rs`](percolator/sellable_matcher_cap.rs) |
 | keeper: moves the cap as the exit changes | [`engine/keeper.ts`](engine/keeper.ts): `node --env-file=.env engine/keeper.ts <devnet state dir> <mint> --every 60` |
+| the long-tail board: trending tokens measured every hour | [`engine/board.ts`](engine/board.ts), `GET /api/board` in [`app/server.ts`](app/server.ts) |
 | screen | [`app/`](app/) |
 
 ## How CoinGecko's API is used
@@ -187,6 +210,7 @@ rerun them: [`percolator/README.md`](percolator/README.md).
 | past pool depth (liquidity events are not tracked for Solana) | `/onchain/networks/solana/pools/{pool}/trades/range` (Analyst), rebuilt into depth by `impliedTokenSideUsd` |
 | mint / freeze authority, top-10 holders' share | `/onchain/networks/solana/tokens/{address}/info` |
 | the comparison cohort | pool daily bars, free GeckoTerminal API |
+| the long-tail board: what is trending | `/onchain/networks/solana/trending_pools` (2 pages, every hour), then each token as above |
 
 **Past pool depth.** CoinGecko has no liquidity-event history for Solana pools, so Sellable
 rebuilds a constant-product pool's depth from its trades: between two consecutive trades in the
@@ -204,6 +228,9 @@ $5.2M: its LPs did not leave; the price fell through a pool of about the same de
 - One long per market in the replay: after the first liquidation Percolator takes no new
   positions on the asset until the opposite side has drained (auto-deleveraging).
 - Funding and the maker's own margin are not modelled.
+- The board shows each token's trending pool (its volume and depth), not all of its pools; the
+  exit and the settings use all of them. Lending LTV assumes the exit refills once a day while a
+  lender sells the cap.
 - The matcher holds one maker's net position to the cap, not the whole market: two traders can
   still trade each other directly, another maker can bind a looser matcher, and takers on both
   sides can grow each side's open interest while the maker stays near flat. Liquidation and auto-deleveraging

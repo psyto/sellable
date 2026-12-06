@@ -15,10 +15,11 @@ import type { Bar, Inputs, Pool } from "./model.ts";
 
 const BASE = "https://pro-api.coingecko.com/api/v3/onchain";
 
-async function get(path: string): Promise<any> {
+export async function get(path: string, signal?: AbortSignal): Promise<any> {
   const key = process.env.COINGECKO_API_KEY;
   if (!key) throw new Error("COINGECKO_API_KEY is not set (node --env-file=.env ...)");
-  const res = await fetch(BASE + path, { headers: { "x-cg-pro-api-key": key }, signal: AbortSignal.timeout(20_000) });
+  const timeout = AbortSignal.timeout(20_000);
+  const res = await fetch(BASE + path, { headers: { "x-cg-pro-api-key": key }, signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
   if (!res.ok) throw new Error(`CoinGecko ${res.status} on ${path.split("?")[0]}`);
   return res.json();
 }
@@ -34,10 +35,11 @@ export type TokenMeta = {
   mainPool: string;
 };
 
-export async function liveInputs(address: string): Promise<{ meta: TokenMeta; inputs: Inputs }> {
+/** `signal` cancels the lookup: every request after it is aborted. */
+export async function liveInputs(address: string, signal?: AbortSignal): Promise<{ meta: TokenMeta; inputs: Inputs }> {
   const [info, poolsJson] = await Promise.all([
-    get(`/networks/solana/tokens/${address}/info`),
-    get(`/networks/solana/tokens/${address}/pools?page=1`),
+    get(`/networks/solana/tokens/${address}/info`, signal),
+    get(`/networks/solana/tokens/${address}/pools?page=1`, signal),
   ]);
   const a = info.data.attributes;
   const pools: Pool[] = poolsJson.data
@@ -64,7 +66,7 @@ export async function liveInputs(address: string): Promise<{ meta: TokenMeta; in
   for (let before = now; before > from; before -= 1000 * 300) {
     const d = await get(
       `/networks/solana/pools/${main}/ohlcv/minute?aggregate=5&limit=1000&before_timestamp=${before}&currency=usd&token=${side}`
-    );
+    , signal);
     const list: Bar[] = d.data.attributes.ohlcv_list;
     for (const r of list) if (r[0] > from) rows.set(r[0], r);
     if (list.length < 1000) break;
@@ -72,7 +74,7 @@ export async function liveInputs(address: string): Promise<{ meta: TokenMeta; in
   const bars5m = [...rows.values()].sort((x, y) => x[0] - y[0]);
   if (bars5m.length < 12) throw new Error("fewer than an hour of 5-minute bars");
 
-  const routerExit = await routerExitUsd(address, Number(a.decimals), bars5m.at(-1)![4]);
+  const routerExit = await routerExitUsd(address, Number(a.decimals), bars5m.at(-1)![4], 0.05, 5, signal);
   const symbol = String(a.symbol).replace(/^\$/, "").toUpperCase();
   const cohort = [...readCohort("data/raw", [symbol]).values()];
   const top10 = a.holders?.distribution_percentage?.top_10;
