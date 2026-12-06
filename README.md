@@ -33,6 +33,8 @@ Sellable sets those numbers token by token, from data:
 | initial margin | maintenance plus the crash over the oracle delay (max leverage = 1 / initial) |
 | price cap per slot, crank interval | the largest pair that Percolator's solvency envelope accepts |
 
+**Videos**: [pitch and demo, 3 min](https://youtu.be/XiDYtsDNepM) · [how it works, 2 min](https://youtu.be/HEfOUOhIL14) (the model, the Percolator replay, the matcher and the keeper, on real code and output).
+
 **Try it: https://sellable-perps.fly.dev** — paste any Solana mint for its settings today (about
 15 s), play the USELESS crash, see the devnet run with every transaction. The same settings as
 JSON: `https://sellable-perps.fly.dev/api/settings?mint=<mint>&oi=250000`. (Opening new devnet
