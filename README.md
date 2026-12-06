@@ -44,9 +44,11 @@ Sellable sets those numbers token by token, from data:
 JSON: `https://sellable-perps.fly.dev/api/settings?mint=<mint>&oi=250000`. (Opening new devnet
 markets runs only locally; a copy without a server: https://psyto.github.io/sellable/.)
 
-> Built for the Solana Foundation **Perps and Prediction Markets** hackathon (Dec 2026). The exit
-> and crash model is shared with a lending version for the CoinGecko × Superteam **Long Tail**
-> hackathon; everything in this repository was written from 2 Dec 2026 (the first commit). Unaudited. Devnet only.
+> Built for the Solana Foundation **Perps and Prediction Markets** hackathon (Dec 2026), and entered
+> in the CoinGecko × Superteam **Long Tail** hackathon (Trading & Financial Markets), where the
+> long-tail board, the lending loan-to-value and the position check are the focus. Everything in
+> this repository was written from 2 Dec 2026 (the first commit), inside Long Tail's 1–15 Dec
+> window. Unaudited. Devnet only.
 
 ## The long tail right now
 
@@ -223,6 +225,22 @@ same direction, the log of the average price moves by `-(tokens added) / B`, whi
 pool's token side `B`. Checked against the main USELESS pool on Raydium: $2.566M rebuilt from 15
 minutes of trades, $2.569M published. Through the 45% fall that pool stayed between $4.7M and
 $5.2M: its LPs did not leave; the price fell through a pool of about the same depth.
+
+## How Solana is used
+
+- **Solana's onchain data is the input.** The market data all comes from Solana: the token's pools,
+  trades and bars on Solana DEXes (CoinGecko's onchain API, network `solana`), its mint and freeze
+  authority and holders, and the exit measured with Jupiter's router quotes on Solana mainnet.
+- **The output is a Solana program's arguments.** The settings come as Percolator's `InitMarket`
+  arguments. Percolator at `121d73ae` runs on devnet as `6UaTUmG5krhPrBpNDKbkEXQvqAcMmuW9UPQ8pyAHFCbC`,
+  and a market opened with USELESS's peak settings takes a 3.7x long and refuses a 20x one.
+- **Sellable's own program enforces the cap.** The matcher ([`percolator/matcher/`](percolator/matcher/),
+  devnet `GVvCvEfKMQ1ioX4thTwAPPgXFNwFMv2ng9ycVEUjCr71`) is called by Percolator on every fill against
+  the maker, and refuses fills past the open-interest cap (`0x5e11`) or on a stale cap (`0x5e12`).
+- **The keeper writes to it on-chain.** [`engine/keeper.ts`](engine/keeper.ts) re-measures the exit
+  and sends the new cap as a transaction. Every devnet signature:
+  [`percolator/devnet/useless_peak_record.json`](percolator/devnet/useless_peak_record.json).
+- **The replays run Percolator's compiled program** (the same commit as on devnet) in LiteSVM.
 
 ## Known limits
 

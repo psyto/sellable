@@ -40,6 +40,7 @@
   .token { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
   .token b { font-size: 20px; }
   .mute { color: var(--mute); }
+  .attr { color: var(--mute); font-size: 12px; margin: 8px 0 0; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 14px; }
   .stat { border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
   .stat .v { font-size: 26px; font-variant-numeric: tabular-nums; font-weight: 600; }
@@ -177,6 +178,7 @@
       <thead><tr><th>token</th><th>trending pool</th><th>traded 24 h</th><th>pool depth</th><th>sellable at ≤5% loss</th><th>max leverage</th><th>max LTV</th></tr></thead>
       <tbody id="boardrows"></tbody>
     </table></div>
+    <p class="attr">Trending pools, volume and depth: on-chain data provided by <a href="https://www.geckoterminal.com?utm_source=sellable&amp;utm_medium=referral" target="_blank" rel="noopener">GeckoTerminal</a>, powered by <a href="https://www.coingecko.com/en/api/?utm_source=sellable&amp;utm_medium=referral" target="_blank" rel="noopener">CoinGecko API</a>. Sellable amounts: Jupiter quotes.</p>
   </section>
 
   <section class="card" id="result" hidden>
@@ -193,6 +195,7 @@
       <div class="stat"><div class="k">lending: max LTV</div><div class="v" id="ltv"></div></div>
     </div>
     <ul class="why" id="why"></ul>
+    <p class="attr">Pools, price bars and holders: on-chain data provided by <a href="https://www.geckoterminal.com?utm_source=sellable&amp;utm_medium=referral" target="_blank" rel="noopener">GeckoTerminal</a>, powered by <a href="https://www.coingecko.com/en/api/?utm_source=sellable&amp;utm_medium=referral" target="_blank" rel="noopener">CoinGecko API</a>. Exit: Jupiter quotes for today's lookups; for the recorded USELESS case, estimated from its pools and trades. Crash base rate: daily bars of 33 Solana tokens from <a href="https://www.geckoterminal.com?utm_source=sellable&amp;utm_medium=referral" target="_blank" rel="noopener">GeckoTerminal</a>.</p>
     <div class="trader" id="trader">
       <h3>Before you take a position</h3>
       <form id="tform">
@@ -223,6 +226,7 @@
     </svg>
     <div class="legend"><span><i style="background:#f2b84b"></i>USELESS (5-minute closes)</span><span><i style="background:var(--c20)"></i>a 20x long liquidated</span><span><i style="background:var(--cs)"></i>a Sellable long liquidated</span><span>Each figure is one $100K long, opened on the hour; it empties as it is liquidated.</span><span>Running fees: each long's recorded fees, spread over its closes by size.</span></div>
     <div class="lanes" id="lanes"></div>
+    <p class="attr">USELESS price and pools: on-chain data provided by <a href="https://www.geckoterminal.com?utm_source=sellable&amp;utm_medium=referral" target="_blank" rel="noopener">GeckoTerminal</a>, powered by <a href="https://www.coingecko.com/en/api/?utm_source=sellable&amp;utm_medium=referral" target="_blank" rel="noopener">CoinGecko API</a>.</p>
     <div class="finale" id="finale" hidden>
       <span>Sellable's settings for USELESS at its peak: 3.7x, maintenance margin 22.70%.</span>
       <button type="button" class="primary" id="toDevnet">See it on devnet ↓</button>
