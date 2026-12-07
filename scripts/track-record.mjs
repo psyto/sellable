@@ -6,10 +6,11 @@
 // result as JSON: tokens given no market against tokens given one, and, for the latter, how many
 // fell further than a loan at the max loan-to-value could stand.
 //
-// Usage: node [--env-file=.env] scripts/track-record.mjs <boards dir> <out.json>
+// Usage: node [--env-file=.env] scripts/track-record.mjs <boards dir> <out.json> [previous.json]
+// With a previous result, a token whose windows have all closed is taken from it, not fetched again.
 // Without COINGECKO_API_KEY it uses the free API (about 2.5 s a token).
 
-import { readdirSync, readFileSync, writeFileSync, renameSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 
 const KEY = process.env.COINGECKO_API_KEY;
@@ -44,7 +45,7 @@ async function get(path) {
   throw new Error(`gave up after 6 tries: ${path}`);
 }
 
-const [dir, out] = process.argv.slice(2);
+const [dir, out, previousPath] = process.argv.slice(2);
 if (!dir || !out) throw new Error("usage: track-record.mjs <boards dir> <out.json>");
 
 // Each token at its first appearance, with the verdict it got then: "market", the reason it got
@@ -69,9 +70,27 @@ for (const b of boards) {
 // trades has no bar and the price carries forward; a window with no trades at all is not counted.
 const now = Date.now() / 1000;
 const tokens = [];
+// A token measured over every window last time (or found unmeasurable once all were due) keeps
+// that result: its bars do not change after the fact.
+const previous = new Map();
+if (previousPath && existsSync(previousPath)) {
+  try {
+    for (const t of JSON.parse(readFileSync(previousPath, "utf8")).tokens ?? []) {
+      const closed = now >= Math.floor(Date.parse(t.t0) / 1000 / 3600) * 3600 + (HOURS.at(-1) + 1) * 3600;
+      if (closed && (HOURS.every((h) => t[`fall${h}h`] != null || t[`none${h}h`]) || t.unavailable)) previous.set(t.mint, t);
+    }
+  } catch {}
+}
+let reused = 0;
 for (const t of first.values()) {
   if (t.verdict === "unmeasured") continue;
   const hour0 = Math.floor(t.t0 / 3600) * 3600;
+  const prev = previous.get(t.mint);
+  if (prev && Date.parse(prev.t0) / 1000 === t.t0 && prev.verdict === t.verdict) {
+    tokens.push({ ...prev, t0: t.t0, pool: t.pool });
+    reused++;
+    continue;
+  }
   const row = { ...t, unavailable: null };
   tokens.push(row);
   const due = HOURS.filter((h) => now >= hour0 + (h + 1) * 3600);
@@ -161,4 +180,5 @@ const result = {
 };
 writeFileSync(`${out}.tmp`, JSON.stringify(result, null, 1));
 renameSync(`${out}.tmp`, out);
+console.log(`${tokens.length} tokens, ${reused} from the previous result`);
 console.log(JSON.stringify(result.horizons["24h"], null, 1));
