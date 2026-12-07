@@ -61,6 +61,8 @@
   .board .gap { color: var(--bad); font-weight: 600; }
   .board .okv { color: var(--ok); font-weight: 600; }
   .board .no { color: var(--mute); }
+  .band { margin: 8px 0 4px; padding: 8px 12px; border-radius: 8px; background: var(--bg); font-size: 14.5px; }
+  .band a { color: inherit; }
   .track h2 { margin: 0; font-size: 18px; }
   .track .seg { display: inline-flex; gap: 4px; margin: 10px 0 4px; }
   .track .seg button { padding: 4px 11px; border-radius: 999px; font-size: 13px; }
@@ -189,6 +191,7 @@
   <section class="card board" id="board" hidden>
     <h2>The long tail right now: what Solana's trending tokens can actually carry</h2>
     <p id="boardsum" style="font-size:17px;margin:8px 0 4px"></p>
+    <p class="band" id="trackband" hidden></p>
     <p class="mute" id="boardnote">Solana's trending pools on CoinGecko, each token measured like a lookup: how much can be sold through Jupiter for at most 5% loss, and the perp leverage and loan-to-value that survive it, priced for $50K a side. Trading volume is not exit.</p>
     <div class="scroll"><table>
       <thead><tr><th>token</th><th>trending pool</th><th>traded 24 h</th><th>pool depth</th><th>sellable at ≤5% loss</th><th>max leverage</th><th>max LTV</th></tr></thead>
@@ -446,12 +449,13 @@ const TRACK_COLS = [["market", "given a market"], ["no-pool", "no pool over $100
 let track = null;
 let trackH = "24h";
 async function loadTrack() {
-  try { const r = await fetch(TRACK_URL, { cache: "no-cache" }); track = r.ok ? await r.json() : null; } catch { track = null; }
+  try { const r = await fetch(STATIC ? TRACK_URL : "api/track", { cache: "no-cache" }); track = r.ok ? await r.json() : null; } catch { track = null; }
   // Only a well-formed record is shown; anything else leaves the section hidden.
   const ok = (g) => g && typeof g.measured === "number" && g.unavailable && typeof g.unavailable === "object";
   const okH = (H) => H && ok(H.market) && ok(H.noMarket) && H.byReason && typeof H.byReason === "object";
   if (!track || !okH(track.horizons?.["24h"]) || !okH(track.horizons?.["72h"]) || !Array.isArray(track.tokens) || typeof track.generated_utc !== "string") { track = null; return; }
   // Show the 72 h window once it has enough tokens to say something.
+  drawBand();
   if (trackH === "24h" && track.horizons["72h"].market.measured + track.horizons["72h"].noMarket.measured >= 60) setTrackH("72h");
   else drawTrack();
 }
@@ -461,6 +465,31 @@ function setTrackH(h) {
   drawTrack();
 }
 for (const b of $("track").querySelectorAll(".seg button")) b.addEventListener("click", () => setTrackH(b.dataset.h));
+// One line above the board: the record so far, with what could not be measured beside it (a pool
+// that died has no bars, and leaving it out silently would flatter the no-market side).
+function drawBand() {
+  const H = track.horizons["72h"].market.measured + track.horizons["72h"].noMarket.measured >= 60 ? track.horizons["72h"] : track.horizons["24h"];
+  const key = H === track.horizons["72h"] ? 72 : 24;
+  const n = H.market.measured + H.noMarket.measured;
+  const miss = (g) => Object.values(g.unavailable).reduce((a, b) => a + b, 0);
+  const pct = (x) => x == null ? "–" : `${x < 0 ? "−" : "+"}${Math.abs(x * 100).toFixed(0)}%`;
+  const band = $("trackband");
+  band.hidden = false;
+  if (n < 10) {
+    band.textContent = `Track record: ${H.market.judged + H.noMarket.judged} tokens judged since ${String(track.first_board_utc ?? "").slice(0, 10)}; ${n} measured ${key} h on so far. Results show from 10.`;
+    return;
+  }
+  const nm = miss(H.noMarket), m = miss(H.market);
+  band.replaceChildren(
+    `Track record, ${key} h after the verdict: tokens given no market fell a median `,
+    Object.assign(document.createElement("b"), { className: "gap", textContent: pct(H.noMarket.medianFall) }),
+    ` at their lowest (${H.noMarket.measured} measured${nm ? `, ${nm} not measurable` : ""}); tokens given a market, `,
+    Object.assign(document.createElement("b"), { className: "okv", textContent: pct(H.market.medianFall) }),
+    ` (${H.market.measured} measured${m ? `, ${m} not measurable` : ""}). `,
+    Object.assign(document.createElement("a"), { href: "#track", textContent: "Each token below" }),
+    ".",
+  );
+}
 function drawTrack() {
   const H = track.horizons[trackH];
   const n = H.market.measured + H.noMarket.measured;
@@ -477,12 +506,12 @@ function drawTrack() {
   const key = trackH === "24h" ? 24 : 72;
   const fallK = `fall${key}h`, endK = `end${key}h`;
   const pctv = (x) => x == null || !Number.isFinite(x) ? "–" : `${x <= -0.0005 ? "−" : x >= 0.0005 ? "+" : ""}${Math.abs(x * 100).toFixed(0)}%`;
-  const np = H.byReason["no-pool"] ?? { measured: 0, fellHalf: 0 };
+  const np = H.byReason["no-pool"] ?? { measured: 0, fellHalf: 0, unavailable: {} };
   const sum = $("tracksum");
   sum.replaceChildren(
     `Of the ${np.measured} tokens the board found no pool over $100K for, `,
     Object.assign(document.createElement("b"), { className: "gap", textContent: `${np.fellHalf} traded at half their price or less` }),
-    ` at some point in the next ${key} hours. Of the ${H.market.measured} it gave a market, `,
+    ` at some point in the next ${key} hours${(() => { const x = Object.values(np.unavailable ?? {}).reduce((a, b) => a + b, 0); return x ? ` (${x} more could not be measured)` : ""; })()}. Of the ${H.market.measured} it gave a market, `,
     Object.assign(document.createElement("b"), { className: "okv", textContent: H.market.fellHalf ? `${H.market.fellHalf} did` : "none did" }),
     H.loansMeasured ? `, and ${H.loansUnderwater === 0 ? "none" : H.loansUnderwater} fell past the price at which a loan at its max loan-to-value would be underwater.` : ".",
   );
@@ -502,7 +531,8 @@ function drawTrack() {
     const s = (k === "market" ? H.market : H.byReason[k]) ?? { measured: 0, medianFall: null };
     const cx = left + cw * i + cw / 2;
     g.push(el("text", { class: "lbl", x: cx, y: top - 22, "text-anchor": "middle" }, label));
-    g.push(el("text", { x: cx, y: top - 7, "text-anchor": "middle" }, `${s.measured} token${s.measured === 1 ? "" : "s"} · median ${pctv(s.medianFall)}`));
+    const miss = Object.values(s.unavailable ?? {}).reduce((a, b) => a + b, 0);
+    g.push(el("text", { x: cx, y: top - 7, "text-anchor": "middle" }, `${s.measured} token${s.measured === 1 ? "" : "s"} · median ${pctv(s.medianFall)}${miss ? ` · ${miss} not measurable` : ""}`));
     const pts = track.tokens.filter((t) => (k === "market" ? t.verdict === "market" : t.verdict === k) && t[fallK] != null).sort((a, b) => b[fallK] - a[fallK]);
     // Dots that would overlap step sideways, alternating, so every token stays visible.
     const placed = [];
