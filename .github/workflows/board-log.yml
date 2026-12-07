@@ -1,0 +1,47 @@
+# Keeps every hourly long-tail board from the live screen, so that its verdicts can be checked
+# against what happened next. Appends each new board (one JSON line) to boards/<UTC day>.jsonl on
+# the board-log branch. Reads only the public GET /api/board: no keys, nothing deployed.
+name: board log
+on:
+  schedule:
+    - cron: "41 * * * *" # the board refreshes every hour and has finished by about :15
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: board-log
+  cancel-in-progress: false
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: board-log
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Append the board if it is new
+        run: |
+          node --input-type=module -e '
+          import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+          const res = await fetch("https://sellable-perps.fly.dev/api/board", { signal: AbortSignal.timeout(60_000) });
+          if (!res.ok) throw new Error(`board: HTTP ${res.status}`);
+          const j = await res.json();
+          if (!j.as_of_utc || !Array.isArray(j.rows) || !j.rows.length) { console.log("no complete board yet"); process.exit(0); }
+          const file = `boards/${j.as_of_utc.slice(0, 10)}.jsonl`;
+          const seen = existsSync(file) && readFileSync(file, "utf8").split("\n").some((l) => l && JSON.parse(l).as_of_utc === j.as_of_utc);
+          if (seen) { console.log(`already have ${j.as_of_utc}`); process.exit(0); }
+          mkdirSync("boards", { recursive: true });
+          const rows = j.rows.map(({ opens_without_lookup, ...r }) => r);
+          appendFileSync(file, JSON.stringify({ as_of_utc: j.as_of_utc, open_interest_cap_usd: j.open_interest_cap_usd, rows }) + "\n");
+          console.log(`added ${j.as_of_utc}: ${rows.length} rows`);
+          '
+      - name: Commit
+        run: |
+          [ -d boards ] || exit 0
+          git add boards
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Board $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q origin HEAD:board-log
