@@ -3,10 +3,8 @@
 # the board-log branch. Reads only the public GET /api/board: no keys, nothing deployed.
 name: board log
 on:
-  schedule:
-    # The board refreshes every hour; reading it four times an hour (new boards only) rides out
-    # scheduled runs GitHub delays or drops.
-    - cron: "11,26,41,56 * * * *"
+  # Not on a schedule: GitHub runs those only every few hours on this account. The recorder on
+  # AWS (recorder/lambda.mjs) does this job; this stays for a manual run.
   workflow_dispatch:
 permissions:
   contents: write

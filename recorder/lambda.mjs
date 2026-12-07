@@ -3,7 +3,13 @@
 // - "board" (every 10 minutes): a new public board is appended to s3://$BUCKET/boards/<UTC day>.jsonl
 // - "keeper" (every 30 minutes): the feed keeper (scripts/feed-keeper.mjs, FEED_KEEPER: a devnet key)
 // - "track" (every 6 hours): the track record (scripts/track-record.mjs) to s3://$BUCKET/track/latest.json
-// The bucket serves boards/ and track/ publicly. Reserved concurrency 1: jobs never overlap.
+// The bucket (s3://sellable-board-log-abd4e6, ap-northeast-1) serves boards/ and track/ publicly, with CORS. Each job
+// finishes well within its interval, so runs of one job do not overlap.
+//
+// Set up (2026-12-08): an IAM role with AWSLambdaBasicExecutionRole and Get/Put/List on the bucket;
+// the function (nodejs24.x, 512 MB, 900 s) zipped from this file as index.mjs plus
+// scripts/{track-record,feed-keeper,solana-lite}.mjs, with BUCKET and FEED_KEEPER in its
+// environment; three EventBridge rules (rate 10 minutes, 30 minutes, 6 hours) with the job as input.
 
 import { S3Client, GetObjectCommand, PutObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { spawn } from "node:child_process";

@@ -3,8 +3,8 @@
 # track/latest.json there. Uses CoinGecko's free onchain API: no keys, nothing deployed.
 name: track record
 on:
-  schedule:
-    - cron: "53 */6 * * *"
+  # Not on a schedule: GitHub runs those only every few hours on this account. The recorder on
+  # AWS (recorder/lambda.mjs) does this job; this stays for a manual run.
   workflow_dispatch:
 permissions:
   contents: write
