@@ -1,0 +1,639 @@
+{
+ "generated_utc": "2026-12-07T11:56:09.643Z",
+ "boards": 3,
+ "first_board_utc": "2026-12-06T08:42:41.000Z",
+ "last_board_utc": "2026-12-07T10:11:37.000Z",
+ "unmeasured": 0,
+ "rule": "each token at its first appearance on the board; entry = the close of the hour the board was published in; fall = the lowest hourly low over the next 24 or 72 whole hours against the entry; end = the last close in that window against the entry (hours without trades carry the price forward); in USD, from the token's trending pool on CoinGecko",
+ "horizons": {
+  "24h": {
+   "market": {
+    "judged": 10,
+    "due": 9,
+    "measured": 9,
+    "unavailable": {},
+    "medianFall": -0.014060789961415021,
+    "fellHalf": 0,
+    "medianEnd": 0.053548420188323176,
+    "endedDownHalf": 0
+   },
+   "noMarket": {
+    "judged": 35,
+    "due": 21,
+    "measured": 21,
+    "unavailable": {},
+    "medianFall": -0.2919627433228621,
+    "fellHalf": 7,
+    "medianEnd": -0.15253121988690532,
+    "endedDownHalf": 7
+   },
+   "byReason": {
+    "no-pool": {
+     "judged": 19,
+     "due": 10,
+     "measured": 10,
+     "unavailable": {},
+     "medianFall": -0.7163655070095327,
+     "fellHalf": 6,
+     "medianEnd": -0.6438014939525241,
+     "endedDownHalf": 6
+    },
+    "holders": {
+     "judged": 6,
+     "due": 4,
+     "measured": 4,
+     "unavailable": {},
+     "medianFall": -0.022493410004380154,
+     "fellHalf": 0,
+     "medianEnd": 0.014714200951112644,
+     "endedDownHalf": 0
+    },
+    "thin": {
+     "judged": 7,
+     "due": 4,
+     "measured": 4,
+     "unavailable": {},
+     "medianFall": -0.18621234728555736,
+     "fellHalf": 1,
+     "medianEnd": -0.02268164021073049,
+     "endedDownHalf": 1
+    },
+    "mint-authority": {
+     "judged": 3,
+     "due": 3,
+     "measured": 3,
+     "unavailable": {},
+     "medianFall": -0.1745361485030874,
+     "fellHalf": 0,
+     "medianEnd": -0.06364040629837298,
+     "endedDownHalf": 0
+    }
+   },
+   "loansUnderwater": 0,
+   "loansMeasured": 9
+  },
+  "72h": {
+   "market": {
+    "judged": 10,
+    "due": 0,
+    "measured": 0,
+    "unavailable": {},
+    "medianFall": null,
+    "fellHalf": 0,
+    "medianEnd": null,
+    "endedDownHalf": 0
+   },
+   "noMarket": {
+    "judged": 35,
+    "due": 0,
+    "measured": 0,
+    "unavailable": {},
+    "medianFall": null,
+    "fellHalf": 0,
+    "medianEnd": null,
+    "endedDownHalf": 0
+   },
+   "byReason": {
+    "no-pool": {
+     "judged": 19,
+     "due": 0,
+     "measured": 0,
+     "unavailable": {},
+     "medianFall": null,
+     "fellHalf": 0,
+     "medianEnd": null,
+     "endedDownHalf": 0
+    },
+    "holders": {
+     "judged": 6,
+     "due": 0,
+     "measured": 0,
+     "unavailable": {},
+     "medianFall": null,
+     "fellHalf": 0,
+     "medianEnd": null,
+     "endedDownHalf": 0
+    },
+    "thin": {
+     "judged": 7,
+     "due": 0,
+     "measured": 0,
+     "unavailable": {},
+     "medianFall": null,
+     "fellHalf": 0,
+     "medianEnd": null,
+     "endedDownHalf": 0
+    },
+    "mint-authority": {
+     "judged": 3,
+     "due": 0,
+     "measured": 0,
+     "unavailable": {},
+     "medianFall": null,
+     "fellHalf": 0,
+     "medianEnd": null,
+     "endedDownHalf": 0
+    }
+   },
+   "loansUnderwater": 0,
+   "loansMeasured": 0
+  }
+ },
+ "tokens": [
+  {
+   "mint": "8qaUqpEvLPLL7Yy8Qrh9U3Bm2XfQgaHRRSc3iDe7pump",
+   "symbol": "P=NIS",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "no-pool",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null,
+   "entry": 0.00026448913473607865,
+   "fall24h": -0.7803965607847264,
+   "end24h": -0.6969238928302608
+  },
+  {
+   "mint": "2j5SaS7xy776qCBpyPQbZjyQSAtKiFgrwjfErthnW2ZM",
+   "symbol": "CLAUDIA",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "market",
+   "maxLeverage": 3.3233632436025258,
+   "ltv": 0.24250968464746414,
+   "unavailable": null,
+   "entry": 0.010961321834337635,
+   "fall24h": -0.11932515523118425,
+   "end24h": -0.013914489675731168
+  },
+  {
+   "mint": "5pw5jABqGauY2eM34yij1UxvX2r1HGtkqyWRuZF9pump",
+   "symbol": "FEPE",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "no-pool",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null,
+   "entry": 0.00021111580620531196,
+   "fall24h": -0.92867759195837,
+   "end24h": -0.8796156170173014
+  },
+  {
+   "mint": "8x5VqbHA8D7NkD52uNuS5nnt3PwA8pLD34ymskeSo2Wn",
+   "symbol": "ZEREBRO",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "holders",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null,
+   "entry": 0.023165781732324427,
+   "fall24h": -0.019619122877399198,
+   "end24h": 0.020104111279690695
+  },
+  {
+   "mint": "8TiMkgvsrat9tM2esko8zVTt99LZLpefUM4SnZaziXaQ",
+   "symbol": "QI",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "no-pool",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null,
+   "entry": 0.000706506640396962,
+   "fall24h": -0.12053110301629655,
+   "end24h": 0.21129791595944192
+  },
+  {
+   "mint": "5xpFkGq6bQ7YdBu55UNcqv75XUH3KMA5FqqtMgSupump",
+   "symbol": "Blep",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "no-pool",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null,
+   "entry": 0.00013976172168200148,
+   "fall24h": -0.9384925481796796,
+   "end24h": -0.9352563825230517
+  },
+  {
+   "mint": "GJAFwWjJ3vnTsrQVabjBVK2TYB1YtRCQXRDfDgUnpump",
+   "symbol": "ACT",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "holders",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null,
+   "entry": 0.010452370521502179,
+   "fall24h": -0.11891587799257797,
+   "end24h": -0.04866813224937905
+  },
+  {
+   "mint": "DCgFwoVGQjDLHYvbwUSNar1t31RJMLk6RLzuHFW9pump",
+   "symbol": "QAURA",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "no-pool",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null,
+   "entry": 0.00020781690366283655,
+   "fall24h": -0.9921651459839544,
+   "end24h": -0.9918743792834277
+  },
+  {
+   "mint": "4CxjZyMNoF1p6eXHXHv1TWpS2X47CuUmLwtGe18spump",
+   "symbol": "MIHAO",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "market",
+   "maxLeverage": 2.6939655172413794,
+   "ltv": 0.3086318047240629,
+   "unavailable": null,
+   "entry": 0.0028004474451414694,
+   "fall24h": -0.06768372320834914,
+   "end24h": 0.08058408245707827
+  },
+  {
+   "mint": "9Pq7aLAbhDG2tTnS22cm6kuysZVcZpLFE368HWuypump",
+   "symbol": "JOB",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "thin",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null,
+   "entry": 0.0051461052012220865,
+   "fall24h": -0.2083786221574322,
+   "end24h": -0.06824162684676316
+  },
+  {
+   "mint": "4nudep46jxo3zfFX17dtVGDSrw2PGGHuVioxXLbypump",
+   "symbol": "Jesus",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "no-pool",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null,
+   "entry": 0.00028401335580309945,
+   "fall24h": -0.679851656699231,
+   "end24h": -0.5906790950747873
+  },
+  {
+   "mint": "CM65K38bqGePYkNQBjGRRDYMhyxgh9xTQg2HPQTFpump",
+   "symbol": "POIS",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "thin",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null,
+   "entry": 0.001598062408241221,
+   "fall24h": -0.09275962572141427,
+   "end24h": 0.4806253972633714
+  },
+  {
+   "mint": "HsRpHQn6VbyMs5b5j5SV6xQ2VvpvvCCzu19GjytVSCoz",
+   "symbol": "STRK",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "mint-authority",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null,
+   "entry": 0.06302331531204303,
+   "fall24h": -0.1745361485030874,
+   "end24h": -0.06364040629837298
+  },
+  {
+   "mint": "Dz9mQ9NzkBcCsuGPFJ3r1bS4wgqKMHBPiVuniW8Mbonk",
+   "symbol": "USELESS",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "market",
+   "maxLeverage": 4.875670404680643,
+   "ltv": 0.7924237711277985,
+   "unavailable": null,
+   "entry": 0.0762333156414032,
+   "fall24h": -0.004558673890066811,
+   "end24h": 0.09081395839280448
+  },
+  {
+   "mint": "A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS",
+   "symbol": "ZEC",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "mint-authority",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null,
+   "entry": 811.0893441479855,
+   "fall24h": -0.034272191843067956,
+   "end24h": 0.010700495941800003
+  },
+  {
+   "mint": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+   "symbol": "TRUMP",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "holders",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null,
+   "entry": 0.7390955189027975,
+   "fall24h": -0.02536769713136111,
+   "end24h": 0.009324290622534592
+  },
+  {
+   "mint": "38M2z4UCfZEkUHFzD48vhKQhFhNyRGto8pZbLjNipump",
+   "symbol": "JIMMY",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "no-pool",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null,
+   "entry": 0.00020843817860275436,
+   "fall24h": -0.4629518058254102,
+   "end24h": -0.3491859401587898
+  },
+  {
+   "mint": "5UUH9RTDiSpq6HKS6bp4NdU9PNJpXRXuiw6ShBTBhgH2",
+   "symbol": "TROLL",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "market",
+   "maxLeverage": 4.110152075626798,
+   "ltv": 0.706799798713293,
+   "unavailable": null,
+   "entry": 0.019889726304743137,
+   "fall24h": -0.014060789961415021,
+   "end24h": 0.05712069644540296
+  },
+  {
+   "mint": "Bn9oW3GVKQdgNJG5w5P53dbuZfUtAehwFAniZYry68T8",
+   "symbol": "QTC",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "mint-authority",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null,
+   "entry": 53.62078833189003,
+   "fall24h": -0.36278560975701,
+   "end24h": -0.3521853198639261
+  },
+  {
+   "mint": "7KJsCRb37c3KagUw9tvRydXcKTXKpkQvPYgZEG51pump",
+   "symbol": "EET",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "no-pool",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null,
+   "entry": 0.000024576628023182243,
+   "fall24h": -0.7528793573198345,
+   "end24h": -0.7013954003939649
+  },
+  {
+   "mint": "9xtn8md2dUVnbweTHaVGAD2TyNUayHDKHugv6H9npump",
+   "symbol": "QI",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "thin",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null,
+   "entry": 0.00217056874945617,
+   "fall24h": -0.9612590197682653,
+   "end24h": -0.9601533598246988
+  },
+  {
+   "mint": "6AJcP7wuLwmRYLBNbi825wgguaPsWzPBEHcHndpRpump",
+   "symbol": "VINE",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "market",
+   "maxLeverage": 3.652300949598247,
+   "ltv": 0.6174835375098663,
+   "unavailable": null,
+   "entry": 0.0071555562472535835,
+   "fall24h": -0.023578841519311,
+   "end24h": 0.012468780607462593
+  },
+  {
+   "mint": "6GmAFSYs4gk3FDao5FzzySQpPZaWsa4rUJHacpMpUNgx",
+   "symbol": "STONK",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "market",
+   "maxLeverage": 4.708097928436912,
+   "ltv": 0.6506641866001109,
+   "unavailable": null,
+   "entry": 0.048653840338799194,
+   "fall24h": -0.05776312151610408,
+   "end24h": 0.028126920316005055
+  },
+  {
+   "mint": "9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump",
+   "symbol": "FARTCOIN",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "market",
+   "maxLeverage": 4.679457182966776,
+   "ltv": 0.786012770046431,
+   "unavailable": null,
+   "entry": 0.05765080726778754,
+   "fall24h": -0.007460709886952688,
+   "end24h": 0.09159256806211236
+  },
+  {
+   "mint": "Bv1a7cEj5aRnJQhMw4kRQqAFesMSd5LwcDnUzq52BMmr",
+   "symbol": "FLOAT",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "thin",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null,
+   "entry": 0.0012658850311649899,
+   "fall24h": -0.16404607241368252,
+   "end24h": 0.022878346425302176
+  },
+  {
+   "mint": "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+   "symbol": "WIF",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "market",
+   "maxLeverage": 4.49438202247191,
+   "ltv": 0.7855898294269646,
+   "unavailable": null,
+   "entry": 0.12078401948450321,
+   "fall24h": -0.012174918974327986,
+   "end24h": 0.05045692333702956
+  },
+  {
+   "mint": "Dfh5DzRgSvvCFDoYc2ciTkMrbDfRKybA4SoFbPmApump",
+   "symbol": "PIPPIN",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "holders",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null,
+   "entry": 0.008958516111299206,
+   "fall24h": -0.006242677076758185,
+   "end24h": 0.14149808003724806
+  },
+  {
+   "mint": "ANvsL4A6tJKAXJsPg7XVSHQA7KYmFcpW42jPuhVtpump",
+   "symbol": "Slingoor",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "no-pool",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null,
+   "entry": 0.0002955634495806841,
+   "fall24h": -0.2919627433228621,
+   "end24h": -0.15253121988690532
+  },
+  {
+   "mint": "Ai66LHZG9MCzg1WKdawwqduVAXpNDUuV8M3uyq5ppump",
+   "symbol": "CATE",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "market",
+   "maxLeverage": 4.017677782241864,
+   "ltv": 0.6801469695009256,
+   "unavailable": null,
+   "entry": 0.017542449439153115,
+   "fall24h": -0.013247458332922735,
+   "end24h": 0.053548420188323176
+  },
+  {
+   "mint": "B34nXKzCgsJb9ChLuSHPRpXLE3WFSWyeT8Cqkzzmpump",
+   "symbol": "FIONA",
+   "t0": "2026-12-06T08:42:41.000Z",
+   "verdict": "no-pool",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null,
+   "entry": 0.00030492968799072386,
+   "fall24h": -0.3368966849240348,
+   "end24h": -0.21870847425504392
+  },
+  {
+   "mint": "2V1VcRwbu9qpdfApnZ8iMwX8dTjZJK8eRy55jR5Upump",
+   "symbol": "Blip",
+   "t0": "2026-12-07T09:11:44.000Z",
+   "verdict": "no-pool",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null
+  },
+  {
+   "mint": "6XEE4YaxNArfMdh9KMqen9UgpwuMSCydY2mB5o31pump",
+   "symbol": "QBTC",
+   "t0": "2026-12-07T09:11:44.000Z",
+   "verdict": "no-pool",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null
+  },
+  {
+   "mint": "AUuCEHQ7sm2i5GmaHrpE961voWcTY8U6mgrkhcV7pump",
+   "symbol": "QST",
+   "t0": "2026-12-07T09:11:44.000Z",
+   "verdict": "thin",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null
+  },
+  {
+   "mint": "DKu9kykSfbN5LBfFXtNNDPaX35o4Fv6vJ9FKk7pZpump",
+   "symbol": "AVA",
+   "t0": "2026-12-07T09:11:44.000Z",
+   "verdict": "holders",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null
+  },
+  {
+   "mint": "CiYjMv6g6QvsAExDtdpcHPraCcZPRNu28Fad4ekEETCH",
+   "symbol": "BITCOINER",
+   "t0": "2026-12-07T09:11:44.000Z",
+   "verdict": "no-pool",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null
+  },
+  {
+   "mint": "7K52aYQW9rWGjwZmQ7o2d1P6E7bji6hSMsqaLy5EcxLh",
+   "symbol": "PQC",
+   "t0": "2026-12-07T09:11:44.000Z",
+   "verdict": "no-pool",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null
+  },
+  {
+   "mint": "HLXa8TgMpY2Q3FCHDRHuYteAgF12H2aeSeweSr72pump",
+   "symbol": "Suzy",
+   "t0": "2026-12-07T09:11:44.000Z",
+   "verdict": "no-pool",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null
+  },
+  {
+   "mint": "5DLMQuAJdQp4sWvPoNqNqLx8uEjWcFBaTLxLDRCBpump",
+   "symbol": "HKR",
+   "t0": "2026-12-07T09:11:44.000Z",
+   "verdict": "no-pool",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null
+  },
+  {
+   "mint": "HaPNBJRytrx27CxZAppiFPbP5JAHzSXHAXfiHKhhpump",
+   "symbol": "LAURA",
+   "t0": "2026-12-07T09:11:44.000Z",
+   "verdict": "thin",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null
+  },
+  {
+   "mint": "J8PSdNP3QewKq2Z1JJJFDMaqF7KcaiJhR7gbr5KZpump",
+   "symbol": "TRIPLET",
+   "t0": "2026-12-07T09:11:44.000Z",
+   "verdict": "thin",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null
+  },
+  {
+   "mint": "FeR8VBqNRSUD5NtXAj2n3j1dAHkZHfyDktKuLXD4pump",
+   "symbol": "JELLYJELLY",
+   "t0": "2026-12-07T09:11:44.000Z",
+   "verdict": "holders",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null
+  },
+  {
+   "mint": "ATSgEAfycVBsUFTZ4ncryqnpphh6WckJnywc8fEKpump",
+   "symbol": "PumpFrog",
+   "t0": "2026-12-07T09:11:44.000Z",
+   "verdict": "no-pool",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null
+  },
+  {
+   "mint": "DYHe8XLXtdDoFHYp5zxjjqqthkN85esNettvdeSgKQhy",
+   "symbol": "MINT",
+   "t0": "2026-12-07T09:11:44.000Z",
+   "verdict": "no-pool",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null
+  },
+  {
+   "mint": "Ce2gx9KGXJ6C9Mp5b5x1sn9Mg87JwEbrQby4Zqo3pump",
+   "symbol": "NEET",
+   "t0": "2026-12-07T09:11:44.000Z",
+   "verdict": "market",
+   "maxLeverage": 3.9603960396039604,
+   "ltv": 0.6936209198196684,
+   "unavailable": null
+  },
+  {
+   "mint": "ngwxpGYdkauMcxLFrNTKp8qBgK7JV53zVvd7F2spump",
+   "symbol": "duh",
+   "t0": "2026-12-07T10:11:37.000Z",
+   "verdict": "no-pool",
+   "maxLeverage": null,
+   "ltv": null,
+   "unavailable": null
+  }
+ ]
+}
