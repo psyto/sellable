@@ -61,6 +61,21 @@
   .board .gap { color: var(--bad); font-weight: 600; }
   .board .okv { color: var(--ok); font-weight: 600; }
   .board .no { color: var(--mute); }
+  .track h2 { margin: 0; font-size: 18px; }
+  .track .seg { display: inline-flex; gap: 4px; margin: 10px 0 4px; }
+  .track .seg button { padding: 4px 11px; border-radius: 999px; font-size: 13px; }
+  .track .seg button[aria-pressed="true"] { background: var(--ink); color: var(--card); border-color: var(--ink); }
+  .track svg { width: 100%; height: auto; display: block; margin-top: 6px; }
+  .track svg text { fill: var(--mute); font-size: 12px; }
+  .track svg .lbl { fill: var(--ink); font-size: 13px; font-weight: 600; }
+  .track svg .grid { stroke: var(--line); stroke-width: 1; }
+  .track svg circle { stroke: var(--card); stroke-width: 2; }
+  .track svg circle.ok { fill: var(--ok); }
+  .track svg circle.bad { fill: var(--bad); }
+  .track svg circle:hover { stroke: var(--ink); }
+  .track svg .med { stroke: var(--ink); stroke-width: 2; }
+  .track details { margin-top: 8px; font-size: 13px; }
+  .track details table { font-size: 13px; }
   .trader { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 14px; }
   .trader h3 { margin: 0 0 8px; font-size: 15px; }
   .trader form { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
@@ -179,6 +194,16 @@
       <tbody id="boardrows"></tbody>
     </table></div>
     <p class="attr">Trending pools, volume and depth: on-chain data provided by <a href="https://www.geckoterminal.com?utm_source=sellable&amp;utm_medium=referral" target="_blank" rel="noopener">GeckoTerminal</a>, powered by <a href="https://www.coingecko.com/en/api/?utm_source=sellable&amp;utm_medium=referral" target="_blank" rel="noopener">CoinGecko API</a>. Sellable amounts: Jupiter quotes.</p>
+  </section>
+
+  <section class="card track" id="track" hidden>
+    <h2>Did the verdicts hold? What each token did after the board judged it</h2>
+    <p id="tracksum" style="font-size:17px;margin:8px 0 4px"></p>
+    <div class="seg" role="group" aria-label="Window"><button type="button" data-h="24h" aria-pressed="true">next 24 h</button><button type="button" data-h="72h" aria-pressed="false">next 72 h</button></div>
+    <svg id="trackchart" viewBox="0 0 1000 362" role="img" aria-labelledby="tracksum"></svg>
+    <p class="mute" id="tracknote"></p>
+    <details><summary>Every token as a table</summary><div class="scroll"><table><thead><tr><th>Token</th><th>Verdict</th><th>First on the board</th><th>Deepest fall</th><th>Where it ended</th></tr></thead><tbody id="trackrows"></tbody></table></div></details>
+    <p class="attr">Prices: hourly bars of each token's trending pool, on-chain data provided by <a href="https://www.geckoterminal.com?utm_source=sellable&amp;utm_medium=referral" target="_blank" rel="noopener">GeckoTerminal</a>, powered by <a href="https://www.coingecko.com/en/api/?utm_source=sellable&amp;utm_medium=referral" target="_blank" rel="noopener">CoinGecko API</a>. Every board is kept on the <a href="https://github.com/psyto/sellable/tree/board-log" target="_blank" rel="noopener">board-log branch</a>; the numbers are recomputed every 6 hours (<code>scripts/track-record.mjs</code>).</p>
   </section>
 
   <section class="card" id="result" hidden>
@@ -413,6 +438,85 @@ async function loadBoard() {
 }
 const STOPS_SHORT = { "mint-authority": "mint authority live", "freeze-authority": "freeze authority live", holders: "top 10 hold over half", thin: "under $10K sellable", "no-pool": "no pool over $100K" };
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+// The track record: kept boards against what the tokens did next (scripts/track-record.mjs).
+const TRACK_URL = "https://raw.githubusercontent.com/psyto/sellable/board-log/track/latest.json";
+const TRACK_COLS = [["market", "given a market"], ["no-pool", "no pool over $100K"], ["thin", "under $10K sellable"], ["mint-authority", "mint authority live"], ["freeze-authority", "freeze authority live"], ["holders", "top 10 hold over half"]];
+let track = null;
+let trackH = "24h";
+async function loadTrack() {
+  try { const r = await fetch(TRACK_URL, { cache: "no-cache" }); track = r.ok ? await r.json() : null; } catch { track = null; }
+  if (!track) return;
+  // Show the 72 h window once it has enough tokens to say something.
+  if (trackH === "24h" && (track.horizons["72h"]?.market.measured ?? 0) + (track.horizons["72h"]?.noMarket.measured ?? 0) >= 60) setTrackH("72h");
+  else drawTrack();
+}
+function setTrackH(h) {
+  trackH = h;
+  for (const b of $("track").querySelectorAll(".seg button")) b.setAttribute("aria-pressed", String(b.dataset.h === h));
+  drawTrack();
+}
+for (const b of $("track").querySelectorAll(".seg button")) b.addEventListener("click", () => setTrackH(b.dataset.h));
+function drawTrack() {
+  const H = track.horizons[trackH];
+  const n = H.market.measured + H.noMarket.measured;
+  if (!n) { $("track").hidden = trackH === "24h"; if (trackH === "72h") { $("tracksum").textContent = "No token has been on the board for 72 hours yet."; $("trackchart").replaceChildren(); } return; }
+  $("track").hidden = false;
+  const key = trackH === "24h" ? 24 : 72;
+  const fallK = `fall${key}h`, endK = `end${key}h`;
+  const pctv = (x) => `${x <= -0.0005 ? "−" : x >= 0.0005 ? "+" : ""}${Math.abs(x * 100).toFixed(0)}%`;
+  const np = H.byReason["no-pool"] ?? { measured: 0, fellHalf: 0 };
+  const sum = $("tracksum");
+  sum.replaceChildren(
+    `Of the ${np.measured} tokens the board found no pool over $100K for, `,
+    Object.assign(document.createElement("b"), { className: "gap", textContent: `${np.fellHalf} fell by half or more` }),
+    ` within ${key} hours. Of the ${H.market.measured} it gave a market, `,
+    Object.assign(document.createElement("b"), { className: "okv", textContent: H.market.fellHalf ? `${H.market.fellHalf} did` : "none did" }),
+    `, and ${H.loansUnderwater === 0 ? "no loan" : H.loansUnderwater === 1 ? "1 loan" : `${H.loansUnderwater} loans`} at the board's max loan-to-value would have gone underwater (${H.loansMeasured} measured).`,
+  );
+  // One column per verdict; each dot one token, placed by its deepest fall in the window.
+  const cols = TRACK_COLS.filter(([k]) => (k === "market" ? H.market : H.byReason[k])?.measured);
+  const W = 1000, top = 78, bottom = 332, left = 58, cw = (W - left - 10) / cols.length;
+  const y = (f) => top + (-f) * (bottom - top);
+  const NS = "http://www.w3.org/2000/svg";
+  const el = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const [a, v] of Object.entries(attrs)) e.setAttribute(a, v); if (text != null) e.textContent = text; return e; };
+  const g = [];
+  for (const f of [0, -0.25, -0.5, -0.75, -1]) {
+    g.push(el("line", { class: "grid", x1: left, x2: W - 10, y1: y(f), y2: y(f) }));
+    g.push(el("text", { x: left - 8, y: y(f) + 4, "text-anchor": "end" }, f === 0 ? "0%" : `−${-f * 100}%`));
+  }
+  g.push(el("text", { x: 0, y: 14 }, `deepest fall in the next ${key} h`));
+  cols.forEach(([k, label], i) => {
+    const s = k === "market" ? H.market : H.byReason[k];
+    const cx = left + cw * i + cw / 2;
+    g.push(el("text", { class: "lbl", x: cx, y: top - 22, "text-anchor": "middle" }, label));
+    g.push(el("text", { x: cx, y: top - 7, "text-anchor": "middle" }, `${s.measured} token${s.measured === 1 ? "" : "s"} · median ${pctv(s.medianFall)}`));
+    const pts = track.tokens.filter((t) => (k === "market" ? t.verdict === "market" : t.verdict === k) && t[fallK] != null).sort((a, b) => b[fallK] - a[fallK]);
+    // Dots that would overlap step sideways, alternating, so every token stays visible.
+    const placed = [];
+    for (const t of pts) {
+      const cy = y(t[fallK]);
+      let dx = 0;
+      for (let j = 1; placed.some((p) => Math.abs(p.cy - cy) < 11 && Math.abs(p.dx - dx) < 11); j++) dx = (j % 2 ? 1 : -1) * Math.ceil(j / 2) * 11;
+      placed.push({ cy, dx });
+      const c = el("circle", { class: k === "market" ? "ok" : "bad", cx: cx + Math.max(-cw / 2 + 8, Math.min(cw / 2 - 8, dx)), cy, r: 5 });
+      c.append(el("title", {}, `${t.symbol}: deepest fall ${pctv(t[fallK])}, ended ${pctv(t[endK])} (first on the board ${t.t0.slice(0, 16).replace("T", " ")} UTC)`));
+      g.push(c);
+    }
+    if (s.medianFall != null) g.push(el("line", { class: "med", x1: cx - Math.min(40, cw / 2 - 6), x2: cx + Math.min(40, cw / 2 - 6), y1: y(s.medianFall), y2: y(s.medianFall) }));
+  });
+  $("trackchart").replaceChildren(...g);
+  const unav = Object.values(H.market.unavailable).concat(Object.values(H.noMarket.unavailable)).reduce((a, b) => a + b, 0);
+  const since = track.first_board_utc ? new Date(track.first_board_utc).toISOString().slice(0, 16).replace("T", " ") : "?";
+  $("tracknote").textContent = `Each dot is one token, at its first appearance on the board (${track.boards} boards since ${since} UTC). Its fall is the lowest hourly price in the ${key} hours after the hour the board was taken, against that hour's close; the bar is the median. ` +
+    `${n} tokens measured${unav ? `, ${unav} could not be (no trades, or the pool's bars missing)` : ""}; tokens first seen less than ${key} hours ago wait. Updated ${track.generated_utc.slice(0, 16).replace("T", " ")} UTC.`;
+  const rows = track.tokens.filter((t) => t[fallK] != null).sort((a, b) => a[fallK] - b[fallK]);
+  $("trackrows").replaceChildren(...rows.map((t) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td><b>${esc(t.symbol)}</b></td><td>${esc(t.verdict === "market" ? `market: ${levx(t.maxLeverage)}, LTV ${(t.ltv * 100).toFixed(1)}%` : `no market: ${STOPS_SHORT[t.verdict] ?? t.verdict}`)}</td><td>${esc(t.t0.slice(0, 16).replace("T", " "))}</td><td>${pctv(t[fallK])}</td><td>${pctv(t[endK])}</td>`;
+    return tr;
+  }));
+}
 
 let devnetReady = false;
 async function devnet() {
@@ -651,7 +755,7 @@ $("proof").addEventListener("click", (e) => {
   $("stage").scrollIntoView({ behavior: reduce.matches ? "auto" : "smooth", block: "start" });
   if ($("play").textContent !== "Pause") $("play").click();
 });
-devnet().then(() => { lookup("useless-peak"); loadBoard(); });
+devnet().then(() => { lookup("useless-peak"); loadBoard(); loadTrack(); });
 </script>
 </body>
 </html>
