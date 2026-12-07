@@ -62,6 +62,19 @@ tokens got no market at all; 10 of those have no pool deeper than $100K, yet one
 traded $2.4M in a day through the pool it has. Trading volume is not exit. A measured token on
 the board opens in one click from the same cache, without a new lookup, while the board shows it.
 
+**What happened next** (under the board, `GET /api/track`): every board is kept on the
+[`board-log`](https://github.com/psyto/sellable/tree/board-log) branch, and every 6 hours
+`scripts/track-record.mjs` takes each token at its first appearance and, from the hourly bars of
+its trending pool on CoinGecko, finds its lowest price in the next 24 and 72 hours. Tokens whose
+bars cannot be had (a pool that died, no trades) are counted as not measurable beside each
+median, not dropped. The first result, the 30 tokens of the 6 Dec 08:42 UTC board, 24 hours on:
+of the 10 with no pool over $100K, 6 traded at half their price or less, median −72% at the
+lowest; of the 9 given a market, none did, median −1%, and none fell past the price at which a
+loan at its max loan-to-value would be underwater. An early sample, prices only; the screen has
+the current numbers, whichever way they go.
+
+<img src="docs/img/track.png" width="760" alt="What happened next: one dot per token by verdict, placed by its deepest fall in the next 24 hours. Given a market: 9 tokens, median −1%. No pool over $100K: 10 tokens, median −72%, six at −50% or worse. Under $10K sellable: 4, median −19%. Mint authority live: 3, median −17%. Top 10 hold over half: 4, median −2%">
+
 <img src="docs/img/token.png" width="640" alt="WIF's settings for $50K a side: 4.4x (shown rounded down), maintenance margin 17.96%, liquidation fee 3.06%, lending max LTV 78.5%, each with its reason; and 'Before you take a position': unwinding $10,000 in one go costs about 0.6% of price impact, a long at 3x reaches liquidation after roughly a 15.4% fall, up to $7,850 can be borrowed against it">
 
 **For lenders and traders, from the same exit**: next to the perp settings, the max
