@@ -207,7 +207,7 @@
     <div class="scroll"><svg id="trackchart" viewBox="0 0 1000 362" role="img" aria-labelledby="tracksum"></svg></div>
     <p class="mute" id="tracknote"></p>
     <details><summary>Every token as a table</summary><div class="scroll"><table><thead><tr><th>Token</th><th>Verdict</th><th>First on the board</th><th>Deepest fall</th><th>Where it ended</th></tr></thead><tbody id="trackrows"></tbody></table></div></details>
-    <p class="attr">Prices: hourly bars of each token's trending pool, on-chain data provided by <a href="https://www.geckoterminal.com?utm_source=sellable&amp;utm_medium=referral" target="_blank" rel="noopener">GeckoTerminal</a>, powered by <a href="https://www.coingecko.com/en/api/?utm_source=sellable&amp;utm_medium=referral" target="_blank" rel="noopener">CoinGecko API</a>. Every board is kept on the <a href="https://github.com/psyto/sellable/tree/board-log" target="_blank" rel="noopener">board-log branch</a>; the numbers are recomputed every 6 hours (<code>scripts/track-record.mjs</code>).</p>
+    <p class="attr">Prices: hourly bars of each token's trending pool, on-chain data provided by <a href="https://www.geckoterminal.com?utm_source=sellable&amp;utm_medium=referral" target="_blank" rel="noopener">GeckoTerminal</a>, powered by <a href="https://www.coingecko.com/en/api/?utm_source=sellable&amp;utm_medium=referral" target="_blank" rel="noopener">CoinGecko API</a>. Every board is kept (<a href="https://sellable-board-log-abd4e6.s3.ap-northeast-1.amazonaws.com/boards/index.json" target="_blank" rel="noopener">the list</a>, one JSON line per board); the numbers are recomputed every 6 hours (<code>scripts/track-record.mjs</code>).</p>
   </section>
 
   <section class="card" id="result" hidden>
@@ -444,7 +444,7 @@ const STOPS_SHORT = { "mint-authority": "mint authority live", "freeze-authority
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 // The track record: kept boards against what the tokens did next (scripts/track-record.mjs).
-const TRACK_URL = "https://raw.githubusercontent.com/psyto/sellable/board-log/track/latest.json";
+const TRACK_URL = "https://sellable-board-log-abd4e6.s3.ap-northeast-1.amazonaws.com/track/latest.json";
 const TRACK_COLS = [["market", "given a market"], ["no-pool", "no pool over $100K"], ["thin", "under $10K sellable"], ["mint-authority", "mint authority live"], ["freeze-authority", "freeze authority live"], ["holders", "top 10 hold over half"]];
 let track = null;
 let trackH = "24h";

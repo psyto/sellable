@@ -303,9 +303,9 @@ async function refreshBoard(): Promise<void> {
     if (board.startedAt === started) board.refreshing = false;
   }
 }
-// The board's track record (scripts/track-record.mjs, recomputed every 6 hours by GitHub Actions
-// and kept on the board-log branch), passed through with a 10-minute cache.
-const TRACK_URL = "https://raw.githubusercontent.com/psyto/sellable/board-log/track/latest.json";
+// The board's track record (scripts/track-record.mjs, recomputed every 6 hours by the recorder on
+// AWS, recorder/lambda.mjs, from the boards it keeps), passed through with a 10-minute cache.
+const TRACK_URL = "https://sellable-board-log-abd4e6.s3.ap-northeast-1.amazonaws.com/track/latest.json";
 let track: { at: number; body: unknown } = { at: 0, body: null };
 async function trackRecord(): Promise<unknown> {
   if (Date.now() - track.at < 10 * 60_000 && track.body) return track.body;

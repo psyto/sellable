@@ -62,8 +62,9 @@ tokens got no market at all; 10 of those have no pool deeper than $100K, yet one
 traded $2.4M in a day through the pool it has. Trading volume is not exit. A measured token on
 the board opens in one click from the same cache, without a new lookup, while the board shows it.
 
-**What happened next** (under the board, `GET /api/track`): every board is kept on the
-[`board-log`](https://github.com/psyto/sellable/tree/board-log) branch, and every 6 hours
+**What happened next** (under the board, `GET /api/track`): every board is kept
+([the list](https://sellable-board-log-abd4e6.s3.ap-northeast-1.amazonaws.com/boards/index.json); a recorder on AWS Lambda, `recorder/lambda.mjs`, reads the
+board every 10 minutes), and every 6 hours
 `scripts/track-record.mjs` takes each token at its first appearance and, from the hourly bars of
 its trending pool on CoinGecko, finds its lowest price in the next 24 and 72 hours. Tokens whose
 bars cannot be had (a pool that died, no trades) are counted as not measurable beside each
