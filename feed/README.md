@@ -1,0 +1,54 @@
+# Sellable's feed on Solana
+
+Per-token risk settings in accounts any Solana program can read in a transaction, without
+calling an API: max loan-to-value, initial and maintenance margin, liquidation fee, max price
+move per slot and the open-interest cap they are priced for, with how much of the token can be
+sold at 5% loss. Written every hour, from the live board, by a keeper.
+
+| | devnet |
+|---|---|
+| Program | `8FGT4Ae8V1VMjwXYdTpDiGAuqbBJdnxsYZtqC7DU6Yox` |
+| Keeper | `BJkRiJD3B6sZ5P3rLNNNLVDJ75wCNXuDpTUc67qs1TVF` |
+| A token's account | PDA `["feed", keeper, mint]` under the program |
+
+## Reading it
+
+- **No account means no market**, and so does a verdict other than 0 (1 no pool over $100K,
+  2 under $10K sellable, 3 mint authority live, 4 freeze authority live, 5 top 10 holders over
+  half; every setting is then 0).
+- Check the owner (the program), the address (from the keeper's key and the mint), and how old
+  `updated_slot` is. The keeper rewrites a token every hour while the board shows it; a token that
+  leaves the board, or a board that stops refreshing, leaves the entry to go stale. Treat a stale
+  entry as no growth, not as permission.
+- `read_account` in `src/lib.rs` does those checks for a Rust program.
+
+Layout (128 bytes, little-endian):
+
+| Offset | Field |
+|---|---|
+| 0 | `SELLFEED` |
+| 8 | version (1) |
+| 9 | bump |
+| 10 | verdict (0 = market) |
+| 16 | keeper |
+| 48 | mint |
+| 80 | updated slot (u64) |
+| 88 | updated unix time (i64) |
+| 96 | open-interest cap, USD e6 (u64): $50K a side, as the board prices it |
+| 104 | sellable at 5% loss, USD e6 (u64) |
+| 112 | max LTV, bps (u16) |
+| 114 | initial margin, bps |
+| 116 | maintenance margin, bps |
+| 118 | liquidation fee, bps |
+| 120 | max price move per slot, bps |
+
+## Build, test, deploy
+
+```bash
+cargo build-sbf --tools-version v1.53 --arch v3   # devnet takes SBPF v3, not v0
+cargo test                                         # unit tests and LiteSVM tests on the .so
+solana program deploy target/deploy/sellable_feed.so   # solana-cli 4.x; 2.2 refuses v3
+```
+
+The keeper is `scripts/feed-keeper.mjs` (Node, no packages), run twice an hour by
+`.github/workflows/feed-keeper.yml` with a devnet-only key.

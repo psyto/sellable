@@ -1,0 +1,26 @@
+# The feed keeper: after each hourly board, writes the tokens it gives a market (and those that
+# lost one) to Sellable's feed program on Solana devnet (scripts/feed-keeper.mjs). Reads the public
+# screen; signs with FEED_KEEPER, a devnet-only key that holds a little devnet SOL.
+name: feed keeper
+on:
+  schedule:
+    - cron: "18,48 * * * *" # twice an hour: a dropped scheduled run costs nothing, a board is written once
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: feed-keeper
+  cancel-in-progress: false
+jobs:
+  write:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Write the feed
+        env:
+          FEED_KEEPER: ${{ secrets.FEED_KEEPER }}
+        run: node scripts/feed-keeper.mjs
