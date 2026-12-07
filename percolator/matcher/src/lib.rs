@@ -32,6 +32,16 @@
 //! - 8 set how many slots a cap stays fresh (0 = forever): [lp_owner (signer), ctx (writable)],
 //!   data u64 LE. Once the cap is older than that, fills that would grow the position are refused
 //!   (0x5e12) until the keeper sends a new one; fills that shrink it still pass.
+//! - 9 read the cap from Sellable's feed (feed/): [lp_owner (signer), ctx (writable)], data keeper
+//!   (32), mint (32) and the market's collateral atoms per USD (u64; 1_000_000 for USDC); all zeros
+//!   turns it off. The context must be at least CTX_FEED_LEN bytes.
+//!   With a feed set, Percolator must pass the token's feed account as the first account after the
+//!   context (TradeCpi's matcher tail), and a fill that grows the position needs that entry to be
+//!   genuine (owned by the feed program, at the keeper's address for the mint), to give the token a
+//!   market, and to be fresh (written within the slots set with tag 8; 0 = no limit). The cap is
+//!   then the smaller of the entry's open-interest cap (USD e6, converted to collateral atoms) and
+//!   the one set with tag 7; both must be fresh, unless tag 7's is u64::MAX (no cap of its own). A missing, wrong or no-market entry lets
+//!   nothing grow (0x5e13); a stale one is 0x5e12. Fills that shrink the position always pass.
 
 #![allow(unexpected_cfgs)]
 
@@ -66,11 +76,24 @@ const CTX_NET_OFFSET: usize = CTX_CAP_OFFSET + 8;
 const CTX_REFRESHED_OFFSET: usize = CTX_NET_OFFSET + 16;
 const CTX_MAX_AGE_OFFSET: usize = CTX_REFRESHED_OFFSET + 8;
 const CTX_MIN_LEN: usize = CTX_MAX_AGE_OFFSET + 8;
+// The feed, if set (tag 9): a flag, the keeper and mint it was set for, and the derived address.
+const CTX_FEED_FLAG_OFFSET: usize = CTX_MIN_LEN;
+const CTX_FEED_KEEPER_OFFSET: usize = CTX_FEED_FLAG_OFFSET + 1;
+const CTX_FEED_MINT_OFFSET: usize = CTX_FEED_KEEPER_OFFSET + 32;
+const CTX_FEED_ADDR_OFFSET: usize = CTX_FEED_MINT_OFFSET + 32;
+const CTX_FEED_ATOMS_OFFSET: usize = CTX_FEED_ADDR_OFFSET + 32;
+pub const CTX_FEED_LEN: usize = CTX_FEED_ATOMS_OFFSET + 8;
+
+/// Sellable's feed program (feed/), devnet.
+pub const FEED_PROGRAM: Pubkey = solana_program::pubkey!("8FGT4Ae8V1VMjwXYdTpDiGAuqbBJdnxsYZtqC7DU6Yox");
 
 /// Custom error when a fill would take the LP past its cap.
 pub const ERR_OVER_CAP: u32 = 0x5e11;
 /// Custom error when a fill would grow the position while the cap is stale.
 pub const ERR_STALE_CAP: u32 = 0x5e12;
+/// Custom error when a fill would grow the position and the feed entry is missing, not genuine,
+/// or gives the token no market.
+pub const ERR_NO_FEED: u32 = 0x5e13;
 
 fn write_return(out: &mut [u8], req_id: u64, lp: u64, asset: u64, price: u64, size: i128, fee_cap: u16) {
     let flags = FLAG_VALID | ((fee_cap as u32) << FLAG_BACKING_FEE_CAP_SHIFT);
@@ -97,6 +120,7 @@ fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Progra
             Ok(())
         }
         Some(&8) => process_owner_set(program_id, accounts, data, CTX_MAX_AGE_OFFSET, 9),
+        Some(&9) => process_set_feed(program_id, accounts, data),
         _ => Err(ProgramError::InvalidInstructionData),
     }
 }
@@ -157,6 +181,61 @@ fn process_owner_set(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8],
     Ok(())
 }
 
+/// Tag 9: the LP owner points the cap at a token's feed entry, or turns the feed off.
+fn process_set_feed(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
+    if data.len() != 73 {
+        return Err(ProgramError::InvalidInstructionData);
+    }
+    let it = &mut accounts.iter();
+    let lp_owner = next_account_info(it)?;
+    let ctx = next_account_info(it)?;
+    if !lp_owner.is_signer || !ctx.is_writable || ctx.owner != program_id || ctx.data_len() < CTX_FEED_LEN {
+        return Err(ProgramError::InvalidAccountData);
+    }
+    let mut d = ctx.try_borrow_mut_data()?;
+    if d[CTX_STATE_OFFSET] != 1 || d[CTX_OWNER_OFFSET..CTX_BID_SPREAD_OFFSET] != lp_owner.key.as_ref()[..] {
+        return Err(ProgramError::InvalidAccountData);
+    }
+    if data[1..].iter().all(|&b| b == 0) {
+        d[CTX_FEED_FLAG_OFFSET..CTX_FEED_LEN].fill(0);
+        return Ok(());
+    }
+    let keeper = Pubkey::new_from_array(data[1..33].try_into().unwrap());
+    let mint = Pubkey::new_from_array(data[33..65].try_into().unwrap());
+    let atoms_per_usd = u64::from_le_bytes(data[65..73].try_into().unwrap());
+    if atoms_per_usd == 0 {
+        return Err(ProgramError::InvalidInstructionData);
+    }
+    let (addr, _) = Pubkey::find_program_address(&[sellable_feed::SEED, keeper.as_ref(), mint.as_ref()], &FEED_PROGRAM);
+    d[CTX_FEED_FLAG_OFFSET] = 1;
+    d[CTX_FEED_KEEPER_OFFSET..CTX_FEED_MINT_OFFSET].copy_from_slice(keeper.as_ref());
+    d[CTX_FEED_MINT_OFFSET..CTX_FEED_ADDR_OFFSET].copy_from_slice(mint.as_ref());
+    d[CTX_FEED_ADDR_OFFSET..CTX_FEED_ATOMS_OFFSET].copy_from_slice(addr.as_ref());
+    d[CTX_FEED_ATOMS_OFFSET..CTX_FEED_LEN].copy_from_slice(&atoms_per_usd.to_le_bytes());
+    Ok(())
+}
+
+/// What the feed allows: `None` if the entry is missing, not genuine or gives no market (nothing
+/// may grow); otherwise its cap in USD e6 and the slot it was written. `entry` is the account's
+/// owner and data, if Percolator passed the expected account at all.
+pub fn feed_cap(entry: Option<(&Pubkey, &[u8])>, keeper: &Pubkey, mint: &Pubkey) -> Option<(u64, u64)> {
+    let (owner, data) = entry?;
+    if *owner != FEED_PROGRAM {
+        return None;
+    }
+    let f = sellable_feed::read(data)?;
+    if f.keeper != keeper.to_bytes() || f.mint != mint.to_bytes() || f.entry.verdict != sellable_feed::verdict::MARKET {
+        return None;
+    }
+    Some((f.entry.oi_cap_usd_e6, f.updated_slot))
+}
+
+/// A USD e6 amount in collateral atoms, rounded down and saturating.
+pub fn cap_in_atoms(usd_e6: u64, atoms_per_usd: u64) -> u64 {
+    let atoms = (usd_e6 as u128) * (atoms_per_usd as u128) / 1_000_000;
+    atoms.min(u64::MAX as u128) as u64
+}
+
 fn check_ctx(program_id: &Pubkey, delegate: &AccountInfo, ctx: &AccountInfo) -> ProgramResult {
     if !delegate.is_signer || !ctx.is_writable || ctx.owner != program_id || ctx.data_len() < CTX_MIN_LEN {
         return Err(ProgramError::InvalidAccountData);
@@ -203,15 +282,46 @@ pub fn is_stale(refreshed: u64, now: u64, max_age: u64) -> bool {
     max_age > 0 && now.saturating_sub(refreshed) > max_age
 }
 
-/// Checks one fill against the cap and records it; returns the backing fee cap to echo.
-fn take_fill(ctx: &AccountInfo, oracle: u64, req: i128) -> Result<u16, ProgramError> {
+/// Checks one fill against the cap and records it; returns the backing fee cap to echo. `feed` is
+/// the first account after the context, if Percolator passed one.
+fn take_fill(ctx: &AccountInfo, feed: Option<&AccountInfo>, oracle: u64, req: i128) -> Result<u16, ProgramError> {
     let mut d = ctx.try_borrow_mut_data()?;
-    let cap = u64::from_le_bytes(d[CTX_CAP_OFFSET..CTX_NET_OFFSET].try_into().unwrap());
+    let mut cap = u64::from_le_bytes(d[CTX_CAP_OFFSET..CTX_NET_OFFSET].try_into().unwrap());
     let net = i128::from_le_bytes(d[CTX_NET_OFFSET..CTX_REFRESHED_OFFSET].try_into().unwrap());
     let refreshed = u64::from_le_bytes(d[CTX_REFRESHED_OFFSET..CTX_MAX_AGE_OFFSET].try_into().unwrap());
     let max_age = u64::from_le_bytes(d[CTX_MAX_AGE_OFFSET..CTX_MIN_LEN].try_into().unwrap());
-    let stale = is_stale(refreshed, Clock::get()?.slot, max_age);
+    let now = Clock::get()?.slot;
+    // The owner's cap goes stale as before; with a feed set, a cap of u64::MAX (none) cannot.
+    let owner_cap = cap;
+    let mut stale = is_stale(refreshed, now, max_age);
+    let mut no_feed = false;
+    if d.len() >= CTX_FEED_LEN && d[CTX_FEED_FLAG_OFFSET] == 1 {
+        let keeper = Pubkey::new_from_array(d[CTX_FEED_KEEPER_OFFSET..CTX_FEED_MINT_OFFSET].try_into().unwrap());
+        let mint = Pubkey::new_from_array(d[CTX_FEED_MINT_OFFSET..CTX_FEED_ADDR_OFFSET].try_into().unwrap());
+        let addr = Pubkey::new_from_array(d[CTX_FEED_ADDR_OFFSET..CTX_FEED_ATOMS_OFFSET].try_into().unwrap());
+        let atoms_per_usd = u64::from_le_bytes(d[CTX_FEED_ATOMS_OFFSET..CTX_FEED_LEN].try_into().unwrap());
+        let feed = feed.filter(|a| *a.key == addr);
+        let data = match feed {
+            Some(a) => Some(a.try_borrow_data()?),
+            None => None,
+        };
+        match feed_cap(feed.zip(data.as_ref()).map(|(a, d)| (a.owner, &d[..])), &keeper, &mint) {
+            Some((feed_cap, slot)) => {
+                cap = cap.min(cap_in_atoms(feed_cap, atoms_per_usd));
+                // Both must be fresh: the entry, and the owner's own cap if it set one.
+                stale = is_stale(slot, now, max_age) || (owner_cap != u64::MAX && stale);
+            }
+            None => {
+                no_feed = true;
+                cap = 0;
+            }
+        }
+    }
     let after = fill_allowed(net, req, oracle, cap, stale).map_err(|code| {
+        if no_feed {
+            msg!("sellable-matcher: no genuine feed entry giving the token a market; only fills that shrink the position pass");
+            return ProgramError::Custom(ERR_NO_FEED);
+        }
         if code == ERR_STALE_CAP {
             msg!("sellable-matcher: the cap was set at slot {} and lasts {} slots; only fills that shrink the position pass", refreshed, max_age);
         } else {
@@ -241,7 +351,7 @@ fn process_single(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) ->
     if asset != 0 {
         return Err(ProgramError::InvalidInstructionData);
     }
-    let fee_cap = take_fill(ctx, oracle, req)?;
+    let fee_cap = take_fill(ctx, it.next(), oracle, req)?;
     let mut d = ctx.try_borrow_mut_data()?;
     write_return(&mut d[0..64], req_id, lp, asset, oracle, req, fee_cap);
     Ok(())
@@ -261,6 +371,7 @@ fn process_batch(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> 
     check_ctx(program_id, delegate, ctx)?;
     let req_id = u64::from_le_bytes(data[2..10].try_into().unwrap());
     let lp = u64::from_le_bytes(data[10..18].try_into().unwrap());
+    let feed = it.next();
     let mut out = [0u8; 16 * 64];
     for i in 0..n {
         let base = 18 + i * 26;
@@ -271,7 +382,7 @@ fn process_batch(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> 
         if asset != 0 {
             return Err(ProgramError::InvalidInstructionData);
         }
-        let fee_cap = take_fill(ctx, oracle, req)?;
+        let fee_cap = take_fill(ctx, feed, oracle, req)?;
         write_return(&mut out[i * 64..i * 64 + 64], req_id, lp, asset, oracle, req, fee_cap);
     }
     set_return_data(&out[..n * 64]);
@@ -339,6 +450,41 @@ mod tests {
         assert_eq!(fill_allowed(net, -q_usd(400_000), P, cap, false), Err(ERR_OVER_CAP));
         // closing to flat still passes when stale
         assert_eq!(fill_allowed(net, -net, P, cap, true), Ok(0));
+    }
+
+    /// A feed entry's bytes as the feed program writes them.
+    fn entry(keeper: &Pubkey, mint: &Pubkey, verdict: u8, cap: u64, slot: u64) -> Vec<u8> {
+        let mut d = vec![0u8; sellable_feed::LEN];
+        d[..8].copy_from_slice(&sellable_feed::MAGIC);
+        d[8] = sellable_feed::VERSION;
+        d[10] = verdict;
+        d[16..48].copy_from_slice(keeper.as_ref());
+        d[48..80].copy_from_slice(mint.as_ref());
+        d[80..88].copy_from_slice(&slot.to_le_bytes());
+        d[96..104].copy_from_slice(&cap.to_le_bytes());
+        d
+    }
+
+    #[test]
+    fn the_feed_must_be_genuine_and_give_a_market() {
+        let (k, m) = (Pubkey::new_unique(), Pubkey::new_unique());
+        let good = entry(&k, &m, 0, 50_000_000_000, 77);
+        assert_eq!(feed_cap(Some((&FEED_PROGRAM, &good)), &k, &m), Some((50_000_000_000, 77)));
+        assert_eq!(feed_cap(None, &k, &m), None, "no account passed");
+        assert_eq!(feed_cap(Some((&Pubkey::new_unique(), &good)), &k, &m), None, "same bytes, another owner");
+        assert_eq!(feed_cap(Some((&FEED_PROGRAM, &good)), &Pubkey::new_unique(), &m), None, "another keeper");
+        assert_eq!(feed_cap(Some((&FEED_PROGRAM, &good)), &k, &Pubkey::new_unique()), None, "another mint");
+        let none = entry(&k, &m, sellable_feed::verdict::THIN, 0, 77);
+        assert_eq!(feed_cap(Some((&FEED_PROGRAM, &none)), &k, &m), None, "no market");
+        assert_eq!(feed_cap(Some((&FEED_PROGRAM, &good[..100])), &k, &m), None, "short");
+    }
+
+    #[test]
+    fn caps_convert_to_collateral_atoms() {
+        assert_eq!(cap_in_atoms(250_000_000_000, 1_000), 250_000_000, "$250K at $0.001 an atom");
+        assert_eq!(cap_in_atoms(250_000_000_000, 1_000_000), 250_000_000_000, "USDC");
+        assert_eq!(cap_in_atoms(999, 1_000), 0, "rounds down");
+        assert_eq!(cap_in_atoms(u64::MAX, u64::MAX), u64::MAX, "saturates");
     }
 
     #[test]

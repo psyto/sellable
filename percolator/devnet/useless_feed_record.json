@@ -1,0 +1,107 @@
+{
+  "im_bps": 2063,
+  "initial_price_e6": 76844,
+  "liq_fee_bps": 217,
+  "maker_portfolio": "FS5kzWb1hWKD1Fz29BV1AfhkMQoyrDeDVQVa6ZbiDR8A",
+  "market": "5Xrjvw5MRhTh94BgvBu9hczMrRjJDUGz5QW6uARgnK2X",
+  "matcher": {
+    "cap_usd": 50000,
+    "context": "EAukc1TeiHmZQDKbrpGBZWqphyLRxWhZKqBJzMEGLyxT",
+    "feed": {
+      "entry": "4PtwVXkjZEM953EJVCjtLSbzJzXPUeVErj4qagny7LWY",
+      "keeper": "BJkRiJD3B6sZ5P3rLNNNLVDJ75wCNXuDpTUc67qs1TVF",
+      "mint": "Dz9mQ9NzkBcCsuGPFJ3r1bS4wgqKMHBPiVuniW8Mbonk",
+      "program": "8FGT4Ae8V1VMjwXYdTpDiGAuqbBJdnxsYZtqC7DU6Yox"
+    },
+    "program": "5gnPet2Xn4t5HCyqpdEcmx98AZaW5bNXE781ACaQETZH"
+  },
+  "max_accrual_dt_slots": 150,
+  "max_move_bps_per_slot": 2,
+  "mint": "JB14aWdsgRwb9osqRQ3zy4sspzuxg8cDpaize5aquJk8",
+  "mm_bps": 1650,
+  "program": "6UaTUmG5krhPrBpNDKbkEXQvqAcMmuW9UPQ8pyAHFCbC",
+  "steps": [
+    {
+      "ok": true,
+      "sig": "3ZQBYjZ2nzJ4YtehtTv5eqLtvnBrQeApCMfHmDcyaVY2CTWAqBTpv1sX8yKnZ9VdxVjZbAs6S5fUhV6QDenaQfaj",
+      "step": "mint and token accounts"
+    },
+    {
+      "ok": true,
+      "sig": "btm951WDZadsoZy6Ek2KYUhVG6EQ8LMmPp5MY2aw5WuGcdSNH2w5HzUYckfY63FpLLkY6YLL22bHvzAQyog6Yn2",
+      "step": "InitMarket + ConfigureAuthMark"
+    },
+    {
+      "ok": true,
+      "sig": "5xXZcxXCn9dmmw1oaoC6XkTC95Pn7UWWk8MSJy1EYyNqBU64MkSf5rmFRz8z3d2bE8T1VjpfSGjvwgEBbhnGCmqu",
+      "step": "InitPortfolio trader"
+    },
+    {
+      "ok": true,
+      "sig": "26rNgkfRHikZ5cX7xmHsUajhLdoZ6kbAuD8gy2qKbM8NYHwRVuYXZbBVtYq2XipWKCWAaUCUBcEjFSo1PBrxsBdJ",
+      "step": "InitPortfolio maker"
+    },
+    {
+      "ok": true,
+      "sig": "2iMEnXrt4eW8EjkBVGbPpDsqaZNSBzMe3E2Amc6xufPoeJd57iJhSzL4mxPbXeu55MEcF39iYa2EUK8nhw5Q7yk3",
+      "step": "Deposit trader $2163"
+    },
+    {
+      "ok": true,
+      "sig": "ZbyzF6AvckqqDfKs4apsz55ecWqNucB9xpGteuqQxDZDDs31EkUW3Eghi8tBCqWG171SbtCbenvWnxeMMoRxkva",
+      "step": "Deposit maker $500000"
+    },
+    {
+      "ok": true,
+      "sig": "21FbT7bhoswLy329YGhJ9EMYR61eyQZfDHhuU1SvqjH9ngo7rhQLpHhSHfPKzRhZuw3DGqJ1k1xsAe5cPQLnLBhg",
+      "step": "TopUpInsurance $100K"
+    },
+    {
+      "error": "RPC response error -32002: Transaction simulation failed: Error processing Instruction 1: custom program error: 0xe [5 log messages]",
+      "ok": false,
+      "step": "long $43260 (20x)"
+    },
+    {
+      "ok": true,
+      "sig": "2ZLBmg4nJNqykqxFgUXj8QDrRaTUjjtvuNAfidTuQQKzQVHYAJdVgqnBxGQJu86DQ2QpuKoCcN1exs2DJLmP7va7",
+      "step": "long $10000 (4.8x)"
+    },
+    {
+      "ok": true,
+      "sig": "3bbn7kdD6hHeLXu8hWfwo7TactZZEBFHSGahoVMsQ5i7L9PGyTFe1GKwd5qcTkjjuaoFQD92oihuxw1Eh7itFaq6",
+      "step": "maker bound to Sellable's matcher, the feed's cap $50K"
+    },
+    {
+      "ok": true,
+      "sig": "3qbeFDDQkMsaBG7HD7ZXzNZcA8EUXvzgb5WPt8Ua933EN8nz9Vth6iV9FpCJhd6Sua4X6Cozxqh2bVP8eJAJkQ3q",
+      "step": "Deposit trader $200000"
+    },
+    {
+      "ok": true,
+      "sig": "3hcVPxYu3SpFke2qWpExFP1AZbA9JqNhN52ARAiucc7cXXNZ2o37iSw8Q6s7F7goJh1fCsYZjUtooUuYWetC44XB",
+      "step": "long $30000 via matcher (total $40000)"
+    },
+    {
+      "error": "RPC response error -32002: Transaction simulation failed: Error processing Instruction 1: custom program error: 0x5e11 [9 log messages]",
+      "ok": false,
+      "step": "long $20000 via matcher (over cap)"
+    },
+    {
+      "ok": true,
+      "sig": "3FpnsXQULe9diiR8chbKLLRo6gXgGmzudZ7NrutJhZePFYgXFUXT49qRUg1StNPs5c52BJcsFGji84w5MMRNsb5u",
+      "step": "long $9999 via matcher (to the cap)"
+    },
+    {
+      "error": "RPC response error -32002: Transaction simulation failed: Error processing Instruction 1: custom program error: 0x5e13 [9 log messages]",
+      "ok": false,
+      "step": "long $1000 via matcher without the feed entry"
+    },
+    {
+      "ok": true,
+      "sig": "2ZZsz4af8M2FLraWVUmqVdzqjZkuoANLgEyMqjpjQpPjqQpQkWsPUErxtso6HtNRs4PYsM5TMpgKW1MMhoZKRu74",
+      "step": "close $10000 via matcher without the feed entry"
+    }
+  ],
+  "trader_portfolio": "94XdsYtTv8CVmgXajWzJSkcPotA1Hg9iySAJjZtXVrvF",
+  "vault": "AhbfCFQjV6Pqir3KkPkQUJvRqx8gwVEQojHTijugEeUz"
+}

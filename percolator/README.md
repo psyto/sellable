@@ -157,6 +157,22 @@ more fills. Then the keeper (`SELLABLE_KEEPER`, `engine/keeper.ts`) measures USE
 slots without the keeper a $1,000 long is refused as stale (`0x5e12`) and a close fills.
 `sellable_matcher_cap.rs` has the same in LiteSVM.
 
+**The cap from Sellable's feed (2026-12-07).** A second build of the matcher (devnet
+`5gnPet2Xn4t5HCyqpdEcmx98AZaW5bNXE781ACaQETZH`, sha256
+`2163af623d431541f0ffee220fc320502ce773666c8412a7b94fe8b1647d625e`; `GVvC…` above is unchanged)
+adds tag 9: the maker's cap comes from the token's entry in Sellable's feed (`feed/`, written every
+hour by the keeper from the live board) instead of a number the owner sends. The taker passes the
+entry after the matcher's accounts (TradeCpi's matcher tail); the matcher checks that the feed
+program owns it, that it is the keeper's address for the mint, that it gives the token a market and
+that it is fresh, and converts its USD cap to collateral atoms. `devnet/useless_feed_record.json`
+(market `5Xrjvw…`, settings from the feed's USELESS entry: MM 16.50%, IM 20.63%, fee 2.17%): with
+the feed's $50K cap, a $30K long fills (total $40K), a $20K long is refused (`0x5e11`), $9,999
+fills to the cap, a $1,000 long without the entry is refused (`0x5e13`) and a $10,000 close
+without it fills. `sellable_matcher_feed.rs` has the same in LiteSVM and more: an entry not owned
+by the feed program at the right address, another token's entry, the entry passed second, the
+keeper lowering the cap, a stale entry (`0x5e12`), a token losing its market, and the owner's own
+cap still binding and still expiring.
+
 Two things the replay did not show:
 
 - **A market goes stale after `max_accrual_dt_slots` slots without a crank.** The replay used 4

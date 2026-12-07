@@ -12,3 +12,4 @@ crate-type = ["cdylib", "lib"]
 
 [dependencies]
 solana-program = "2.0"
+sellable-feed = { path = "../../feed", default-features = false, features = ["no-entrypoint"] }

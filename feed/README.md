@@ -42,6 +42,14 @@ Layout (128 bytes, little-endian):
 | 118 | liquidation fee, bps |
 | 120 | max price move per slot, bps |
 
+## Read by
+
+Sellable's matcher for Percolator (`percolator/matcher`, tag 9; devnet
+`5gnPet2Xn4t5HCyqpdEcmx98AZaW5bNXE781ACaQETZH`) holds a maker's position to the entry's
+open-interest cap on every fill, and lets nothing grow when the entry is missing, fake, stale or
+gives no market. On devnet, a Percolator market's maker is held to USELESS's $50K entry:
+`percolator/devnet/useless_feed_record.json`.
+
 ## Build, test, deploy
 
 ```bash

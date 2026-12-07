@@ -20,7 +20,7 @@
 //! - 1 close: [keeper (signer, writable: gets the rent back), feed (writable)]
 
 #![allow(unexpected_cfgs)]
-#![cfg_attr(not(test), no_std)]
+#![cfg_attr(all(not(test), not(feature = "no-entrypoint")), no_std)]
 
 use pinocchio::{
     account_info::AccountInfo,

@@ -9,6 +9,10 @@
 //! - SELLABLE_RPC (default https://api.devnet.solana.com)
 //! - SELLABLE_MATCHER (optional): Sellable's matcher program id (percolator/matcher); with it,
 //!   SELLABLE_OI_CAP_USD (default 250000) is the cap the maker is held to
+//! - SELLABLE_FEED_KEEPER and SELLABLE_FEED_MINT (optional, with a matcher built with tag 9): the
+//!   cap comes from Sellable's feed instead (feed/: the keeper's hourly entry for that mint); the
+//!   maker has no cap of its own, entries last SELLABLE_FEED_MAX_AGE slots (default 27000, about 3
+//!   hours), and every trade through the matcher passes the entry
 //!
 //! Steps: mint and token accounts, market and two portfolios (a trader and a maker), InitMarket,
 //! ConfigureAuthMark, deposits, insurance, then two trades: a long at 20x (expected refused) and a
@@ -301,7 +305,22 @@ fn main() {
     let mut matcher_record = serde_json::Value::Null;
     if let Ok(matcher) = std::env::var("SELLABLE_MATCHER") {
         let matcher: Pubkey = matcher.parse().unwrap();
-        let cap_usd: u128 = std::env::var("SELLABLE_OI_CAP_USD").ok().and_then(|s| s.parse().ok()).unwrap_or(250_000);
+        let mut cap_usd: u128 = std::env::var("SELLABLE_OI_CAP_USD").ok().and_then(|s| s.parse().ok()).unwrap_or(250_000);
+        // With a feed, the cap is the keeper's entry for the token: read it to say what to expect.
+        let feed_program: Pubkey = "8FGT4Ae8V1VMjwXYdTpDiGAuqbBJdnxsYZtqC7DU6Yox".parse().unwrap();
+        let feed: Option<(Pubkey, Pubkey, Pubkey)> = match (std::env::var("SELLABLE_FEED_KEEPER"), std::env::var("SELLABLE_FEED_MINT")) {
+            (Ok(k), Ok(m)) => {
+                let (k, m): (Pubkey, Pubkey) = (k.parse().unwrap(), m.parse().unwrap());
+                let at = Pubkey::find_program_address(&[b"feed", k.as_ref(), m.as_ref()], &feed_program).0;
+                let d = c.data(&at);
+                assert!(d.len() >= 128 && &d[..8] == b"SELLFEED" && d[10] == 0, "no market entry in the feed for that mint");
+                cap_usd = u64::from_le_bytes(d[96..104].try_into().unwrap()) as u128 / 1_000_000;
+                println!("     | feed entry {at}: market, open-interest cap ${cap_usd}");
+                Some((k, m, at))
+            }
+            _ => None,
+        };
+        let tail: Vec<Pubkey> = feed.map(|f| vec![f.2]).unwrap_or_default();
         let ctx = load_or_new(&dir, "matcher_context");
         let delegate = Pubkey::find_program_address(
             &[b"matcher", market.pubkey().as_ref(), maker_pf.pubkey().as_ref(), maker.pubkey().as_ref(), matcher.as_ref(), ctx.pubkey().as_ref()],
@@ -334,7 +353,7 @@ fn main() {
                 ],
                 data: vec![2],
             },
-            owner_ix(7, &((cap_usd * ATOMS_PER_USD) as u64).to_le_bytes()),
+            owner_ix(7, &(if feed.is_some() { u64::MAX } else { (cap_usd * ATOMS_PER_USD) as u64 }).to_le_bytes()),
             owner_ix(6, &opened.to_le_bytes()),
             c.prog(
                 ProgInstruction::SetMatcherConfig {
@@ -356,8 +375,15 @@ fn main() {
                 ],
             ),
         ];
+        let mut ixs = ixs;
+        if let Some((k, m, _)) = feed {
+            let max_age: u64 = std::env::var("SELLABLE_FEED_MAX_AGE").ok().and_then(|s| s.parse().ok()).unwrap_or(27_000);
+            ixs.insert(4, owner_ix(8, &max_age.to_le_bytes()));
+            ixs.insert(5, owner_ix(9, &[k.as_ref(), m.as_ref(), &(ATOMS_PER_USD as u64).to_le_bytes()].concat()));
+        }
         let ctx_kp = ctx.insecure_clone();
-        let bound = c.send(&format!("maker bound to Sellable's matcher, cap ${}K", cap_usd / 1000), ixs, &[&maker, &ctx_kp]).is_ok();
+        let how = if feed.is_some() { format!("the feed's cap ${}K", cap_usd / 1000) } else { format!("cap ${}K", cap_usd / 1000) };
+        let bound = c.send(&format!("maker bound to Sellable's matcher, {how}"), ixs, &[&maker, &ctx_kp]).is_ok();
 
         if bound {
             // More collateral for the trader, so that only the cap can stop the next longs.
@@ -380,7 +406,7 @@ fn main() {
             );
             let _ = c.send(&format!("Deposit trader ${}", extra / ATOMS_PER_USD), vec![ix], &[&trader]);
 
-            let trade_cpi = |c: &mut Ctx, label: &str, notional_atoms: i128| {
+            let trade_cpi_with = |c: &mut Ctx, label: &str, notional_atoms: i128, tail: &[Pubkey]| {
                 let (td, kd) = (c.data(&trader_pf.pubkey()), c.data(&maker_pf.pubkey()));
                 let ix = c.prog(
                     ProgInstruction::TradeCpi {
@@ -406,8 +432,11 @@ fn main() {
                         AccountMeta::new_readonly(delegate, false),
                     ],
                 );
+                let mut ix = ix;
+                ix.accounts.extend(tail.iter().map(|k| AccountMeta::new_readonly(*k, false)));
                 c.send(label, vec![ix], &[&trader])
             };
+            let trade_cpi = |c: &mut Ctx, label: &str, notional_atoms: i128| trade_cpi_with(c, label, notional_atoms, &tail);
             let held = if opened_ok { NOTIONAL_ATOMS / ATOMS_PER_USD } else { 0 };
             let first = cap_usd * 4 / 5 - held; // up to 80% of the cap
             let _ = trade_cpi(&mut c, &format!("long ${first} via matcher (total ${})", held + first), (first * ATOMS_PER_USD) as i128);
@@ -415,6 +444,11 @@ fn main() {
             let _ = trade_cpi(&mut c, &format!("long ${over} via matcher (over cap)"), (over * ATOMS_PER_USD) as i128);
             let rest = cap_usd / 5 - 1; // up to the cap, less rounding
             let _ = trade_cpi(&mut c, &format!("long ${rest} via matcher (to the cap)"), (rest * ATOMS_PER_USD) as i128);
+            if feed.is_some() {
+                // Without the entry, nothing grows; a close still passes.
+                let _ = trade_cpi_with(&mut c, "long $1000 via matcher without the feed entry", (1_000 * ATOMS_PER_USD) as i128, &[]);
+                let _ = trade_cpi_with(&mut c, "close $10000 via matcher without the feed entry", -((10_000 * ATOMS_PER_USD) as i128), &[]);
+            }
 
             // Sellable's keeper (engine/keeper.ts), if given: it re-measures the token's exit today and
             // moves the cap to what the listing fee still covers, with a short lifetime for the demo.
@@ -467,7 +501,10 @@ fn main() {
                 }
             }
         }
-        matcher_record = serde_json::json!({ "program": matcher.to_string(), "context": ctx.pubkey().to_string(), "cap_usd": cap_usd as u64 });
+        matcher_record = serde_json::json!({
+            "program": matcher.to_string(), "context": ctx.pubkey().to_string(), "cap_usd": cap_usd as u64,
+            "feed": feed.map(|(k, m, at)| serde_json::json!({ "program": feed_program.to_string(), "keeper": k.to_string(), "mint": m.to_string(), "entry": at.to_string() })),
+        });
     }
 
     let record = serde_json::json!({
