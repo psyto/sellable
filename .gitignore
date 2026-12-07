@@ -6,3 +6,4 @@ target/
 test-ledger/
 data/raw/
 .DS_Store
+recorder/seed/
