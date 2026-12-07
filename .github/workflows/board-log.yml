@@ -4,7 +4,9 @@
 name: board log
 on:
   schedule:
-    - cron: "41 * * * *" # the board refreshes every hour and has finished by about :15
+    # The board refreshes every hour; reading it four times an hour (new boards only) rides out
+    # scheduled runs GitHub delays or drops.
+    - cron: "11,26,41,56 * * * *"
   workflow_dispatch:
 permissions:
   contents: write
