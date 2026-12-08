@@ -18,7 +18,10 @@ opens a market on [Percolator](https://github.com/aeyakovenko/percolator-prog). 
 the listing settings for a token (initial and maintenance margin, liquidation fee, open-interest cap,
 price cap) and the reasons behind them; for Percolator, the same comes as `InitMarket` arguments.
 The same exit gives a lending market its loan-to-value, and shows a trader what a position
-costs to unwind before taking it.
+costs to unwind before taking it. A Solana program can read the same settings without an API:
+every hour they are written on-chain, one account per token, and Sellable's matcher for
+Percolator reads them on every fill. Each token's first verdict on the board is checked against
+what its price did next.
 
 Sellable sets those numbers token by token, from data:
 
@@ -40,7 +43,8 @@ Sellable sets those numbers token by token, from data:
 | price cap per slot, crank interval | the largest pair that Percolator's solvency envelope accepts |
 
 **Try it: https://sellable-perps.fly.dev** — paste any Solana mint for its settings today (about
-15 s), play the USELESS crash, see the devnet run with every transaction. The same settings as
+15 s), play the USELESS crash, see the devnet run with every transaction, and check what the board's verdicts were worth
+24 and 72 hours later. The same settings as
 JSON: `https://sellable-perps.fly.dev/api/settings?mint=<mint>&oi=250000`. (Opening new devnet
 markets runs only locally; a copy without a server: https://psyto.github.io/sellable/.)
 
@@ -84,7 +88,7 @@ the days it takes to sell the cap through the exit, and a volatility bound in th
 less the 5% loss of selling). And **before you take a position**: what selling it through the
 exit costs right now, the fall that starts liquidation at your leverage, and what it would borrow.
 
-**How it fits together**: the model runs off-chain and hands Percolator its `InitMarket` arguments; on-chain, Sellable's matcher (a Solana program Percolator calls on every fill against the maker) holds the maker to the open-interest cap, and the keeper moves that cap as the exit changes. Every number is checked by replaying real crashes through Percolator's compiled program in LiteSVM.
+**How it fits together**: the model runs off-chain and hands Percolator its `InitMarket` arguments; on-chain, Sellable's matcher (a Solana program Percolator calls on every fill against the maker) holds the maker to the open-interest cap, and the keeper moves that cap as the exit changes, either by signing it as the maker or through Sellable's feed. Every number is checked by replaying real crashes through Percolator's compiled program in LiteSVM.
 
 **The settings as an onchain feed.** Every hour, a keeper writes each token the board gives a
 market to Sellable's feed program on Solana, and marks one that loses it ([`feed/`](feed/), devnet
@@ -315,9 +319,12 @@ $5.2M: its LPs did not leave; the price fell through a pool of about the same de
   The feed publishes them signed by one keeper key, which its readers trust; it runs on devnet only.
 - The devnet market is a test: its collateral is a test mint and its price is pushed by the
   example (an admin-fed mark), not an oracle; no crank service runs it continuously.
+- The track record is young: a few days of boards, prices only (the lowest hourly low and the last
+  close), from each token's trending pool. Its 72-hour window fills from 9 Dec.
 - The crash horizons (12 h to liquidate, 1 h oracle delay) are assumptions, and the quantiles are
   daily ones scaled by the square root of time.
-  The keeper signs as the maker and is trusted by it; nobody else can move the cap.
+- The keeper signs as the maker and is trusted by it; nobody else can move the cap. With the feed
+  (tag 9), the feed's keeper key sets it, and the maker trusts that key instead.
 
 The model in full, with its derivation and an earlier version: [`docs/ltv-model.md`](docs/ltv-model.md).
 The lending side (loan-to-value from the same exit and crash numbers) is in the same model and

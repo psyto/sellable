@@ -48,6 +48,15 @@ node engine/percolator-report.ts percolator/results/useless_20x.json percolator/
 node engine/export-replay.ts                      # app/replay.json: the +backing runs, for the screen
 ```
 
+The matcher's tests (the cap, and the cap read from Sellable's feed) run the same way, against a
+v0 build of the matcher:
+
+```bash
+(cd <sellable>/percolator/matcher && cargo build-sbf --tools-version v1.52)   # the harness's LiteSVM takes v0
+SELLABLE_MATCHER_SO=<sellable>/percolator/matcher/target/deploy/sellable_matcher.so \
+  cargo test --release --test sellable_matcher_cap --test sellable_matcher_feed
+```
+
 `SELLABLE_MARKET` is `name,maintenance_bps,initial_bps,liquidation_fee_bps,max_price_move_bps_per_slot,max_accrual_dt_slots`.
 The 20x market uses the largest price cap Percolator accepts with those margins (40 bps per slot
 at 4 slots). Each run takes 1 to 1.5 hours on a laptop: the keeper cranks every 4 slots.
