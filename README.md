@@ -98,7 +98,10 @@ with the verdict (a market, or why it lost one), the open-interest cap, the exit
 liquidation fee and the lending max loan-to-value. A program reads it without calling an API: no
 account means no market, a stale one means no growth. Sellable's matcher reads it on every fill:
 on devnet a Percolator maker is held to the feed's $50K cap for USELESS
-([below](#what-it-showed-the-useless-crash-on-percolator)).
+([below](#what-it-showed-the-useless-crash-on-percolator)). The screen shows each token's entry
+under its settings, read from the chain (`GET /api/feed?mint=<mint>`: the entry's address, how
+old it is, and its fields, or that there is none), and the devnet panel shows the matcher's run
+on it, every transaction linked.
 
 ![Architecture: Jupiter and CoinGecko feed the Sellable model, which gives Percolator its InitMarket arguments; Percolator calls Sellable's matcher on every fill against the maker; Sellable's keeper sets the matcher's cap and its lifetime; a replay harness runs Percolator's compiled program in LiteSVM](docs/img/architecture.png)
 
@@ -255,6 +258,7 @@ rerun them: [`percolator/README.md`](percolator/README.md).
 | matcher reading the feed (tag 9) | [`percolator/matcher/`](percolator/matcher/), [`percolator/sellable_matcher_feed.rs`](percolator/sellable_matcher_feed.rs) |
 | recorder: every board kept, the track record every 6 hours, the feed keeper | [`recorder/lambda.mjs`](recorder/lambda.mjs) (AWS Lambda), [`scripts/track-record.mjs`](scripts/track-record.mjs) |
 | the long-tail board: trending tokens measured every hour | [`engine/board.ts`](engine/board.ts), `GET /api/board` in [`app/server.ts`](app/server.ts) |
+| a token's feed entry, read from devnet with the reader's checks | `GET /api/feed?mint=<mint>` in [`app/server.ts`](app/server.ts) |
 | screen | [`app/`](app/) |
 
 ## How CoinGecko's API is used

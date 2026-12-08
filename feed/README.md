@@ -50,6 +50,9 @@ open-interest cap on every fill, and lets nothing grow when the entry is missing
 gives no market. On devnet, a Percolator market's maker is held to USELESS's $50K entry:
 `percolator/devnet/useless_feed_record.json`.
 
+Sellable's screen reads each token's entry under its settings (`GET /api/feed?mint=<mint>` in
+`app/server.ts`, with the same checks as `read`: owner, magic, version, keeper and mint) and says
+when it has not been rewritten for over 2 hours.
 ## Build, test, deploy
 
 ```bash
