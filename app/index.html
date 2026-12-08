@@ -49,6 +49,8 @@
   .why { margin: 14px 0 0; padding-left: 18px; }
   .why li { margin: 3px 0; }
   .stop { color: var(--bad); font-weight: 600; }
+  .feed { margin: 14px 0 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; }
+  .feed b { font-weight: 650; }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
   @media (width < 800px) { .cols { grid-template-columns: 1fr; } }
   .board h2 { margin: 0; font-size: 18px; }
@@ -223,6 +225,7 @@
       <div class="stat"><div class="k">crank at least every</div><div class="v" id="dt"></div></div>
       <div class="stat"><div class="k">lending: max LTV</div><div class="v" id="ltv"></div></div>
     </div>
+    <p class="feed" id="feedline" aria-live="polite" hidden></p>
     <ul class="why" id="why"></ul>
     <p class="attr">Pools, price bars and holders: on-chain data provided by <a href="https://www.geckoterminal.com?utm_source=sellable&amp;utm_medium=referral" target="_blank" rel="noopener">GeckoTerminal</a>, powered by <a href="https://www.coingecko.com/en/api/?utm_source=sellable&amp;utm_medium=referral" target="_blank" rel="noopener">CoinGecko API</a>. Exit: Jupiter quotes for today's lookups; for the recorded USELESS case, estimated from its pools and trades. Crash base rate: daily bars of 33 Solana tokens from <a href="https://www.geckoterminal.com?utm_source=sellable&amp;utm_medium=referral" target="_blank" rel="noopener">GeckoTerminal</a>.</p>
     <div class="trader" id="trader">
@@ -276,6 +279,11 @@
       <p class="mute" id="devnet">checking devnet…</p>
       <button class="primary" id="open" disabled>Open market with these settings</button>
       <ol class="steps" id="steps" aria-live="polite"></ol>
+      <div id="feedrun" hidden>
+        <h3 style="margin:16px 0 0;font-size:15px">The cap read from Sellable's feed on Solana</h3>
+        <p class="mute" id="feedrunnote"></p>
+        <ol class="steps" id="feedsteps"></ol>
+      </div>
     </section>
   </div>
 </main>
@@ -349,6 +357,7 @@ function render(v) {
       : `Lending: a market taking up to ${money(p.oiCapUsd)} of it as collateral needs ${l.days.toFixed(1)} days to sell that through the exit; the 1-in-100 fall over that time is ${(l.crash * 100).toFixed(1)}%, so loans up to ${(l.ltv * 100).toFixed(1)}% of its value (the smaller of that bound and a volatility bound, less the 5% loss of selling).`,
   ];
   $("why").replaceChildren(...why.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
+  loadFeed(v);
   $("initbox").hidden = !v.initMarket;
   $("initjson").textContent = JSON.stringify({ listing: v.listing, percolator_init_market: v.initMarket }, null, 2);
   $("apihint").textContent = STATIC ? "" : ` Also as an API: GET /api/settings?mint=${v.meta.address === "Dz9mQ9NzkBcCsuGPFJ3r1bS4wgqKMHBPiVuniW8Mbonk" && lastQ === "useless-peak" ? "useless-peak" : v.meta.address}&oi=${p.oiCapUsd}`;
@@ -391,6 +400,36 @@ function trader() {
 }
 $("tform").addEventListener("input", trader);
 $("tform").addEventListener("submit", (e) => e.preventDefault());
+
+// The token's entry in Sellable's feed on Solana (devnet), as a program reading it would see it.
+const EXPLORER = (kind, id) => `https://explorer.solana.com/${kind}/${id}?cluster=devnet`;
+let feedSeq = 0;
+async function loadFeed(v) {
+  const box = $("feedline");
+  const mint = v.meta.address, sym = v.meta.symbol;
+  const seq = ++feedSeq;
+  box.hidden = true;
+  if (STATIC || !mint) return;
+  let f;
+  try { const r = await fetch(`api/feed?mint=${encodeURIComponent(mint)}`); f = r.ok ? await r.json() : null; } catch { f = null; }
+  if (seq !== feedSeq || !f || typeof f.address !== "string") return;
+  const link = (id, text) => Object.assign(document.createElement("a"), { href: EXPLORER("address", id), target: "_blank", rel: "noopener", textContent: text });
+  const parts = [Object.assign(document.createElement("b"), { textContent: "On Solana, today: " })];
+  if (!f.exists) {
+    parts.push(`no entry for ${sym} in Sellable's feed (devnet, `, link(f.address, `${f.address.slice(0, 6)}…`), `). A program reading the feed treats that as no market; the keeper writes the tokens the board gives a market.`);
+  } else {
+    const ageMin = Math.max(0, Math.round((Date.now() / 1000 - f.updated_unix) / 60));
+    const age = ageMin < 90 ? `${ageMin} min` : `${(ageMin / 60).toFixed(1)} h`;
+    const reasons = { 1: "no-pool", 2: "thin", 3: "mint-authority", 4: "freeze-authority", 5: "holders" };
+    parts.push(`${sym}'s entry in Sellable's feed (devnet, `, link(f.address, `${f.address.slice(0, 6)}…`), `), written ${age} ago by the keeper: `);
+    parts.push(f.verdict === 0
+      ? `a market${lastQ === "useless-peak" ? " (from today's board, not the 5 Sep peak above)" : ""}, open-interest cap ${money(f.oi_cap_usd)} a side, initial margin ${pct(f.initial_margin_bps)}, maintenance ${pct(f.maintenance_margin_bps)}, liquidation fee ${pct(f.liquidation_fee_bps)}, max LTV ${pct(f.max_ltv_bps)}. Priced for $50K a side, as on the board; Sellable's matcher for Percolator reads this account on every fill.`
+      : `no market (${STOPS[reasons[f.verdict]] ?? "no market"}).`);
+    if (ageMin > 120) parts.push(` Not rewritten for over 2 hours (the keeper rewrites a token hourly while the board shows it): so it may be stale, and the feed asks readers to allow no growth on a stale entry.`);
+  }
+  box.replaceChildren(...parts);
+  box.hidden = false;
+}
 
 async function loadBoard() {
   let d;
@@ -594,6 +633,21 @@ async function recordedRun(lookups) {
   );
   $("steps").replaceChildren();
   for (const s of d.steps) addStep(s.ok ? `ok ${s.step} ${ex("tx", s.sig)}` : `FAIL ${s.step}  ${s.error}`);
+  let f;
+  try { const r = await fetch("static/devnet-feed.json"); f = r.ok ? await r.json() : null; } catch { f = null; }
+  if (!f || !Array.isArray(f.steps)) return;
+  $("feedrunnote").replaceChildren(
+    "On 7 Dec 2026, a second build of Sellable's matcher (",
+    Object.assign(document.createElement("a"), { href: ex("address", f.matcher), target: "_blank", rel: "noopener", textContent: `${f.matcher.slice(0, 6)}…` }),
+    ") on a new market (",
+    Object.assign(document.createElement("a"), { href: ex("address", f.market), target: "_blank", rel: "noopener", textContent: `${f.market.slice(0, 6)}…` }),
+    ") took the maker's cap from USELESS's entry in Sellable's feed (",
+    Object.assign(document.createElement("a"), { href: ex("address", f.entry), target: "_blank", rel: "noopener", textContent: `${f.entry.slice(0, 6)}…` }),
+    `), not from a number the maker sent: $${f.cap_usd.toLocaleString("en-US")}. The taker passes the entry with the trade; the matcher checks that the feed program owns it, that it is at the keeper's address for the mint, that it gives a market and that it is fresh.`,
+  );
+  $("feedsteps").replaceChildren();
+  for (const s of f.steps) addStep(s.ok ? `ok ${s.step} ${ex("tx", s.sig)}` : `FAIL ${s.step}  ${s.error}`, $("feedsteps"));
+  $("feedrun").hidden = false;
 }
 
 $("open").addEventListener("click", async () => {
@@ -616,7 +670,7 @@ $("open").addEventListener("click", async () => {
   devnet().then(() => { $("open").disabled = !devnetReady; });
 });
 
-function addStep(line) {
+function addStep(line, list = $("steps")) {
   if (!line.trim() || line.startsWith("     |")) return;
   const li = document.createElement("li");
   const m = /^(ok|FAIL)\s+(.*?)(?:\s+(https:\/\/\S+))?$/.exec(line.trim());
@@ -629,7 +683,8 @@ function addStep(line) {
     const at20x = refused("(20x)", "0xe");
     const overCap = refused("(over cap)", "0x5e11");
     const stale = refused("(cap stale)", "0x5e12");
-    li.className = m[1] === "ok" || at20x || overCap || stale ? "ok" : "fail";
+    const noFeed = refused("without the feed entry", "0x5e13");
+    li.className = m[1] === "ok" || at20x || overCap || stale || noFeed ? "ok" : "fail";
     const what = m[2].replace(/\s{2,}.*$/, "").replace(/\s+RPC response error.*$/, "");
     li.textContent = at20x
       ? `✗ ${what}: refused by Percolator (0xe, beyond initial margin; rejected when simulated, so never sent), as intended `
@@ -637,13 +692,15 @@ function addStep(line) {
         ? `✗ ${what}: refused on-chain by Sellable's matcher (0x5e11, past the cap; rejected when simulated, so never sent), as intended `
         : stale
           ? `✗ ${what}: refused on-chain by Sellable's matcher (0x5e12, the keeper stopped, so only fills that shrink the position pass; rejected when simulated, so never sent), as intended `
-          : `${m[1] === "ok" ? "✓" : "✗"} ${m[2]} `;
+          : noFeed
+            ? `✗ ${what}: refused on-chain by Sellable's matcher (0x5e13, no genuine feed entry with the trade, so nothing may grow; rejected when simulated, so never sent), as intended `
+            : `${m[1] === "ok" ? "✓" : "✗"} ${m[2]} `;
     if (m[3]) li.append(Object.assign(document.createElement("a"), { href: m[3], target: "_blank", rel: "noopener", textContent: "tx" }));
   } else {
     li.textContent = line;
   }
-  $("steps").append(li);
-  $("steps").scrollTop = $("steps").scrollHeight;
+  list.append(li);
+  list.scrollTop = list.scrollHeight;
 }
 
 // ---- The crash replay (app/replay.json, from node engine/export-replay.ts) ----

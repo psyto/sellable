@@ -20,4 +20,18 @@ writeFileSync(
     steps: rec.steps.map((s: { ok: boolean; step: string; sig?: string; error?: string }) => ({ ok: s.ok, step: s.step, sig: s.sig ?? null, error: s.error ?? null })),
   })
 );
-console.log(`app/static: ${OI_CAPS.length} views, devnet run of ${rec.market}`);
+// The second run: the matcher taking its cap from Sellable's feed (percolator/README.md).
+const feedRec = JSON.parse(readFileSync("percolator/devnet/useless_feed_record.json", "utf8"));
+writeFileSync("app/static/devnet-feed.json", feedJson(feedRec));
+console.log(`app/static: ${OI_CAPS.length} views, devnet runs of ${rec.market} and ${feedRec.market}`);
+
+function feedJson(r: { market: string; matcher: { program: string; cap_usd: number; feed: { entry: string; program: string; keeper: string; mint: string } }; steps: { ok: boolean; step: string; sig?: string; error?: string }[] }): string {
+  return JSON.stringify({
+    market: r.market,
+    matcher: r.matcher.program,
+    cap_usd: r.matcher.cap_usd,
+    entry: r.matcher.feed.entry,
+    feed: r.matcher.feed,
+    steps: r.steps.map((s) => ({ ok: s.ok, step: s.step, sig: s.sig ?? null, error: s.error ?? null })),
+  });
+}
