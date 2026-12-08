@@ -303,6 +303,20 @@ async function refreshBoard(): Promise<void> {
     if (board.startedAt === started) board.refreshing = false;
   }
 }
+// The board's track record (scripts/track-record.mjs, recomputed every 6 hours by the recorder on
+// AWS, recorder/lambda.mjs, from the boards it keeps), passed through with a 10-minute cache.
+const TRACK_URL = "https://sellable-board-log-abd4e6.s3.ap-northeast-1.amazonaws.com/track/latest.json";
+let track: { at: number; body: unknown } = { at: 0, body: null };
+async function trackRecord(): Promise<unknown> {
+  if (Date.now() - track.at < 10 * 60_000 && track.body) return track.body;
+  try {
+    const r = await fetch(TRACK_URL, { signal: AbortSignal.timeout(10_000) });
+    if (r.ok) track = { at: Date.now(), body: await r.json() };
+  } catch {}
+  if (!track.body) throw new Error("the track record is not available right now");
+  return track.body; // the last good copy if this fetch failed
+}
+
 if (process.env.COINGECKO_API_KEY && process.env.SELLABLE_BOARD !== "0") {
   refreshBoard();
   setInterval(refreshBoard, BOARD_EVERY);
@@ -348,6 +362,9 @@ createServer(async (req, res) => {
     }
     if (req.method === "GET" && url.pathname === "/api/board") {
       return send(res, 200, { as_of_utc: board.at ? new Date(board.at * 1000).toISOString() : null, open_interest_cap_usd: BOARD_OI, refreshing: board.refreshing, measured_so_far: board.measured, error: board.error, rows: board.rows.map((r) => ({ ...r, opens_without_lookup: opensWithoutLookup(r) })) }, true);
+    }
+    if (req.method === "GET" && url.pathname === "/api/track") {
+      return send(res, 200, await trackRecord(), true);
     }
     if (req.method === "GET" && url.pathname === "/api/devnet") {
       return send(res, 200, PUBLIC ? { public: true } : await devnetStatus());
