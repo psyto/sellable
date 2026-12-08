@@ -23,6 +23,7 @@ import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { liveInputs } from "../engine/live.ts";
 import { trendingSolanaTokens, type Trending } from "../engine/board.ts";
+import { b58encode, findProgramAddress, key } from "../scripts/solana-lite.mjs";
 import { makeView, settingsJson, uselessPeak, OI_CAPS, DEFAULT_OI_CAP, type Source, type View } from "./view.ts";
 
 const PORT = Number(process.env.PORT ?? 8787);
@@ -306,6 +307,70 @@ async function refreshBoard(): Promise<void> {
 // The board's track record (scripts/track-record.mjs, recomputed every 6 hours by the recorder on
 // AWS, recorder/lambda.mjs, from the boards it keeps), passed through with a 10-minute cache.
 const TRACK_URL = "https://sellable-board-log-abd4e6.s3.ap-northeast-1.amazonaws.com/track/latest.json";
+
+// A token's entry in Sellable's feed on devnet (feed/, written by scripts/feed-keeper.mjs), read
+// from the chain itself: the screen shows what a program reading it would see.
+const FEED_PROGRAM = key(process.env.FEED_PROGRAM ?? "8FGT4Ae8V1VMjwXYdTpDiGAuqbBJdnxsYZtqC7DU6Yox");
+const FEED_KEEPER = key(process.env.FEED_KEEPER_PUBKEY ?? "BJkRiJD3B6sZ5P3rLNNNLVDJ75wCNXuDpTUc67qs1TVF");
+const FEED_RPC = process.env.FEED_RPC ?? "https://api.devnet.solana.com";
+const feeds = new Map<string, { at: number; body: unknown }>();
+const feedsInFlight = new Map<string, Promise<unknown>>();
+const feedCalls: number[] = []; // RPC reads in the last minute, for all visitors together
+async function feedEntry(mint: string): Promise<unknown> {
+  key(mint); // throws on anything but a 32-byte base58 key
+  const hit = feeds.get(mint);
+  if (hit && Date.now() - hit.at < 60_000) return hit.body;
+  const shared = feedsInFlight.get(mint);
+  if (shared) return shared;
+  const now = Date.now();
+  while (feedCalls.length && feedCalls[0] < now - 60_000) feedCalls.shift();
+  if (feedCalls.length >= 60) {
+    if (hit) return hit.body; // an older copy beats none
+    throw new Limited("too many feed reads right now; try again in a minute");
+  }
+  feedCalls.push(now);
+  const p = readFeed(mint).finally(() => feedsInFlight.delete(mint));
+  feedsInFlight.set(mint, p);
+  return p;
+}
+async function readFeed(mint: string): Promise<unknown> {
+  const m = key(mint);
+  const address = b58encode(findProgramAddress([Buffer.from("feed"), FEED_KEEPER, m], FEED_PROGRAM)[0]);
+  const r = await fetch(FEED_RPC, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getAccountInfo", params: [address, { encoding: "base64", commitment: "confirmed" }] }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  const j = await r.json();
+  if (!r.ok || j.error) throw new Error("devnet did not answer");
+  const a = j.result?.value;
+  let body: Record<string, unknown> = { cluster: "devnet", program: b58encode(FEED_PROGRAM), keeper: b58encode(FEED_KEEPER), address, exists: false };
+  if (a && a.owner === b58encode(FEED_PROGRAM)) {
+    const d = Buffer.from(a.data[0], "base64");
+    // The same checks as feed/src/lib.rs's reader: magic, version 1, the keeper and the mint.
+    if (d.length === 128 && d.subarray(0, 8).toString() === "SELLFEED" && d[8] === 1 && Buffer.compare(d.subarray(16, 48), Buffer.from(FEED_KEEPER)) === 0 && Buffer.compare(d.subarray(48, 80), Buffer.from(m)) === 0) {
+      body = {
+        ...body,
+        exists: true,
+        verdict: d[10],
+        updated_slot: Number(d.readBigUInt64LE(80)),
+        updated_unix: Number(d.readBigInt64LE(88)),
+        oi_cap_usd: Number(d.readBigUInt64LE(96)) / 1e6,
+        exit_usd: Number(d.readBigUInt64LE(104)) / 1e6,
+        max_ltv_bps: d.readUInt16LE(112),
+        initial_margin_bps: d.readUInt16LE(114),
+        maintenance_margin_bps: d.readUInt16LE(116),
+        liquidation_fee_bps: d.readUInt16LE(118),
+        max_price_move_bps_per_slot: d.readUInt16LE(120),
+      };
+    }
+  }
+  feeds.delete(mint);
+  feeds.set(mint, { at: Date.now(), body });
+  if (feeds.size > 500) feeds.delete(feeds.keys().next().value!); // the oldest
+  return body;
+}
 let track: { at: number; body: unknown } = { at: 0, body: null };
 async function trackRecord(): Promise<unknown> {
   if (Date.now() - track.at < 10 * 60_000 && track.body) return track.body;
@@ -341,7 +406,7 @@ createServer(async (req, res) => {
       res.writeHead(204, { "cache-control": "max-age=86400" });
       return res.end();
     }
-    const file = /^\/(replay\.json|og\.png|static\/(peak-\d+|devnet)\.json)$/.exec(url.pathname);
+    const file = /^\/(replay\.json|og\.png|static\/(peak-\d+|devnet|devnet-feed)\.json)$/.exec(url.pathname);
     if (req.method === "GET" && file) {
       // The recorded crash replay, the static copies (engine/export-replay.ts, export-site.ts) and
       // the link preview image.
@@ -365,6 +430,11 @@ createServer(async (req, res) => {
     }
     if (req.method === "GET" && url.pathname === "/api/track") {
       return send(res, 200, await trackRecord(), true);
+    }
+    if (req.method === "GET" && url.pathname === "/api/feed") {
+      let body;
+      try { body = await feedEntry(url.searchParams.get("mint") ?? ""); } catch (e) { return send(res, e instanceof Limited ? 429 : /32-byte|base58/.test((e as Error).message) ? 400 : 502, { error: (e as Error).message }, true); }
+      return send(res, 200, body, true);
     }
     if (req.method === "GET" && url.pathname === "/api/devnet") {
       return send(res, 200, PUBLIC ? { public: true } : await devnetStatus());
