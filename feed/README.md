@@ -59,4 +59,4 @@ solana program deploy target/deploy/sellable_feed.so   # solana-cli 4.x; 2.2 ref
 ```
 
 The keeper is `scripts/feed-keeper.mjs` (Node, no packages), run twice an hour by
-`.github/workflows/feed-keeper.yml` with a devnet-only key.
+the recorder on AWS Lambda (`recorder/lambda.mjs`) with a devnet-only key.

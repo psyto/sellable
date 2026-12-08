@@ -86,6 +86,16 @@ exit costs right now, the fall that starts liquidation at your leverage, and wha
 
 **How it fits together**: the model runs off-chain and hands Percolator its `InitMarket` arguments; on-chain, Sellable's matcher (a Solana program Percolator calls on every fill against the maker) holds the maker to the open-interest cap, and the keeper moves that cap as the exit changes. Every number is checked by replaying real crashes through Percolator's compiled program in LiteSVM.
 
+**The settings as an onchain feed.** Every hour, a keeper writes each token the board gives a
+market to Sellable's feed program on Solana, and marks one that loses it ([`feed/`](feed/), devnet
+[`8FGT4A…`](https://explorer.solana.com/address/8FGT4Ae8V1VMjwXYdTpDiGAuqbBJdnxsYZtqC7DU6Yox?cluster=devnet)):
+one 128-byte account per token, at an address anyone can derive from the keeper and the mint,
+with the verdict (a market, or why it lost one), the open-interest cap, the exit, the margins, the
+liquidation fee and the lending max loan-to-value. A program reads it without calling an API: no
+account means no market, a stale one means no growth. Sellable's matcher reads it on every fill:
+on devnet a Percolator maker is held to the feed's $50K cap for USELESS
+([below](#what-it-showed-the-useless-crash-on-percolator)).
+
 ![Architecture: Jupiter and CoinGecko feed the Sellable model, which gives Percolator its InitMarket arguments; Percolator calls Sellable's matcher on every fill against the maker; Sellable's keeper sets the matcher's cap and its lifetime; a replay harness runs Percolator's compiled program in LiteSVM](docs/img/architecture.png)
 
 ## What it showed: the USELESS crash on Percolator
@@ -151,6 +161,20 @@ close fills. Every signature (the refusals were rejected in simulation, so they 
 [`percolator/devnet/useless_peak_record.json`](percolator/devnet/useless_peak_record.json).
 
 <img src="docs/img/devnet.png" width="520" alt="The devnet run as the public screen shows it: every step that went through links its transaction; the 20x long is refused by Percolator (0xe), longs past the cap and after the keeper lowers it are refused by Sellable's matcher (0x5e11), and a long with a stale cap is refused (0x5e12)">
+
+**The cap read from the feed (tag 9).** In the build above, the keeper signs each cap as the
+maker. A second build of the matcher (devnet
+[`5gnPet…`](https://explorer.solana.com/address/5gnPet2Xn4t5HCyqpdEcmx98AZaW5bNXE781ACaQETZH?cluster=devnet))
+reads it from the token's entry in Sellable's feed instead: the taker passes the entry after the
+matcher's accounts, and the matcher checks that the feed program owns it, that it sits at the
+keeper's address for the mint, that it gives the token a market and that it is fresh. On devnet
+(market [`5Xrjvw…`](https://explorer.solana.com/address/5Xrjvw5MRhTh94BgvBu9hczMrRjJDUGz5QW6uARgnK2X?cluster=devnet),
+the settings from the feed's USELESS entry, MM 16.50%, IM 20.63%, fee 2.17%), with the feed's $50K
+cap: a $30K long fills (total $40K), a $20K long is refused (`0x5e11`), $9,999 more fills to the
+cap, a $1,000 long without the entry is refused (`0x5e13`), and a $10,000 close without it fills
+([`useless_feed_record.json`](percolator/devnet/useless_feed_record.json)). In LiteSVM against
+Percolator's program, with a forged entry, another token's entry, a stale entry (`0x5e12`) and a
+token losing its market: [`percolator/sellable_matcher_feed.rs`](percolator/sellable_matcher_feed.rs).
 
 **What the keeper cannot move yet: the margins.** Percolator (121d73ae) takes margins only at
 `InitMarket`. The keeper recomputes them every run and records them (today USELESS would get MM
@@ -223,6 +247,9 @@ rerun them: [`percolator/README.md`](percolator/README.md).
 | devnet: open a market with the settings and trade on it | [`percolator/devnet/`](percolator/devnet/) |
 | matcher: holds the maker to the open-interest cap on-chain | [`percolator/matcher/`](percolator/matcher/), [`percolator/sellable_matcher_cap.rs`](percolator/sellable_matcher_cap.rs) |
 | keeper: moves the cap as the exit changes | [`engine/keeper.ts`](engine/keeper.ts): `node --env-file=.env engine/keeper.ts <devnet state dir> <mint> --every 60` |
+| feed: each token's settings as a Solana account, and the keeper that writes them | [`feed/`](feed/) (pinocchio, LiteSVM tests), [`scripts/feed-keeper.mjs`](scripts/feed-keeper.mjs) |
+| matcher reading the feed (tag 9) | [`percolator/matcher/`](percolator/matcher/), [`percolator/sellable_matcher_feed.rs`](percolator/sellable_matcher_feed.rs) |
+| recorder: every board kept, the track record every 6 hours, the feed keeper | [`recorder/lambda.mjs`](recorder/lambda.mjs) (AWS Lambda), [`scripts/track-record.mjs`](scripts/track-record.mjs) |
 | the long-tail board: trending tokens measured every hour | [`engine/board.ts`](engine/board.ts), `GET /api/board` in [`app/server.ts`](app/server.ts) |
 | screen | [`app/`](app/) |
 
@@ -258,6 +285,13 @@ $5.2M: its LPs did not leave; the price fell through a pool of about the same de
 - **The keeper writes to it on-chain.** [`engine/keeper.ts`](engine/keeper.ts) re-measures the exit
   and sends the new cap as a transaction. Every devnet signature:
   [`percolator/devnet/useless_peak_record.json`](percolator/devnet/useless_peak_record.json).
+- **Sellable's settings are published on Solana.** The feed program ([`feed/`](feed/), devnet
+  `8FGT4Ae8V1VMjwXYdTpDiGAuqbBJdnxsYZtqC7DU6Yox`, keeper `BJkRiJD3B6sZ5P3rLNNNLVDJ75wCNXuDpTUc67qs1TVF`)
+  keeps one account per token given a market at the address `["feed", keeper, mint]`; the keeper
+  rewrites it from the live board every hour, and marks a token that loses its market. A second build of the matcher (devnet
+  `5gnPet2Xn4t5HCyqpdEcmx98AZaW5bNXE781ACaQETZH`, tag 9) takes the maker's cap from that account,
+  checking its owner, address, verdict and age, and refuses a growing fill without it (`0x5e13`).
+  Every devnet signature: [`percolator/devnet/useless_feed_record.json`](percolator/devnet/useless_feed_record.json).
 - **The replays run Percolator's compiled program** (the same commit as on devnet) in LiteSVM.
 
 ## Known limits
@@ -278,6 +312,7 @@ $5.2M: its LPs did not leave; the price fell through a pool of about the same de
   change the maker's position outside the matcher; Percolator then unbinds the maker, who sets
   the matcher's position again (instruction 6) before rebinding.
 - The settings are computed off-chain and passed to `InitMarket`; nothing on-chain checks them.
+  The feed publishes them signed by one keeper key, which its readers trust; it runs on devnet only.
 - The devnet market is a test: its collateral is a test mint and its price is pushed by the
   example (an admin-fed mark), not an oracle; no crank service runs it continuously.
 - The crash horizons (12 h to liquidate, 1 h oracle delay) are assumptions, and the quantiles are
