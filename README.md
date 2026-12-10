@@ -238,6 +238,10 @@ reads 3.6x). Checked from a fresh clone on 10 Dec 2026 (the fetches took 9 s, 34
 19 tests pass, the USELESS peak comes out at 3.73x against the 3.72x recorded here (the cohort
 moves with the date, see below).
 
+The Solana programs (Rust, `cargo-build-sbf`) build and test on their own: the feed in
+[`feed/README.md`](feed/README.md), the lending program in [`lend/README.md`](lend/README.md)
+(build the feed first; its tests load the feed's program).
+
 **For market creators**: the screen shows the `InitMarket` arguments for the token as JSON (copy
 button), and the same comes from the API:
 

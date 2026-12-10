@@ -36,10 +36,14 @@ withdrawing more than the debt allows is refused; repaying frees the collateral.
 ## Build, test, deploy
 
 ```bash
+(cd ../feed && cargo build-sbf --tools-version v1.53 --arch v3)   # the tests load the feed's .so
 cargo build-sbf --tools-version v1.53 --arch v3   # devnet takes SBPF v3
 cargo test                                         # LiteSVM, with ../feed's .so and the SPL token program
 solana program deploy target/deploy/sellable_lend.so   # solana-cli 4.x
 ```
+
+Checked from a fresh clone on 10 Dec 2026 (`cargo-build-sbf` 2.2.1 builds both; deploying needs
+solana-cli 4.x): 15 tests pass.
 
 The LiteSVM tests (`tests/svm.rs`) run the compiled program with the feed program at its devnet
 address and the real SPL token program: 15 tests, among them a borrower named without their
