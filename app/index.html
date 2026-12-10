@@ -308,7 +308,7 @@ let STATIC = false;
 // No devnet behind this page (static or public server): the devnet panel shows the recorded run.
 let RECORDED = false;
 
-async function lookup(q, fresh = false, fromBoard = false) {
+async function lookup(q, fresh = false, fromBoard = false, reveal = false) {
   lastQ = q;
   $("status").textContent = q === "useless-peak" ? "Loading the recorded case…" : "Fetching pools and 7 days of 5-minute bars from CoinGecko, and measuring the exit on Jupiter (about 15 s)…";
   $("open").disabled = true;
@@ -320,6 +320,8 @@ async function lookup(q, fresh = false, fromBoard = false) {
     current = v;
     render(v);
     $("status").textContent = `Settings for an open-interest cap of ${money(v.perp.oiCapUsd)}, as of ${new Date(v.at * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC.`;
+    // The result sits below the board: bring it into view, or a lookup seems to do nothing.
+    if (reveal) $("result").scrollIntoView({ behavior: reduce.matches ? "auto" : "smooth", block: "start" });
   } catch (e) {
     $("status").textContent = `Could not compute: ${e.message}`;
   }
@@ -343,7 +345,7 @@ function render(v) {
   $("cap").textContent = `${p.maxPriceMoveBpsPerSlot} bps`;
   $("dt").textContent = v.dt ? `${v.dt} slots` : "–";
   const l = v.lending;
-  $("ltv").textContent = l.stop ? "–" : `${(Math.floor(l.ltv * 1000) / 10).toFixed(1)}%`;
+  $("ltv").textContent = l.stop ? "–" : l.ltv > 0 ? `${(Math.floor(l.ltv * 1000) / 10).toFixed(1)}%` : "no loan";
   const why = [
     p.exit.router != null
       ? `Exit: ${money(p.exit.width)} of ${v.meta.symbol} can be sold right now through Jupiter for at most 5% average loss (estimates from CoinGecko: pools ${money(p.exit.reserves)}, trading ${p.exit.trades ? money(p.exit.trades) : "n/a"}).`
@@ -354,7 +356,9 @@ function render(v) {
     `Percolator refuses a market whose price can move past maintenance margin between two cranks: cap × interval + fee must stay under it, so the market must be cranked every ${v.dt} slots (${(v.dt * 0.4).toFixed(0)} s).`,
     l.stop
       ? `Lending: no loans against it, for the same reason.`
-      : `Lending: a market taking up to ${money(p.oiCapUsd)} of it as collateral needs ${l.days.toFixed(1)} days to sell that through the exit; the 1-in-100 fall over that time is ${(l.crash * 100).toFixed(1)}%, so loans up to ${(l.ltv * 100).toFixed(1)}% of its value (the smaller of that bound and a volatility bound, less the 5% loss of selling).`,
+      : l.ltv > 0
+      ? `Lending: a market taking up to ${money(p.oiCapUsd)} of it as collateral needs ${l.days.toFixed(1)} days to sell that through the exit; the 1-in-100 fall over that time is ${(l.crash * 100).toFixed(1)}%, so loans up to ${(l.ltv * 100).toFixed(1)}% of its value (the smaller of that bound and a volatility bound, less the 5% loss of selling).`
+      : `Lending: no loans against it at this size. A market taking up to ${money(p.oiCapUsd)} of it as collateral needs ${l.days.toFixed(1)} days to sell that through the exit, and over that time ${l.ltvVol <= l.ltvCrash ? `its own volatility (${(l.sigmaDaily * 100).toFixed(0)}% a day)` : `the 1-in-100 fall (${(l.crash * 100).toFixed(1)}%)`} leaves nothing to lend once the 5% loss of selling is taken off. A smaller open-interest cap sells faster.`,
   ];
   $("why").replaceChildren(...why.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
   loadFeed(v);
@@ -393,8 +397,8 @@ function trader() {
   else out.push(`A long at ${lev}x with Sellable's maintenance margin (${pct(p.maintenanceMarginBps)}) reaches liquidation after roughly a ${((1 / lev - mm) * 100).toFixed(1)}% fall from entry (1/leverage − maintenance margin; funding and fees left out). At 20x with 2.5%, a 2.5% fall does.`);
   const priced = Math.min(x, p.oiCapUsd);
   const ltvShown = Math.floor(l.ltv * 1000) / 1000;
-  out.push(l.stop
-    ? `As collateral: no loan.`
+  out.push(l.stop || !(ltvShown > 0)
+    ? `As collateral: no loan${l.stop ? "" : ` at this open-interest cap (see Lending above)`}.`
     : `As collateral: up to ${money(priced * ltvShown)} can be borrowed against ${money(priced)} of it (${(ltvShown * 100).toFixed(1)}% LTV, priced for a market that takes up to ${money(p.oiCapUsd)} of it${x > p.oiCapUsd ? "; more than that is not priced here" : ""}).`);
   $("tout").replaceChildren(...out.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
 }
@@ -451,11 +455,11 @@ async function loadBoard() {
     ];
     tr.innerHTML = cells.map((c) => `<td>${c}</td>`).join("") + (verdict
       ? `<td colspan="2" class="no">${esc(verdict)}</td>`
-      : `<td class="okv">${levx(b.maxLeverage)}</td><td class="okv">${(Math.floor(b.ltv * 1000) / 10).toFixed(1)}%</td>`);
+      : `<td class="okv">${levx(b.maxLeverage)}</td>${b.ltv > 0 ? `<td class="okv">${(Math.floor(b.ltv * 1000) / 10).toFixed(1)}%</td>` : `<td title="Too volatile, or too slow to sell $50K of, to lend against">no loan</td>`}`);
     // Only measured tokens open: their inputs are cached; the others would only fail again.
     if (!STATIC && b.opens_without_lookup) {
       tr.title = `Open ${b.symbol}'s settings`;
-      tr.addEventListener("click", () => { $("oi").value = String(d.open_interest_cap_usd); $("q").value = b.mint; lookup(b.mint, false, true); $("result").scrollIntoView({ behavior: "smooth" }); });
+      tr.addEventListener("click", () => { $("oi").value = String(d.open_interest_cap_usd); $("q").value = b.mint; lookup(b.mint, false, true, true); });
     } else tr.style.cursor = "default";
     return tr;
   }));
@@ -846,9 +850,9 @@ $("copy").addEventListener("click", async () => {
   $("copy").textContent = "Copied";
   setTimeout(() => { $("copy").textContent = "Copy JSON"; }, 1500);
 });
-$("pick").addEventListener("submit", (e) => { e.preventDefault(); const q = $("q").value.trim(); if (q) lookup(q, true); });
-$("oi").addEventListener("change", () => lookup(lastQ));
-for (const b of $("chips").querySelectorAll("button")) b.addEventListener("click", () => { if (b.dataset.q !== "useless-peak") $("q").value = b.dataset.q; lookup(b.dataset.q, b.dataset.q !== "useless-peak"); });
+$("pick").addEventListener("submit", (e) => { e.preventDefault(); const q = $("q").value.trim(); if (q) lookup(q, true, false, true); });
+$("oi").addEventListener("change", () => lookup(lastQ, false, false, true));
+for (const b of $("chips").querySelectorAll("button")) b.addEventListener("click", () => { if (b.dataset.q !== "useless-peak") $("q").value = b.dataset.q; lookup(b.dataset.q, b.dataset.q !== "useless-peak", false, true); });
 $("proof").addEventListener("click", (e) => {
   e.preventDefault();
   $("stage").scrollIntoView({ behavior: reduce.matches ? "auto" : "smooth", block: "start" });
