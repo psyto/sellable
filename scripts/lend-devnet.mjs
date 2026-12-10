@@ -101,7 +101,7 @@ await step("init market: reads USELESS's feed entry; a price lasts 1 h; a 20% ju
   data: Buffer.concat([Buffer.from([0]), KEEPER, key(USELESS), u64(3600), u16(2000)]),
 }]);
 const postPrice = (p, rearm = false) => lendIx(rearm ? 2 : 1, p, [meta(me, true, false), meta(market, false, true)]);
-await step(`post price $${row.priceUsd} (USELESS today)`, [postPrice(price)]);
+await step(`post price $${row.priceUsd.toPrecision(3)} (USELESS today)`, [postPrice(price)]);
 
 const deposit = (atoms) => lendIx(3, atoms, [meta(me, true, true), meta(market, false, true), meta(position, false, true), meta(mc.to, false, true), meta(cv.to, false, true), meta(TOKEN, false, false), meta(SYSTEM, false, false)]);
 const borrow = (atoms, f = feedAddr) => lendIx(4, atoms, [meta(me, true, false), meta(market, false, true), meta(position, false, true), meta(f, false, false), meta(lv.to, false, true), meta(ml.to, false, true), meta(TOKEN, false, false)]);

@@ -406,7 +406,7 @@ createServer(async (req, res) => {
       res.writeHead(204, { "cache-control": "max-age=86400" });
       return res.end();
     }
-    const file = /^\/(replay\.json|og\.png|static\/(peak-\d+|devnet|devnet-feed)\.json)$/.exec(url.pathname);
+    const file = /^\/(replay\.json|og\.png|static\/(peak-\d+|devnet|devnet-feed|devnet-lend)\.json)$/.exec(url.pathname);
     if (req.method === "GET" && file) {
       // The recorded crash replay, the static copies (engine/export-replay.ts, export-site.ts) and
       // the link preview image.

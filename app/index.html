@@ -284,6 +284,11 @@
         <p class="mute" id="feedrunnote"></p>
         <ol class="steps" id="feedsteps"></ol>
       </div>
+      <div id="lendrun" hidden>
+        <h3 style="margin:16px 0 0;font-size:15px">Lending against the same entry on Solana</h3>
+        <p class="mute" id="lendrunnote"></p>
+        <ol class="steps" id="lendsteps"></ol>
+      </div>
     </section>
   </div>
 </main>
@@ -654,6 +659,39 @@ async function recordedRun(lookups) {
   $("feedrun").hidden = false;
 }
 
+// The recorded run of Sellable's lending program (lend/), shown with or without a server.
+const LEND_ERRORS = {
+  "0x5e31": "no genuine, fresh feed entry with a market",
+  "0x5e33": "past the feed's loan-to-value",
+  "0x5e34": "the market holds more than the feed's cap",
+  "0x5e36": "a jump from the last accepted price",
+};
+async function lendRun() {
+  let l;
+  try { const r = await fetch("static/devnet-lend.json"); l = r.ok ? await r.json() : null; } catch { l = null; }
+  if (!l || !Array.isArray(l.steps)) return;
+  const ex = (kind, id) => `https://explorer.solana.com/${kind}/${id}?cluster=devnet`;
+  const a = (id) => Object.assign(document.createElement("a"), { href: ex("address", id), target: "_blank", rel: "noopener", textContent: `${id.slice(0, 6)}…` });
+  const day = new Date(l.run_utc).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
+  $("lendrunnote").replaceChildren(
+    `On ${day}, Sellable's lending program (`, a(l.program), `) lent against USELESS's entry (`, a(l.entry),
+    `): loan-to-value ${pct(l.ltv_bps)}, collateral cap $${l.cap_usd.toLocaleString("en-US")}, and no more lent in a day than the $${l.exit_usd.toLocaleString("en-US")} exit. Every borrow reads the entry on-chain; the price ($${l.price_usd.toPrecision(3)}, USELESS's that day) goes through hl-price-guard's jump check. Devnet has no USELESS, so a test token stands in for it. No liquidation or interest yet.`,
+  );
+  $("lendsteps").replaceChildren(...l.steps.map((s) => {
+    const li = document.createElement("li");
+    li.className = "ok";
+    if (s.ok) {
+      li.textContent = `✓ ${s.step} `;
+      if (s.sig) li.append(Object.assign(document.createElement("a"), { href: ex("tx", s.sig), target: "_blank", rel: "noopener", textContent: "tx" }));
+    } else {
+      li.textContent = `✗ ${s.step}: refused on-chain (${s.error}; rejected when simulated, so never sent), as intended`;
+      li.title = LEND_ERRORS[s.error] ?? "";
+    }
+    return li;
+  }));
+  $("lendrun").hidden = false;
+}
+
 $("open").addEventListener("click", async () => {
   if (!current) return;
   $("open").disabled = true;
@@ -858,7 +896,7 @@ $("proof").addEventListener("click", (e) => {
   $("stage").scrollIntoView({ behavior: reduce.matches ? "auto" : "smooth", block: "start" });
   if ($("play").textContent !== "Pause") $("play").click();
 });
-devnet().then(() => { lookup("useless-peak"); loadBoard(); loadTrack(); });
+devnet().then(() => { lookup("useless-peak"); loadBoard(); loadTrack(); lendRun(); });
 </script>
 </body>
 </html>
