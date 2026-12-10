@@ -212,7 +212,7 @@ npm test                                                 # model tests
 cp .env.example .env                                     # add a CoinGecko API key (Analyst plan or above), then:
 node --env-file=.env scripts/fetch-free-data.mjs useless # USELESS pools and bars -> data/raw (git-ignored)
 node --env-file=.env scripts/fetch-cohort.mjs            # the comparison tokens' daily bars (about 1 min)
-node --env-file=.env scripts/fetch-trades.mjs useless    # trades, to rebuild past pool depth (about 25 min)
+node --env-file=.env scripts/fetch-trades.mjs useless    # trades, to rebuild past pool depth (5 to 25 min)
 node --env-file=.env app/server.ts                       # the screen: http://localhost:8787
 ```
 
@@ -221,7 +221,8 @@ scripts/...`) they use the free GeckoTerminal API, the same data at 30 calls a m
 then took 40 min on 6 Dec, mostly waiting out the free API's rate limit). `fetch-trades` needs the key. The fetches retry dropped connections, and
 `fetch-trades` skips pools it has already written, so a rerun picks up where it stopped. The screen
 runs after the first two fetches; the trades rebuild USELESS's past pool depth for the recorded case
-and the replays. Checked from a fresh clone on 6 Dec 2026:
+and the replays (without them its peak exit falls back to the pools' reserves, $131K, and the peak
+reads 3.6x). Checked from a fresh clone on 10 Dec 2026 (the fetches took 9 s, 34 s and 5.5 min):
 19 tests pass, the USELESS peak comes out at 3.73x against the 3.72x recorded here (the cohort
 moves with the date, see below).
 
