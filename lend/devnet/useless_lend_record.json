@@ -1,0 +1,124 @@
+{
+  "run_utc": "2026-12-10T02:05:37.743Z",
+  "program": "2pDLPAnEJ8bME2j3hT2KanDyNN75qh2Nw6num1woWk7h",
+  "program_url": "https://explorer.solana.com/address/2pDLPAnEJ8bME2j3hT2KanDyNN75qh2Nw6num1woWk7h?cluster=devnet",
+  "market": "FJ7rYj54omYzDwbSpvfmPVz1whZyGYbZhPqzdousjpV9",
+  "market_url": "https://explorer.solana.com/address/FJ7rYj54omYzDwbSpvfmPVz1whZyGYbZhPqzdousjpV9?cluster=devnet",
+  "feed_entry": {
+    "token": "USELESS",
+    "mint": "Dz9mQ9NzkBcCsuGPFJ3r1bS4wgqKMHBPiVuniW8Mbonk",
+    "address": "4PtwVXkjZEM953EJVCjtLSbzJzXPUeVErj4qagny7LWY",
+    "url": "https://explorer.solana.com/address/4PtwVXkjZEM953EJVCjtLSbzJzXPUeVErj4qagny7LWY?cluster=devnet",
+    "max_ltv_bps": 8002,
+    "oi_cap_usd": 50000,
+    "exit_usd": 153217,
+    "updated_unix": 1796866917
+  },
+  "price_usd": 0.08214058004999705,
+  "collateral_mint": "4itTcBioxUMhvtYpwZNH7oq1zdBqfoHLbMWruDrb9JvY",
+  "loan_mint": "918mg7fFRpqV2vLbCoA9yUX7MfQaADYXPRjMGBb31nM6",
+  "steps": [
+    {
+      "step": "collateral mint (stands in for USELESS) and loan mint (test USD)",
+      "ok": true,
+      "signature": "4pzzUehgszDkGbiKDjwEV4tcjAMQSMEoVMRbeHar1piixNDJXjU934w4vUviYZweV3eiBVU2GN6AvazxafPDzUSc",
+      "url": "https://explorer.solana.com/tx/4pzzUehgszDkGbiKDjwEV4tcjAMQSMEoVMRbeHar1piixNDJXjU934w4vUviYZweV3eiBVU2GN6AvazxafPDzUSc?cluster=devnet"
+    },
+    {
+      "step": "vaults (owned by the market) and the borrower's accounts",
+      "ok": true,
+      "signature": "js3rwfCN7EGKvbX7H8PvRAkLcs1HKrvDU8iBWKf4v8ga39vuyW9qwvj2TickQXajUpPAa9cH4i5aYznLApin21f",
+      "url": "https://explorer.solana.com/tx/js3rwfCN7EGKvbX7H8PvRAkLcs1HKrvDU8iBWKf4v8ga39vuyW9qwvj2TickQXajUpPAa9cH4i5aYznLApin21f?cluster=devnet"
+    },
+    {
+      "step": "mint collateral to the borrower, $100K to the loan vault",
+      "ok": true,
+      "signature": "4tKPWRNK7MRRQMKx3pH2x5YhCegStBWEhGHoAscS6oXGwT7SQyq767HEFFnsF27zT6ZN3H75aNShEB26oaSLeVw9",
+      "url": "https://explorer.solana.com/tx/4tKPWRNK7MRRQMKx3pH2x5YhCegStBWEhGHoAscS6oXGwT7SQyq767HEFFnsF27zT6ZN3H75aNShEB26oaSLeVw9?cluster=devnet"
+    },
+    {
+      "step": "init market: reads USELESS's feed entry; a price lasts 1 h; a 20% jump is refused",
+      "ok": true,
+      "signature": "55mqr2fwwutiH8V7WwBRD8foSLuVCQHBTKRbBse6hw5F9vFE6xcpYpoKRyRkjtCF6hFy8RGL4pczpaNF95RAMELs",
+      "url": "https://explorer.solana.com/tx/55mqr2fwwutiH8V7WwBRD8foSLuVCQHBTKRbBse6hw5F9vFE6xcpYpoKRyRkjtCF6hFy8RGL4pczpaNF95RAMELs?cluster=devnet"
+    },
+    {
+      "step": "post price $0.08214058004999705 (USELESS today)",
+      "ok": true,
+      "signature": "bZPUMfesLQkPXUMVDc6YKadDZMVo51eYKePcKSXpJxyp481dCT5UMQ79ECHgUvnizyq4BqKsT9kghCgHDymgaVm",
+      "url": "https://explorer.solana.com/tx/bZPUMfesLQkPXUMVDc6YKadDZMVo51eYKePcKSXpJxyp481dCT5UMQ79ECHgUvnizyq4BqKsT9kghCgHDymgaVm?cluster=devnet"
+    },
+    {
+      "step": "deposit $10,000 of collateral",
+      "ok": true,
+      "signature": "5dZyNNESYYooFYFmykwawFWEkiMC2Mj52L8j6kvmFo6uoJsUhFL44fx53mopcmJsRWzx9uQb4L2wJi2m85VU5GjX",
+      "url": "https://explorer.solana.com/tx/5dZyNNESYYooFYFmykwawFWEkiMC2Mj52L8j6kvmFo6uoJsUhFL44fx53mopcmJsRWzx9uQb4L2wJi2m85VU5GjX?cluster=devnet"
+    },
+    {
+      "step": "borrow $8,003: past the feed's LTV (80.02% of $10,000)",
+      "ok": false,
+      "error": "0x5e33",
+      "note": "rejected when simulated against the program, so never sent"
+    },
+    {
+      "step": "borrow $100 with another account in place of USELESS's feed entry",
+      "ok": false,
+      "error": "0x5e31",
+      "note": "rejected when simulated against the program, so never sent"
+    },
+    {
+      "step": "borrow $8,001: within the feed's LTV",
+      "ok": true,
+      "signature": "671noBsTFwUdML2WWqjUe8KR29NcMrpkanAyQdt6M9E6MgY7kNWVQXjdtv2HA6dzCw75z9MzJy8LcLsny6onq332",
+      "url": "https://explorer.solana.com/tx/671noBsTFwUdML2WWqjUe8KR29NcMrpkanAyQdt6M9E6MgY7kNWVQXjdtv2HA6dzCw75z9MzJy8LcLsny6onq332?cluster=devnet"
+    },
+    {
+      "step": "borrow $2 more: past the LTV",
+      "ok": false,
+      "error": "0x5e33",
+      "note": "rejected when simulated against the program, so never sent"
+    },
+    {
+      "step": "post a price 50% higher: a jump",
+      "ok": false,
+      "error": "0x5e36",
+      "note": "rejected when simulated against the program, so never sent"
+    },
+    {
+      "step": "deposit $50,000 more: the market now holds more than the feed's $50K cap",
+      "ok": true,
+      "signature": "U8XmFsTjG224MJr9Mt71uvCGr2xiD2C2mDTpEuWpsW8FeZGADLkaXtM4GFPSgCY9gyMCEobEDiCZawHwxeQN2i2",
+      "url": "https://explorer.solana.com/tx/U8XmFsTjG224MJr9Mt71uvCGr2xiD2C2mDTpEuWpsW8FeZGADLkaXtM4GFPSgCY9gyMCEobEDiCZawHwxeQN2i2?cluster=devnet"
+    },
+    {
+      "step": "borrow $100: the market holds more than the feed's cap",
+      "ok": false,
+      "error": "0x5e34",
+      "note": "rejected when simulated against the program, so never sent"
+    },
+    {
+      "step": "withdraw the $50,000",
+      "ok": true,
+      "signature": "H3FKJhoPbQ9Z9xVAN6PsZjUrsbKtqXrJemMwXeeZA28KgbYWRVaWiM1RQD8jhwZsUKeLBZaCLMsKLj1eP45Hb3s",
+      "url": "https://explorer.solana.com/tx/H3FKJhoPbQ9Z9xVAN6PsZjUrsbKtqXrJemMwXeeZA28KgbYWRVaWiM1RQD8jhwZsUKeLBZaCLMsKLj1eP45Hb3s?cluster=devnet"
+    },
+    {
+      "step": "withdraw $1,000 more: what stays would not carry the debt",
+      "ok": false,
+      "error": "0x5e33",
+      "note": "rejected when simulated against the program, so never sent"
+    },
+    {
+      "step": "repay $8,001",
+      "ok": true,
+      "signature": "3EAGZuASHfcz5xy1VQ4dUy9EVubDWuQSoZZ7MPXUb1bJaePmjV94C1H3QDZHXbNmQTY38gbdtbqFXJSzEYVKvv2q",
+      "url": "https://explorer.solana.com/tx/3EAGZuASHfcz5xy1VQ4dUy9EVubDWuQSoZZ7MPXUb1bJaePmjV94C1H3QDZHXbNmQTY38gbdtbqFXJSzEYVKvv2q?cluster=devnet"
+    },
+    {
+      "step": "withdraw the rest: no debt",
+      "ok": true,
+      "signature": "zJP6ouN5eCi3acw2heSyJS7HbJKK7EXXmwuQtNuyWcyEcyEGPtPBHopedizeSsuAqnB1anbdpxyBmVfAXWvQzE7",
+      "url": "https://explorer.solana.com/tx/zJP6ouN5eCi3acw2heSyJS7HbJKK7EXXmwuQtNuyWcyEcyEGPtPBHopedizeSsuAqnB1anbdpxyBmVfAXWvQzE7?cluster=devnet"
+    }
+  ]
+}

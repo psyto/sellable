@@ -1,0 +1,43 @@
+[package]
+name = "sellable-lend"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "A lending market that lends against a token only as far as it can be sold: the loan-to-value, the collateral cap and the daily lending limit come from Sellable's feed"
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[features]
+no-entrypoint = []
+
+[dependencies]
+pinocchio = "=0.9.3"
+pinocchio-system = "=0.4.0"
+pinocchio-token = "=0.4.0"
+pinocchio-pubkey = "=0.3.0"
+sellable-feed = { path = "../feed", features = ["no-entrypoint"] }
+price-guard = { git = "https://github.com/fabrknt/hl-price-guard", rev = "e3dd640" }
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+overflow-checks = true
+
+[dev-dependencies]
+litesvm = "0.16.0"
+solana-keypair = "3.1.2"
+solana-signer = "3.0.1"
+solana-message = "4.2.4"
+solana-transaction = "4.1.5"
+solana-instruction = "~3.4.0"
+solana-pubkey = "*"
+solana-account = "4.3.0"
+solana-program-pack = "*"
+spl-token-interface = "*"
+solana-clock = "*"
