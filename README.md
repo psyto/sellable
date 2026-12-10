@@ -72,13 +72,25 @@ board every 10 minutes), and every 6 hours
 `scripts/track-record.mjs` takes each token at its first appearance and, from the hourly bars of
 its trending pool on CoinGecko, finds its lowest price in the next 24 and 72 hours. Tokens whose
 bars cannot be had (a pool that died, no trades) are counted as not measurable beside each
-median, not dropped. The first result, the 30 tokens of the 6 Dec 08:42 UTC board, 24 hours on:
-of the 10 with no pool over $100K, 6 traded at half their price or less, median −72% at the
-lowest; of the 9 given a market, none did, median −1%, and none fell past the price at which a
-loan at its max loan-to-value would be underwater. An early sample, prices only; the screen has
+median, not dropped. As of 9 Dec 22:50 UTC (the boards from 6 Dec 08:42 UTC on, 81 tokens
+judged no market and 11 given one):
+
+| 24 hours on | measured | median deepest fall | at half their price or less |
+|---|---|---|---|
+| given a market | 10 | −2% | 0 |
+| no pool over $100K | 34 | −69% | 25 |
+| under $10K sellable | 11 | −16% | 3 |
+| mint authority live | 7 | −6% | 0 |
+| top 10 hold over half | 8 | −4% | 0 |
+
+**72 hours on**, so far only the 30 tokens of the first board (6 Dec 08:42 UTC): of the 10 with no
+pool over $100K, 7 traded at half their price or less (median −76% at the lowest); of the 9 given a
+market, none did (median −4%). In neither window did a token given a market fall past the price at
+which a loan at its max loan-to-value would be underwater. An early sample, prices
+only, and the market side is small: the board gives few trending tokens a market. The screen has
 the current numbers, whichever way they go.
 
-<img src="docs/img/track.png" width="760" alt="What happened next: one dot per token by verdict, placed by its deepest fall in the next 24 hours. Given a market: 9 tokens, median −1%. No pool over $100K: 10 tokens, median −72%, six at −50% or worse. Under $10K sellable: 4, median −19%. Mint authority live: 3, median −17%. Top 10 hold over half: 4, median −2%">
+<img src="docs/img/track.png" width="760" alt="What happened next, 24 hours on: one dot per token by verdict, placed by its deepest fall. Given a market: 10 tokens, median −2%, none at −50% or worse. No pool over $100K: 34 tokens, median −69%, 25 at −50% or worse. Under $10K sellable: 11, median −16%. Mint authority live: 7, median −6%. Top 10 hold over half: 8, median −4%">
 
 <img src="docs/img/token.png" width="640" alt="WIF's settings for $50K a side: 4.4x (shown rounded down), maintenance margin 17.96%, liquidation fee 3.06%, lending max LTV 78.5%, each with its reason; and 'Before you take a position': unwinding $10,000 in one go costs about 0.6% of price impact, a long at 3x reaches liquidation after roughly a 15.4% fall, up to $7,850 can be borrowed against it">
 
@@ -323,8 +335,9 @@ $5.2M: its LPs did not leave; the price fell through a pool of about the same de
   The feed publishes them signed by one keeper key, which its readers trust; it runs on devnet only.
 - The devnet market is a test: its collateral is a test mint and its price is pushed by the
   example (an admin-fed mark), not an oracle; no crank service runs it continuously.
-- The track record is young: a few days of boards, prices only (the lowest hourly low and the last
-  close), from each token's trending pool. Its 72-hour window fills from 9 Dec.
+- The track record is young: boards from 6 Dec, prices only (the lowest hourly low and the last
+  close), from each token's trending pool. Its 72-hour window so far holds only the first board's 30
+  tokens, and only about one trending token in eight is given a market.
 - The crash horizons (12 h to liquidate, 1 h oracle delay) are assumptions, and the quantiles are
   daily ones scaled by the square root of time.
 - The keeper signs as the maker and is trusted by it; nobody else can move the cap. With the feed
