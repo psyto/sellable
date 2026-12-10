@@ -115,6 +115,18 @@ under its settings, read from the chain (`GET /api/feed?mint=<mint>`: the entry'
 old it is, and its fields, or that there is none), and the devnet panel shows the matcher's run
 on it, every transaction linked.
 
+**Lending against the feed, on Solana.** Sellable's lending program ([`lend/`](lend/), devnet
+[`2pDLPA…`](https://explorer.solana.com/address/2pDLPAnEJ8bME2j3hT2KanDyNN75qh2Nw6num1woWk7h?cluster=devnet))
+reads the token's feed entry on every borrow: a position owes at most its collateral's value times
+the entry's max loan-to-value, nothing more is lent while the market holds more of the token than
+the entry's cap, and no day lends more than the entry's exit. No genuine, fresh entry giving the
+token a market, no loan. The collateral's price, posted by the market's authority, goes through a
+jump latch: a price that jumps is refused, goes stale, and stops lending. On devnet against
+USELESS's entry (LTV 80.02%, cap $50K), $10,000 of collateral borrows $8,001, and $8,003 is
+refused, as are a forged entry, a 50% price jump and a borrow once the market holds $60K
+([`lend/devnet/useless_lend_record.json`](lend/devnet/useless_lend_record.json), every signature).
+No liquidation or interest yet.
+
 ![Architecture: Jupiter and CoinGecko feed the Sellable model, which gives Percolator its InitMarket arguments; Percolator calls Sellable's matcher on every fill against the maker; Sellable's keeper sets the matcher's cap and its lifetime; a replay harness runs Percolator's compiled program in LiteSVM](docs/img/architecture.png)
 
 ## What it showed: the USELESS crash on Percolator
@@ -269,6 +281,7 @@ rerun them: [`percolator/README.md`](percolator/README.md).
 | keeper: moves the cap as the exit changes | [`engine/keeper.ts`](engine/keeper.ts): `node --env-file=.env engine/keeper.ts <devnet state dir> <mint> --every 60` |
 | feed: each token's settings as a Solana account, and the keeper that writes them | [`feed/`](feed/) (pinocchio, LiteSVM tests), [`scripts/feed-keeper.mjs`](scripts/feed-keeper.mjs) |
 | matcher reading the feed (tag 9) | [`percolator/matcher/`](percolator/matcher/), [`percolator/sellable_matcher_feed.rs`](percolator/sellable_matcher_feed.rs) |
+| lending program: loans within the feed's LTV, cap and daily exit; a jump latch on the price | [`lend/`](lend/) (pinocchio, LiteSVM tests), [`scripts/lend-devnet.mjs`](scripts/lend-devnet.mjs) |
 | recorder: every board kept, the track record every 6 hours, the feed keeper | [`recorder/lambda.mjs`](recorder/lambda.mjs) (AWS Lambda), [`scripts/track-record.mjs`](scripts/track-record.mjs) |
 | the long-tail board: trending tokens measured every hour | [`engine/board.ts`](engine/board.ts), `GET /api/board` in [`app/server.ts`](app/server.ts) |
 | a token's feed entry, read from devnet with the reader's checks | `GET /api/feed?mint=<mint>` in [`app/server.ts`](app/server.ts) |
@@ -313,6 +326,12 @@ $5.2M: its LPs did not leave; the price fell through a pool of about the same de
   `5gnPet2Xn4t5HCyqpdEcmx98AZaW5bNXE781ACaQETZH`, tag 9) takes the maker's cap from that account,
   checking its owner, address, verdict and age, and refuses a growing fill without it (`0x5e13`).
   Every devnet signature: [`percolator/devnet/useless_feed_record.json`](percolator/devnet/useless_feed_record.json).
+- **Sellable lends against the feed.** The lending program ([`lend/`](lend/), devnet
+  `2pDLPAnEJ8bME2j3hT2KanDyNN75qh2Nw6num1woWk7h`) reads the token's feed entry on every borrow and
+  refuses a loan past its LTV (`0x5e33`), past its collateral cap (`0x5e34`), past the day's exit
+  (`0x5e35`), or without a genuine, fresh entry (`0x5e31`); SPL token transfers in and out of
+  vaults owned by the market's address. Every devnet signature:
+  [`lend/devnet/useless_lend_record.json`](lend/devnet/useless_lend_record.json).
 - **The replays run Percolator's compiled program** (the same commit as on devnet) in LiteSVM.
 
 ## Known limits
@@ -341,12 +360,25 @@ $5.2M: its LPs did not leave; the price fell through a pool of about the same de
   tokens, and only about one trending token in eight is given a market.
 - The crash horizons (12 h to liquidate, 1 h oracle delay) are assumptions, and the quantiles are
   daily ones scaled by the square root of time.
+- The lending program has no liquidation and no interest yet; a position whose collateral falls
+  keeps its debt. Its collateral price is posted by the market's authority (on devnet, USELESS's
+  price for a test mint) and checked only against its own last price (the jump latch), not against
+  an independent one.
 - The keeper signs as the maker and is trusted by it; nobody else can move the cap. With the feed
   (tag 9), the feed's keeper key sets it, and the maker trusts that key instead.
 
 The model in full, with its derivation and an earlier version: [`docs/ltv-model.md`](docs/ltv-model.md).
 The lending side (loan-to-value from the same exit and crash numbers) is in the same model and
 doc.
+
+## Our own parts it uses
+
+Taken the way an outside project would, from a public commit:
+- [hl-price-guard](https://github.com/fabrknt/hl-price-guard)'s Rust crate `price-guard`
+  (`rev = "e3dd640"`, `v0.5.0`'s commit): the lending program's jump latch on the price and its
+  rolling daily limit. The crate was written for this (fabrknt/hl-price-guard#4).
+- [solinv](https://github.com/psyto/solinv): its MCP server and skill check the feed, matcher and
+  lending programs' account checks on every change (`.mcp.json`, `.claude/skills/solinv`).
 
 ## License
 
