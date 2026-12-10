@@ -365,7 +365,213 @@ fn a_position_is_its_owners() {
     // b signs with a's position: the position's owner field and address are a's.
     let b = user(&mut e, 0);
     let stolen = User { kp: b.kp.insecure_clone(), position: a.position, coll: b.coll, loan: b.loan };
-    assert!(borrow(&mut e, &stolen, USD).is_err());
-    assert!(withdraw(&mut e, &stolen, TOK).is_err());
+    assert_eq!(custom(borrow(&mut e, &stolen, USD)), ERR_BAD_ACCOUNT);
+    assert_eq!(custom(withdraw(&mut e, &stolen, TOK)), ERR_BAD_ACCOUNT);
+    assert_eq!((balance(&e.svm, &b.loan), balance(&e.svm, &b.coll)), (0, 0));
     assert_eq!(debt(&e, &a), 0);
+}
+
+#[test]
+fn accounts_other_than_the_markets_are_refused() {
+    let mut e = setup(market_entry(50_000, 126_000, 5460));
+    let u = user(&mut e, 1_000);
+    // Depositing into the owner's own account instead of the vault: credited nothing.
+    let own = put_token(&mut e.svm, &e.coll_mint.clone(), &u.kp.pubkey(), 0);
+    let vault = e.coll_vault;
+    e.coll_vault = own;
+    assert_eq!(custom(deposit(&mut e, &u, 1_000)), ERR_BAD_ACCOUNT);
+    e.coll_vault = vault;
+    deposit(&mut e, &u, 1_000).unwrap();
+    // Borrowing from another account the market's address owns.
+    let other_loan = put_token(&mut e.svm, &e.loan_mint.clone(), &e.market.clone(), 1_000 * USD);
+    let loan_vault = e.loan_vault;
+    e.loan_vault = other_loan;
+    assert_eq!(custom(borrow(&mut e, &u, USD)), ERR_BAD_ACCOUNT);
+    e.loan_vault = loan_vault;
+    borrow(&mut e, &u, USD).unwrap();
+    // Repaying into an account that is not the vault.
+    e.loan_vault = other_loan;
+    assert_eq!(custom(repay(&mut e, &u, USD)), ERR_BAD_ACCOUNT);
+    e.loan_vault = loan_vault;
+    // Withdrawing from the loan vault as if it held the collateral.
+    e.coll_vault = loan_vault;
+    assert_eq!(custom(withdraw(&mut e, &u, TOK)), ERR_BAD_ACCOUNT);
+    e.coll_vault = vault;
+    assert_eq!(balance(&e.svm, &e.loan_vault), 1_000_000 * USD - USD);
+    // A copy of the market that the program does not own, with a price ten times higher.
+    let mut fake = e.svm.get_account(&e.market).unwrap();
+    fake.data[240..248].copy_from_slice(&(PRICE * 10).to_le_bytes());
+    fake.owner = Pubkey::new_unique();
+    let market = e.market;
+    e.market = Pubkey::new_unique();
+    e.svm.set_account(e.market, fake).unwrap();
+    let mine = User { kp: u.kp.insecure_clone(), position: u.position, coll: u.coll, loan: u.loan };
+    assert_eq!(borrow(&mut e, &mine, MAX), Err(TransactionError::InstructionError(0, InstructionError::IllegalOwner)));
+    e.market = market;
+}
+
+#[test]
+fn init_takes_only_the_markets_own_vaults_and_a_usd_loan_mint() {
+    let mut e = setup(market_entry(50_000, 126_000, 5460));
+    let a = e.authority.insecure_clone();
+    let coll_mint = put_mint(&mut e.svm, 6);
+    let market = Pubkey::find_program_address(&[MARKET_SEED, a.pubkey().as_ref(), coll_mint.as_ref()], &e.lend).0;
+    let init = |e: &Env, loan_mint: Pubkey, coll_vault: Pubkey, loan_vault: Pubkey| {
+        let mut data = vec![0u8];
+        data.extend_from_slice(e.keeper.pubkey().as_ref());
+        data.extend_from_slice(coll_mint.as_ref());
+        data.extend_from_slice(&3600u64.to_le_bytes());
+        data.extend_from_slice(&2000u16.to_le_bytes());
+        Instruction::new_with_bytes(e.lend, &data, vec![
+            AccountMeta::new(a.pubkey(), true),
+            AccountMeta::new(market, false),
+            AccountMeta::new_readonly(coll_mint, false),
+            AccountMeta::new_readonly(loan_mint, false),
+            AccountMeta::new_readonly(coll_vault, false),
+            AccountMeta::new_readonly(loan_vault, false),
+            AccountMeta::new_readonly(SYSTEM, false),
+        ])
+    };
+    let coll_vault = put_token(&mut e.svm, &coll_mint, &market, 0);
+    let loan_vault = put_token(&mut e.svm, &e.loan_mint.clone(), &market, 0);
+    // A vault someone else owns.
+    let theirs = put_token(&mut e.svm, &coll_mint, &a.pubkey(), 0);
+    let i = init(&e, e.loan_mint, theirs, loan_vault);
+    assert_eq!(custom(send(&mut e.svm, i, &a)), ERR_BAD_ACCOUNT);
+    // A loan mint that is not 6 decimals.
+    let nine = put_mint(&mut e.svm, 9);
+    let loan9 = put_token(&mut e.svm, &nine, &market, 0);
+    let i = init(&e, nine, coll_vault, loan9);
+    assert_eq!(custom(send(&mut e.svm, i, &a)), ERR_BAD_ACCOUNT);
+    // The right accounts, once, even with lamports sent to the market's address beforehand.
+    let zero = e.svm.minimum_balance_for_rent_exemption(0);
+    e.svm.airdrop(&market, zero).unwrap();
+    let i = init(&e, e.loan_mint, coll_vault, loan_vault);
+    send(&mut e.svm, i, &a).unwrap();
+    let i = init(&e, e.loan_mint, coll_vault, loan_vault);
+    assert!(send(&mut e.svm, i, &a).is_err());
+    // A stranger cannot rearm the price either.
+    let s = Keypair::new();
+    e.svm.airdrop(&s.pubkey(), 1_000_000_000).unwrap();
+    let mut data = vec![2u8];
+    data.extend_from_slice(&(PRICE * 10).to_le_bytes());
+    let i = Instruction::new_with_bytes(e.lend, &data, vec![AccountMeta::new(s.pubkey(), true), AccountMeta::new(e.market, false)]);
+    assert_eq!(send(&mut e.svm, i, &s), Err(TransactionError::InstructionError(0, InstructionError::MissingRequiredSignature)));
+}
+
+#[test]
+fn a_withdrawal_that_leaves_a_debt_needs_a_fresh_price_and_entry() {
+    let mut e = setup(market_entry(50_000, 126_000, 5460));
+    let u = user(&mut e, 1_000);
+    deposit(&mut e, &u, 1_000).unwrap();
+    borrow(&mut e, &u, USD).unwrap();
+    // An hour later: the price is stale, so nothing comes out while there is a debt.
+    set_time(&mut e.svm, T0 + 3601);
+    let mint = e.coll_mint;
+    write_feed(&mut e, &mint, &market_entry(50_000, 126_000, 5460));
+    assert_eq!(custom(withdraw(&mut e, &u, TOK)), ERR_STALE_PRICE);
+    post_price(&mut e, PRICE, false).unwrap();
+    withdraw(&mut e, &u, TOK).unwrap();
+    // The token loses its market: no withdrawal against the debt either.
+    let none = Entry { verdict: verdict::THIN, oi_cap_usd_e6: 0, exit_usd_e6: 7_000 * USD, max_ltv_bps: 0, initial_margin_bps: 0, maintenance_margin_bps: 0, liquidation_fee_bps: 0, max_price_move_bps_per_slot: 0 };
+    write_feed(&mut e, &mint, &none);
+    assert_eq!(custom(withdraw(&mut e, &u, TOK)), ERR_NO_FEED);
+    // With the debt repaid, all of it comes out, stale price or not.
+    repay(&mut e, &u, USD).unwrap();
+    set_time(&mut e.svm, T0 + 3 * 3600);
+    withdraw(&mut e, &u, 999 * TOK).unwrap();
+    assert_eq!(custom(withdraw(&mut e, &u, 1)), ERR_OVER_DEBT); // nothing left
+}
+
+#[test]
+fn a_wider_exit_waits_for_the_days_lending_to_age_out() {
+    let mut e = setup(market_entry(50_000, 50, 5460));
+    let u = user(&mut e, 1_000);
+    deposit(&mut e, &u, 1_000).unwrap();
+    borrow(&mut e, &u, 50 * USD).unwrap();
+    // The exit widens to $100 the same day: the $50 already lent still counts against $50.
+    let mint = e.coll_mint;
+    write_feed(&mut e, &mint, &market_entry(50_000, 100, 5460));
+    assert_eq!(custom(borrow(&mut e, &u, USD)), ERR_OVER_DAILY);
+    // Once that lending has aged out, the wider limit holds.
+    set_time(&mut e.svm, T0 + DAY as i64 + DAY as i64 / 6 + 1);
+    write_feed(&mut e, &mint, &market_entry(50_000, 100, 5460));
+    post_price(&mut e, PRICE, false).unwrap();
+    borrow(&mut e, &u, 100 * USD - 1).unwrap();
+}
+
+#[test]
+fn lamports_sent_ahead_do_not_block_a_first_deposit() {
+    // Anyone can send lamports to the address a position will have; that must not stop it.
+    let mut e = setup(market_entry(50_000, 126_000, 5460));
+    let u = user(&mut e, 1_000);
+    let zero = e.svm.minimum_balance_for_rent_exemption(0); // the least an empty address can hold
+    e.svm.airdrop(&u.position, zero).unwrap();
+    deposit(&mut e, &u, 1_000).unwrap();
+    let p = e.svm.get_account(&u.position).unwrap();
+    assert_eq!((p.owner, p.data.len()), (e.lend, POSITION_LEN));
+    assert_eq!(p.lamports, e.svm.minimum_balance_for_rent_exemption(POSITION_LEN));
+    borrow(&mut e, &u, USD).unwrap();
+}
+
+#[test]
+fn nobody_borrows_or_withdraws_against_a_position_without_its_owners_signature() {
+    let mut e = setup(market_entry(50_000, 126_000, 5460));
+    let a = user(&mut e, 1_000);
+    deposit(&mut e, &a, 1_000).unwrap();
+    // b names a as the owner, does not have a sign, and sends the proceeds to b's own accounts.
+    let b = user(&mut e, 0);
+    let feed = feed_address(&e, &e.coll_mint);
+    let borrow_ix = ix(&e, 4, USD, vec![
+        AccountMeta::new_readonly(a.kp.pubkey(), false),
+        AccountMeta::new(e.market, false),
+        AccountMeta::new(a.position, false),
+        AccountMeta::new_readonly(feed, false),
+        AccountMeta::new(e.loan_vault, false),
+        AccountMeta::new(b.loan, false),
+        AccountMeta::new_readonly(TOKEN, false),
+    ]);
+    assert_eq!(send(&mut e.svm, borrow_ix, &b.kp), Err(TransactionError::InstructionError(0, InstructionError::MissingRequiredSignature)));
+    let withdraw_ix = ix(&e, 6, TOK, vec![
+        AccountMeta::new_readonly(a.kp.pubkey(), false),
+        AccountMeta::new(e.market, false),
+        AccountMeta::new(a.position, false),
+        AccountMeta::new_readonly(feed, false),
+        AccountMeta::new(e.coll_vault, false),
+        AccountMeta::new(b.coll, false),
+        AccountMeta::new_readonly(TOKEN, false),
+    ]);
+    assert_eq!(send(&mut e.svm, withdraw_ix, &b.kp), Err(TransactionError::InstructionError(0, InstructionError::MissingRequiredSignature)));
+    assert_eq!((balance(&e.svm, &b.loan), balance(&e.svm, &b.coll), debt(&e, &a)), (0, 0, 0));
+}
+
+#[test]
+fn an_entry_at_the_feeds_seeds_under_another_program_is_not_the_feed() {
+    let mut e = setup(market_entry(50_000, 126_000, 5460));
+    let u = user(&mut e, 1_000);
+    deposit(&mut e, &u, 1_000).unwrap();
+    // Someone's own program holds an entry at the address the feed's seeds give under it, with a
+    // 90% LTV: the right bytes, the right seeds, the wrong program.
+    let theirs = Pubkey::new_unique();
+    let real = feed_address(&e, &e.coll_mint);
+    let mut copy = e.svm.get_account(&real).unwrap();
+    let mint = e.coll_mint;
+    write_feed(&mut e, &mint, &market_entry(50_000, 126_000, 9000));
+    copy.data = e.svm.get_account(&real).unwrap().data;
+    write_feed(&mut e, &mint, &market_entry(50_000, 126_000, 5460));
+    copy.owner = theirs;
+    let (at, bump) = Pubkey::find_program_address(&[sellable_feed::SEED, e.keeper.pubkey().as_ref(), mint.as_ref()], &theirs);
+    copy.data[9] = bump; // the entry's bump byte, for the address under their program
+    e.svm.set_account(at, copy).unwrap();
+    assert_eq!(custom(borrow_with(&mut e, &u, MAX + 1, at)), ERR_NO_FEED);
+    assert_eq!(custom(borrow_with(&mut e, &u, USD, at)), ERR_NO_FEED);
+}
+
+#[test]
+fn a_market_whose_ltv_is_zero_lends_nothing() {
+    // The model can give a token a market and still no loan at this cap (its volatility).
+    let mut e = setup(market_entry(50_000, 126_000, 0));
+    let u = user(&mut e, 1_000);
+    deposit(&mut e, &u, 1_000).unwrap();
+    assert_eq!(custom(borrow(&mut e, &u, 1)), ERR_NO_FEED);
 }

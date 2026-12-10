@@ -122,7 +122,7 @@ the entry's max loan-to-value, nothing more is lent while the market holds more 
 the entry's cap, and no day lends more than the entry's exit. No genuine, fresh entry giving the
 token a market, no loan. The collateral's price, posted by the market's authority, goes through a
 jump latch: a price that jumps is refused, goes stale, and stops lending. On devnet against
-USELESS's entry (LTV 80.02%, cap $50K), $10,000 of collateral borrows $8,001, and $8,003 is
+USELESS's entry (LTV 80.33%, cap $50K), $10,000 of collateral borrows $8,032, and $8,034 is
 refused, as are a forged entry, a 50% price jump and a borrow once the market holds $60K
 ([`lend/devnet/useless_lend_record.json`](lend/devnet/useless_lend_record.json), every signature).
 No liquidation or interest yet.

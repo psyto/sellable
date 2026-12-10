@@ -52,7 +52,7 @@ use pinocchio::{
     sysvars::{clock::Clock, rent::Rent, Sysvar},
     ProgramResult,
 };
-use pinocchio_system::instructions::CreateAccount;
+use pinocchio_system::instructions::{Allocate, Assign, CreateAccount, Transfer as SolTransfer};
 use pinocchio_token::{
     instructions::Transfer,
     state::{Mint, TokenAccount},
@@ -258,6 +258,23 @@ fn now() -> Result<u64, ProgramError> {
     Ok(Clock::get()?.unix_timestamp.max(0) as u64)
 }
 
+/// Creates the program's account at a PDA. Anyone can send lamports to an address before it is
+/// created, and the system program's CreateAccount refuses an address that holds any: then top it
+/// up to rent, allocate and assign instead, so a few lamports cannot block the account for good.
+fn create_pda(payer: &AccountInfo, to: &AccountInfo, space: usize, program_id: &Pubkey, seeds: &[Seed]) -> ProgramResult {
+    let rent = Rent::get()?.minimum_balance(space);
+    let signer = [Signer::from(seeds)];
+    let held = to.lamports();
+    if held == 0 {
+        return CreateAccount { from: payer, to, lamports: rent, space: space as u64, owner: program_id }.invoke_signed(&signer);
+    }
+    if held < rent {
+        SolTransfer { from: payer, to, lamports: rent - held }.invoke()?;
+    }
+    Allocate { account: to, space: space as u64 }.invoke_signed(&signer)?;
+    Assign { account: to, owner: program_id }.invoke_signed(&signer)
+}
+
 pub fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
     match data.first() {
         Some(&0) => init(program_id, accounts, data),
@@ -302,8 +319,7 @@ fn init(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
 
     let bump_seed = [bump];
     let seeds = [Seed::from(MARKET_SEED), Seed::from(authority.key()), Seed::from(coll_mint.key()), Seed::from(&bump_seed)];
-    let rent = Rent::get()?.minimum_balance(MARKET_LEN);
-    CreateAccount { from: authority, to: market, lamports: rent, space: MARKET_LEN as u64, owner: program_id }.invoke_signed(&[Signer::from(&seeds)])?;
+    create_pda(authority, market, MARKET_LEN, program_id, &seeds)?;
 
     let mut d = market.try_borrow_mut_data()?;
     d[..8].copy_from_slice(&MARKET_MAGIC);
@@ -366,8 +382,7 @@ fn deposit(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Progra
         }
         let bump_seed = [bump];
         let seeds = [Seed::from(POSITION_SEED), Seed::from(market.key()), Seed::from(owner.key()), Seed::from(&bump_seed)];
-        let rent = Rent::get()?.minimum_balance(POSITION_LEN);
-        CreateAccount { from: owner, to: position, lamports: rent, space: POSITION_LEN as u64, owner: program_id }.invoke_signed(&[Signer::from(&seeds)])?;
+        create_pda(owner, position, POSITION_LEN, program_id, &seeds)?;
         let mut d = position.try_borrow_mut_data()?;
         d[..8].copy_from_slice(&POSITION_MAGIC);
         d[8] = VERSION;
