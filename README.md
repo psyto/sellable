@@ -1,6 +1,6 @@
 # Sellable
 
-**Perp settings for any Solana token, from how much of it can actually be sold.**
+**Volume is not exit. What any Solana token can actually be sold for, and the leverage and the loan it can carry: for perp markets and lenders, by API and on-chain.**
 
 **Try it: https://sellable-perps.fly.dev** · **Videos**: [pitch and demo, 3 min](https://youtu.be/XiDYtsDNepM) · [how it works, 2 min](https://youtu.be/HEfOUOhIL14)
 

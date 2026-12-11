@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="open-token" content="">
-<title>Sellable · how much leverage a token can survive</title>
-<meta name="description" content="Perp settings for any Solana token, from how much of it can actually be sold: margins, liquidation fee and price cap, ready for Percolator's InitMarket.">
-<meta property="og:title" content="Sellable · how much leverage a token can survive">
-<meta property="og:description" content="Anyone can open a perp on any token. Sellable sets its margins and liquidation fee from what can actually be sold. The USELESS crash on Percolator: 20x cost the insurance fund $6,443; Sellable's settings, $0.">
+<title>Sellable · volume is not exit</title>
+<meta name="description" content="What any Solana token can actually be sold for, and the leverage and the loan it can carry: settings for perp markets and lenders, by API and on-chain.">
+<meta property="og:title" content="Sellable · volume is not exit">
+<meta property="og:description" content="Sellable measures what a Solana token can actually be sold for, and sets the leverage and the loan it can carry. Tokens it gave no market fell far more in the next day than those it gave one; each token is shown.">
 <meta property="og:image" content="https://sellable-perps.fly.dev/og.png">
 <meta property="og:url" content="https://sellable-perps.fly.dev/">
 <meta name="twitter:card" content="summary_large_image">
@@ -100,6 +100,7 @@
 
   .hero { display: grid; gap: 14px; padding: 18px 0 6px; }
   .eyebrow { margin: 0; color: var(--mute); font-size: 14px; letter-spacing: .02em; }
+  .hero h1 .h1-sub { display: block; margin-top: 10px; font-size: clamp(19px, 2.4vw, 27px); line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; }
   .hero h1 { font-size: clamp(28px, 4.2vw, 44px); line-height: 1.12; letter-spacing: -0.02em; font-weight: 750; text-wrap: balance; }
   .lede { margin: 0; font-size: 17px; color: var(--mute); max-width: 62ch; }
   .hero form input[type=text] { font-size: 16px; padding: 12px 14px; }
@@ -176,9 +177,9 @@
 <body>
 <main>
   <header class="hero">
-    <p class="eyebrow">Sellable · listing settings for any Solana token, for any perp venue · <a href="https://github.com/aeyakovenko/percolator-prog">Percolator</a> built in</p>
-    <h1>Anyone can open a perp on any token.<br>Sellable tells you how much leverage it can survive.</h1>
-    <p class="lede">For perp venues and launchpads listing long-tail tokens: margins, liquidation fee, open-interest cap and price cap, from how much of the token can actually be sold (measured on Jupiter, with CoinGecko's onchain data). One API call, with Percolator's <code>InitMarket</code> arguments included.</p>
+    <p class="eyebrow">Sellable · risk settings for long-tail Solana tokens, for perp markets and lenders, on-chain</p>
+    <h1>Volume is not exit.<span class="h1-sub">Sellable measures what a Solana token can actually be sold for, and sets the leverage and the loan it can carry.</span></h1>
+    <p class="lede">How much can be sold at most 5% loss, measured on Jupiter with CoinGecko's onchain data. From it: margins, liquidation fee and open-interest cap for a perp market (Percolator's <code>InitMarket</code> arguments included), and the loan-to-value, collateral cap and daily limit for a lender. One API call, or read on-chain from Sellable's feed on Solana.</p>
     <form id="pick">
       <input type="text" id="q" name="q" placeholder="Solana mint address" autocomplete="off" spellcheck="false">
       <button type="submit" class="primary">Get its settings</button>
