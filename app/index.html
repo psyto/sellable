@@ -109,6 +109,23 @@
   #status { margin: 0; }
   .proof { display: grid; gap: 6px; text-decoration: none; color: #e8edf2; background: #0b0f14; border-radius: 14px; padding: 16px 20px; font-variant-numeric: tabular-nums; }
   .proof:hover { outline: 2px solid #6fd3a0; }
+  .hero-track { display: grid; gap: 10px; color: #e8edf2; background: #0b0f14; border-radius: 14px; padding: 16px 20px; margin: 0 0 14px; font-variant-numeric: tabular-nums; }
+  .hero-track .ht-k { color: #9aa7b5; font-size: 14px; margin: 0; }
+  .hero-track .ht-k a { color: #9aa7b5; }
+  .ht-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 640px) { .ht-cols { grid-template-columns: 1fr; } }
+  .ht-col h3 { margin: 0 0 4px; font-size: 15px; }
+  .ht-col.nm h3 { color: #ff8f85; } .ht-col.mk h3 { color: #6fd3a0; }
+  .ht-big { font-size: 28px; font-weight: 700; line-height: 1.1; }
+  .ht-col.nm .ht-big { color: #ff8f85; } .ht-col.mk .ht-big { color: #6fd3a0; }
+  .ht-sub { color: #9aa7b5; font-size: 13.5px; margin: 2px 0 8px; }
+  .ht-bars { display: grid; gap: 3px; font-size: 13px; }
+  .ht-bar { display: grid; grid-template-columns: 9.5em 1fr 2.2em; gap: 8px; align-items: center; }
+  .ht-bar span:first-child { color: #9aa7b5; }
+  .ht-bar i { display: block; height: 10px; border-radius: 3px; background: #2a3644; }
+  .ht-col.nm .ht-bar i b { background: #ff8f85; } .ht-col.mk .ht-bar i b { background: #6fd3a0; }
+  .ht-bar i b { display: block; height: 100%; border-radius: 3px; }
+  .ht-bar span:last-child { text-align: right; }
   .proof-k { color: #9aa7b5; font-size: 14px; }
   .proof-row { display: grid; grid-template-columns: 7em 1fr 1.6fr; gap: 10px; font-size: 17px; align-items: baseline; }
   @media (width < 700px) { .proof-row { grid-template-columns: 1fr; gap: 2px; } }
@@ -181,6 +198,11 @@
       <button type="button" data-q="useless-peak" id="peak">USELESS at its peak (recorded)</button>
     </p>
     <p id="status" class="mute" role="status" aria-live="polite"></p>
+    <section class="hero-track" id="herotrack" aria-labelledby="htk" hidden>
+      <p class="ht-k" id="htk"></p>
+      <div class="ht-cols" id="htcols"></div>
+      <p class="ht-k" id="htnote"></p>
+    </section>
     <a class="proof" href="#stage" id="proof">
       <span class="proof-k">The USELESS crash, replayed through Percolator: same crash, same 23 longs of $100K</span>
       <span class="proof-row"><b class="c20">20x</b><span>insurance fund paid <b>$6,443</b></span><span>fees fell <b>$77,780</b> short of the cost of selling</span></span>
@@ -504,6 +526,7 @@ async function loadTrack() {
   if (!track || !okH(track.horizons?.["24h"]) || !okH(track.horizons?.["72h"]) || !Array.isArray(track.tokens) || typeof track.generated_utc !== "string") { track = null; return; }
   // Show the 72 h window once it has enough tokens to say something.
   drawBand();
+  drawHeroTrack();
   if (trackH === "24h" && track.horizons["72h"].market.measured + track.horizons["72h"].noMarket.measured >= 60) setTrackH("72h");
   else drawTrack();
 }
@@ -537,6 +560,45 @@ function drawBand() {
     Object.assign(document.createElement("a"), { href: "#track", textContent: "Each token below" }),
     ".",
   );
+}
+// The first screen: every measured token on each side of the verdict, in the same buckets of how
+// far it fell at its lowest, with the median and what could not be measured beside it.
+function drawHeroTrack() {
+  const use72 = track.horizons["72h"].market.measured + track.horizons["72h"].noMarket.measured >= 60;
+  const key = use72 ? 72 : 24;
+  const H = track.horizons[`${key}h`];
+  if (H.market.measured + H.noMarket.measured < 10) return;
+  const fallK = `fall${key}h`;
+  const BUCKETS = [["fell 75% or more", (f) => f <= -0.75], ["fell 50–75%", (f) => f > -0.75 && f <= -0.5], ["fell 25–50%", (f) => f > -0.5 && f <= -0.25], ["fell under 25%", (f) => f > -0.25]];
+  const pct = (x) => `${x < 0 ? "−" : "+"}${Math.abs(x * 100).toFixed(0)}%`;
+  const miss = (g) => Object.values(g.unavailable).reduce((a, b) => a + b, 0);
+  const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+  const col = (cls, title, g, falls) => {
+    const n = falls.length;
+    const m = miss(g);
+    return el("div", { className: `ht-col ${cls}` },
+      el("h3", {}, title),
+      el("div", { className: "ht-big" }, `${pct(g.medianFall)}`),
+      el("p", { className: "ht-sub" }, `median at the lowest · ${g.fellHalf} of ${g.measured} fell to half or less · ${m} not measurable`),
+      el("div", { className: "ht-bars" }, ...BUCKETS.map(([label, test]) => {
+        const c = falls.filter(test).length;
+        const bar = el("i", {}, el("b", { style: `width:${n ? (100 * c) / n : 0}%` }));
+        return el("div", { className: "ht-bar", title: `${c} of ${n}` }, el("span", {}, label), bar, el("span", {}, String(c)));
+      })),
+    );
+  };
+  const falls = (pred) => track.tokens.filter((t) => pred(t.verdict) && Number.isFinite(t[fallK])).map((t) => t[fallK]);
+  $("htk").replaceChildren(`What happened next: every token Sellable has judged, ${key} hours after it first appeared on the board`);
+  $("htcols").replaceChildren(
+    col("nm", "Given no market", H.noMarket, falls((v) => v !== "market")),
+    col("mk", "Given a market", H.market, falls((v) => v === "market")),
+  );
+  $("htnote").replaceChildren(
+    `Lowest hourly close of its trending pool (CoinGecko on-chain data). An early sample: ${H.market.measured + H.noMarket.measured} tokens measured since ${String(track.first_board_utc ?? "").slice(0, 10)}; tokens judged later are not due yet. `,
+    el("a", { href: "#track" }, "Each token"),
+    ".",
+  );
+  $("herotrack").hidden = false;
 }
 function drawTrack() {
   const H = track.horizons[trackH];
