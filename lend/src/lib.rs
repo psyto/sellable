@@ -21,7 +21,17 @@
 //! The authority is trusted for the price and for which token's entry the market reads, and the
 //! feed's keeper for the settings.
 //!
-//! Not here yet: liquidation, interest. Devnet only, unaudited.
+//! **Liquidation**: once a position owes more than its collateral's value times the liquidation
+//! threshold, anyone may repay part or all of its debt and take collateral worth what they repaid
+//! plus the liquidation bonus. The threshold is the higher of the feed's max LTV and one minus its
+//! maintenance margin (the margin a perp market on the token gets: the crash over the time to
+//! liquidate, plus the fee); the bonus is the feed's liquidation fee, sized to sell through the
+//! exit. The market keeps the last terms it read from a genuine, fresh entry with a market, so a
+//! stopped keeper or a token that lost its market does not stop liquidation. The price must be fresh.
+//! A position whose collateral is worth less than the debt plus the bonus gives all its collateral,
+//! and the rest of its debt stays (bad debt, not socialised here).
+//!
+//! Not here yet: interest. Devnet only, unaudited.
 //!
 //! Instructions (first byte):
 //! - 0 init: [authority (signer, writable), market (writable), collateral mint, loan mint,
@@ -41,6 +51,10 @@
 //! - 6 withdraw: [owner (signer), market (writable), position (writable), feed entry, collateral
 //!   vault (writable), owner's collateral account (writable), token program], data: amount (u64).
 //!   With no debt the feed entry is not read (pass any account).
+//! - 7 liquidate: [liquidator (signer), market (writable), position (writable), feed entry,
+//!   liquidator's loan account (writable), loan vault (writable), collateral vault (writable),
+//!   liquidator's collateral account (writable), token program], data: amount to repay (u64),
+//!   the position's owner (32).
 
 #![allow(unexpected_cfgs)]
 
@@ -79,7 +93,7 @@ pub const MARKET_SEED: &[u8] = b"market";
 pub const POSITION_SEED: &[u8] = b"position";
 pub const MARKET_MAGIC: [u8; 8] = *b"SELLLEND";
 pub const POSITION_MAGIC: [u8; 8] = *b"SELLPOS\0";
-pub const VERSION: u8 = 1;
+pub const VERSION: u8 = 2;
 
 /// Custom errors.
 pub const ERR_NO_FEED: u32 = 0x5e31; // no genuine, fresh entry giving the token a market
@@ -90,6 +104,7 @@ pub const ERR_OVER_DAILY: u32 = 0x5e35; // past the day's lending limit (the exi
 pub const ERR_JUMP: u32 = 0x5e36;
 pub const ERR_BAD_ACCOUNT: u32 = 0x5e37;
 pub const ERR_OVER_DEBT: u32 = 0x5e38;
+pub const ERR_HEALTHY: u32 = 0x5e39; // the position is within its liquidation threshold
 
 // Market layout.
 const M_BUMP: usize = 9;
@@ -108,7 +123,9 @@ const M_MAX_JUMP: usize = 264;
 const M_TOTAL: usize = 272;
 const M_LATCH: usize = 280;
 const M_ROLLING: usize = M_LATCH + JumpLatch::LEN;
-pub const MARKET_LEN: usize = M_ROLLING + Rolling::LEN;
+const M_LIQ_THRESHOLD: usize = M_ROLLING + Rolling::LEN; // u16 bps, last read from the feed
+const M_LIQ_BONUS: usize = M_LIQ_THRESHOLD + 2; // u16 bps, last read from the feed
+pub const MARKET_LEN: usize = M_LIQ_BONUS + 6;
 
 // Position layout.
 const P_BUMP: usize = 9;
@@ -170,6 +187,8 @@ pub struct Market {
     pub total_collateral: u64,
     pub latch: JumpLatch,
     pub rolling: Rolling,
+    pub liq_threshold_bps: u16,
+    pub liq_bonus_bps: u16,
 }
 
 pub fn read_market(d: &[u8]) -> Option<Market> {
@@ -192,7 +211,9 @@ pub fn read_market(d: &[u8]) -> Option<Market> {
         max_jump_bps: u16::from_le_bytes([d[M_MAX_JUMP], d[M_MAX_JUMP + 1]]),
         total_collateral: u64_at(d, M_TOTAL),
         latch: JumpLatch::from_bytes(d[M_LATCH..M_ROLLING].try_into().unwrap()),
-        rolling: Rolling::from_bytes(d[M_ROLLING..MARKET_LEN].try_into().unwrap()),
+        rolling: Rolling::from_bytes(d[M_ROLLING..M_LIQ_THRESHOLD].try_into().unwrap()),
+        liq_threshold_bps: u16::from_le_bytes([d[M_LIQ_THRESHOLD], d[M_LIQ_THRESHOLD + 1]]),
+        liq_bonus_bps: u16::from_le_bytes([d[M_LIQ_BONUS], d[M_LIQ_BONUS + 1]]),
     })
 }
 
@@ -227,15 +248,38 @@ fn store_position(position: &AccountInfo, collateral: u64, debt: u64) -> Program
     Ok(())
 }
 
-/// What the feed allows now for this market's token: (max LTV, collateral cap, daily limit), or
-/// `ERR_NO_FEED`.
-fn feed_limits(feed: &AccountInfo, m: &Market, now: u64) -> Result<(u16, u64, u64), ProgramError> {
+/// What the feed allows now for this market's token, or `ERR_NO_FEED`.
+struct Limits {
+    ltv: u16,
+    cap_e6: u64,
+    exit_e6: u64,
+    /// Liquidation threshold: the higher of the max LTV and one minus the maintenance margin.
+    liq_threshold: u16,
+    /// Liquidation bonus: the feed's liquidation fee.
+    liq_bonus: u16,
+}
+
+fn feed_limits(feed: &AccountInfo, m: &Market, now: u64) -> Result<Limits, ProgramError> {
     let f = sellable_feed::read_account(feed, &FEED_PROGRAM, &m.feed_keeper, &m.feed_mint).ok_or(err(ERR_NO_FEED))?;
     let age = now.saturating_sub(f.updated_unix.max(0) as u64);
     if f.entry.verdict != sellable_feed::verdict::MARKET || age > MAX_FEED_AGE || f.entry.max_ltv_bps == 0 {
         return Err(err(ERR_NO_FEED));
     }
-    Ok((f.entry.max_ltv_bps, f.entry.oi_cap_usd_e6, f.entry.exit_usd_e6))
+    let e = f.entry;
+    Ok(Limits {
+        ltv: e.max_ltv_bps,
+        cap_e6: e.oi_cap_usd_e6,
+        exit_e6: e.exit_usd_e6,
+        liq_threshold: e.max_ltv_bps.max(10_000u16.saturating_sub(e.maintenance_margin_bps)).min(10_000),
+        liq_bonus: e.liquidation_fee_bps.min(5_000),
+    })
+}
+
+fn store_liq_terms(market: &AccountInfo, l: &Limits) -> ProgramResult {
+    let mut d = market.try_borrow_mut_data()?;
+    d[M_LIQ_THRESHOLD..M_LIQ_THRESHOLD + 2].copy_from_slice(&l.liq_threshold.to_le_bytes());
+    d[M_LIQ_BONUS..M_LIQ_BONUS + 2].copy_from_slice(&l.liq_bonus.to_le_bytes());
+    Ok(())
 }
 
 fn fresh_price(m: &Market, now: u64) -> Result<u64, ProgramError> {
@@ -284,6 +328,7 @@ pub fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Pr
         Some(&4) => borrow(program_id, accounts, data),
         Some(&5) => repay(program_id, accounts, data),
         Some(&6) => withdraw(program_id, accounts, data),
+        Some(&7) => liquidate(program_id, accounts, data),
         _ => Err(ProgramError::InvalidInstructionData),
     }
 }
@@ -412,7 +457,8 @@ fn borrow(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Program
     }
     let (coll, debt) = load_position(program_id, position, market.key(), owner.key())?;
     let t = now()?;
-    let (ltv, cap_e6, exit_e6) = feed_limits(feed, &m, t)?;
+    let lim = feed_limits(feed, &m, t)?;
+    let (ltv, cap_e6, exit_e6) = (lim.ltv, lim.cap_e6, lim.exit_e6);
     let price = fresh_price(&m, t)?;
 
     // The LTV is priced for a market holding up to the feed's cap of the token.
@@ -436,8 +482,9 @@ fn borrow(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Program
     Transfer { from: loan_vault, to: owner_loan, authority: market, amount }.invoke_signed(&[Signer::from(&seeds)])?;
     store_position(position, coll, new_debt)?;
     let mut d = market.try_borrow_mut_data()?;
-    d[M_ROLLING..MARKET_LEN].copy_from_slice(&m.rolling.to_bytes());
-    Ok(())
+    d[M_ROLLING..M_LIQ_THRESHOLD].copy_from_slice(&m.rolling.to_bytes());
+    drop(d);
+    store_liq_terms(market, &lim)
 }
 
 fn repay(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
@@ -477,7 +524,7 @@ fn withdraw(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Progr
     if debt > 0 {
         // What stays must still carry the debt, at today's settings and a fresh price.
         let t = now()?;
-        let (ltv, _, _) = feed_limits(feed, &m, t)?;
+        let ltv = feed_limits(feed, &m, t)?.ltv;
         let price = fresh_price(&m, t)?;
         if debt > max_debt(value_e6(left, price, m.decimals), ltv) {
             return Err(err(ERR_OVER_LTV));
@@ -489,6 +536,51 @@ fn withdraw(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Progr
     store_position(position, left, debt)?;
     let mut d = market.try_borrow_mut_data()?;
     put_u64(&mut d, M_TOTAL, m.total_collateral.saturating_sub(amount));
+    Ok(())
+}
+
+fn liquidate(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
+    if data.len() != 1 + 8 + 32 {
+        return Err(ProgramError::InvalidInstructionData);
+    }
+    let amount = u64_at(data, 1);
+    let owner = key_at(data, 9);
+    let [liquidator, market, position, feed, liq_loan, loan_vault, coll_vault, liq_coll, _token, ..] = accounts else {
+        return Err(ProgramError::NotEnoughAccountKeys);
+    };
+    if !liquidator.is_signer() || !market.is_writable() || !position.is_writable() {
+        return Err(ProgramError::MissingRequiredSignature);
+    }
+    let mut m = load_market(program_id, market)?;
+    if *loan_vault.key() != m.loan_vault || *coll_vault.key() != m.collateral_vault {
+        return Err(err(ERR_BAD_ACCOUNT));
+    }
+    let (coll, debt) = load_position(program_id, position, market.key(), &owner)?;
+    if amount == 0 || amount > debt {
+        return Err(err(ERR_OVER_DEBT));
+    }
+    let t = now()?;
+    // Today's terms when the feed gives them; otherwise the last ones the market read.
+    if let Ok(lim) = feed_limits(feed, &m, t) {
+        m.liq_threshold_bps = lim.liq_threshold;
+        m.liq_bonus_bps = lim.liq_bonus;
+        store_liq_terms(market, &lim)?;
+    }
+    let price = fresh_price(&m, t)?;
+    if m.liq_threshold_bps == 0 || debt <= max_debt(value_e6(coll, price, m.decimals), m.liq_threshold_bps) {
+        return Err(err(ERR_HEALTHY));
+    }
+    // Collateral worth what is repaid plus the bonus, or all of it if it is worth less.
+    let owed_e6 = amount as u128 * (10_000 + m.liq_bonus_bps as u128) / 10_000;
+    let seize = (owed_e6 * 10u128.pow(m.decimals as u32) / price as u128).min(coll as u128) as u64;
+
+    Transfer { from: liq_loan, to: loan_vault, authority: liquidator, amount }.invoke()?;
+    let bump_seed = [m.bump];
+    let seeds = [Seed::from(MARKET_SEED), Seed::from(&m.authority), Seed::from(&m.collateral_mint), Seed::from(&bump_seed)];
+    Transfer { from: coll_vault, to: liq_coll, authority: market, amount: seize }.invoke_signed(&[Signer::from(&seeds)])?;
+    store_position(position, coll - seize, debt - amount)?;
+    let mut d = market.try_borrow_mut_data()?;
+    put_u64(&mut d, M_TOTAL, m.total_collateral.saturating_sub(seize));
     Ok(())
 }
 

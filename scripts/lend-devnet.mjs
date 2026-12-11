@@ -2,7 +2,7 @@
 // a test collateral mint stands in for USELESS (devnet has no USELESS), priced at USELESS's price
 // today, and the market reads the feed's real entry for the mainnet mint. Borrows to the feed's LTV,
 // is refused past it, past the feed's collateral cap and with another token's entry; a jumped price
-// is refused; repaying and withdrawing. Refusals are simulated against the program (so they have no
+// is refused; repaying and withdrawing; then a 5% dip and a partial liquidation. Refusals are simulated against the program (so they have no
 // signature) and recorded with their error code. Writes lend/devnet/useless_lend_record.json.
 //
 // Usage: SELLABLE_KEY="$(cat ~/.config/solana/sellable-devnet.json)" node scripts/lend-devnet.mjs
@@ -126,13 +126,30 @@ await refused("withdraw $1,000 more: what stays would not carry the debt", [with
 await step(`repay ${usd(max - USD)}`, [repay(max - USD)]);
 await step("withdraw the rest: no debt", [withdraw(first)]);
 
+// Liquidation: the threshold is the higher of the LTV and 1 - the maintenance margin; the bonus is
+// the feed's liquidation fee. This run has one signer, so the position's own key liquidates it;
+// any signer may (lend/tests/svm.rs has a stranger do it).
+const liquidate = (atoms) => ({ programId: LEND, data: Buffer.concat([Buffer.from([7]), u64(atoms), me]), keys: [
+  meta(me, true, false), meta(market, false, true), meta(position, false, true), meta(feedAddr, false, false),
+  meta(ml.to, false, true), meta(lv.to, false, true), meta(cv.to, false, true), meta(mc.to, false, true), meta(TOKEN, false, false),
+] });
+const thr = Math.max(feed.max_ltv_bps, 10_000 - feed.maintenance_margin_bps);
+await step(`deposit $10,000 again and borrow ${usd(max - USD)}`, [deposit(first), borrow(max - USD)]);
+await refused(`liquidate $1,000: owed ${(Number(max - USD) / Number(value) * 100).toFixed(1)}% of the collateral, within the ${thr / 100}% threshold`, [liquidate(1_000n * USD)], 0x5e39);
+const dipped = (price * 95n) / 100n;
+const owedPct = (Number(max - USD) / Number((first * dipped) / TOK)) * 100;
+if (owedPct * 100 <= thr) throw new Error(`a 5% dip leaves ${owedPct}% owed, within the ${thr / 100}% threshold`);
+await step(`post a price 5% lower: owed ${owedPct.toFixed(1)}% of the collateral, past the ${thr / 100}% threshold`, [postPrice(dipped)]);
+const half = (max - USD) / 2n;
+await step(`liquidate ${usd(half)}: collateral worth ${usd((half * BigInt(10_000 + feed.liquidation_fee_bps)) / 10_000n)} (the feed's ${feed.liquidation_fee_bps / 100}% fee on top) goes to the liquidator`, [liquidate(half)]);
+
 const record = {
   run_utc: new Date().toISOString(),
   program: b58encode(LEND),
   program_url: ex(LEND),
   market: b58encode(market),
   market_url: ex(market),
-  feed_entry: { token: "USELESS", mint: USELESS, address: feed.address, url: ex(feedAddr), max_ltv_bps: feed.max_ltv_bps, oi_cap_usd: feed.oi_cap_usd, exit_usd: feed.exit_usd, updated_unix: feed.updated_unix },
+  feed_entry: { token: "USELESS", mint: USELESS, address: feed.address, url: ex(feedAddr), max_ltv_bps: feed.max_ltv_bps, maintenance_margin_bps: feed.maintenance_margin_bps, liquidation_fee_bps: feed.liquidation_fee_bps, oi_cap_usd: feed.oi_cap_usd, exit_usd: feed.exit_usd, updated_unix: feed.updated_unix },
   price_usd: row.priceUsd,
   collateral_mint: b58encode(coll.to),
   loan_mint: b58encode(loan.to),

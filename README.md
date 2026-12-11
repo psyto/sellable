@@ -122,10 +122,13 @@ the entry's max loan-to-value, nothing more is lent while the market holds more 
 the entry's cap, and no day lends more than the entry's exit. No genuine, fresh entry giving the
 token a market, no loan. The collateral's price, posted by the market's authority, goes through a
 jump latch: a price that jumps is refused, goes stale, and stops lending. On devnet against
-USELESS's entry (LTV 80.33%, cap $50K), $10,000 of collateral borrows $8,032, and $8,034 is
-refused, as are a forged entry, a 50% price jump and a borrow once the market holds $60K
+USELESS's entry (LTV 81.39%, cap $50K), $10,000 of collateral borrows $8,138, and $8,140 is
+refused, as are a forged entry, a 50% price jump and a borrow once the market holds $60K. A position
+past its liquidation threshold (the higher of the LTV and 1 − the entry's maintenance margin) can be
+repaid by anyone for collateral worth the repayment plus the entry's liquidation fee: on devnet,
+after a 5% dip, $4,069 repaid for $4,147.94 of collateral
 ([`lend/devnet/useless_lend_record.json`](lend/devnet/useless_lend_record.json), every signature).
-No liquidation or interest yet.
+No interest yet.
 
 ![Architecture: Jupiter and CoinGecko feed the Sellable model, which gives Percolator its InitMarket arguments; Percolator calls Sellable's matcher on every fill against the maker; Sellable's keeper sets the matcher's cap and its lifetime; a replay harness runs Percolator's compiled program in LiteSVM](docs/img/architecture.png)
 
@@ -364,8 +367,8 @@ $5.2M: its LPs did not leave; the price fell through a pool of about the same de
   tokens, and only about one trending token in eight is given a market.
 - The crash horizons (12 h to liquidate, 1 h oracle delay) are assumptions, and the quantiles are
   daily ones scaled by the square root of time.
-- The lending program has no liquidation and no interest yet; a position whose collateral falls
-  keeps its debt. Its collateral price is posted by the market's authority (on devnet, USELESS's
+- The lending program has no interest yet, and a position that falls below its debt before it is
+  liquidated keeps the rest as bad debt. Its collateral price is posted by the market's authority (on devnet, USELESS's
   price for a test mint) and checked only against its own last price (the jump latch), not against
   an independent one.
 - The keeper signs as the maker and is trusted by it; nobody else can move the cap. With the feed

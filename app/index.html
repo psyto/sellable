@@ -728,6 +728,7 @@ const LEND_ERRORS = {
   "0x5e33": "past the feed's loan-to-value",
   "0x5e34": "the market holds more than the feed's cap",
   "0x5e36": "a jump from the last accepted price",
+  "0x5e39": "within the liquidation threshold",
 };
 async function lendRun() {
   let l;
@@ -738,7 +739,7 @@ async function lendRun() {
   const day = new Date(l.run_utc).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
   $("lendrunnote").replaceChildren(
     `On ${day}, Sellable's lending program (`, a(l.program), `) lent against USELESS's entry (`, a(l.entry),
-    `): loan-to-value ${pct(l.ltv_bps)}, collateral cap $${l.cap_usd.toLocaleString("en-US")}, and no more lent in a day than the $${l.exit_usd.toLocaleString("en-US")} exit. Every borrow reads the entry on-chain; the price ($${l.price_usd.toPrecision(3)}, USELESS's that day) goes through hl-price-guard's jump check. Devnet has no USELESS, so a test token stands in for it. No liquidation or interest yet.`,
+    `): loan-to-value ${pct(l.ltv_bps)}, collateral cap $${l.cap_usd.toLocaleString("en-US")}, and no more lent in a day than the $${l.exit_usd.toLocaleString("en-US")} exit. Every borrow reads the entry on-chain; the price ($${l.price_usd.toPrecision(3)}, USELESS's that day) goes through hl-price-guard's jump check. A position past its liquidation threshold can be repaid by anyone for collateral worth the repayment plus the entry's liquidation fee. Devnet has no USELESS, so a test token stands in for it. No interest yet.`,
   );
   $("lendsteps").replaceChildren(...l.steps.map((s) => {
     const li = document.createElement("li");

@@ -1,61 +1,63 @@
 {
-  "run_utc": "2026-12-10T11:40:21.447Z",
+  "run_utc": "2026-12-11T00:52:01.781Z",
   "program": "2pDLPAnEJ8bME2j3hT2KanDyNN75qh2Nw6num1woWk7h",
   "program_url": "https://explorer.solana.com/address/2pDLPAnEJ8bME2j3hT2KanDyNN75qh2Nw6num1woWk7h?cluster=devnet",
-  "market": "DnrhrKDa6ZZsZocQrcNUdFqeMurStHBtPt7GXfrBZpN6",
-  "market_url": "https://explorer.solana.com/address/DnrhrKDa6ZZsZocQrcNUdFqeMurStHBtPt7GXfrBZpN6?cluster=devnet",
+  "market": "4wPVsSmXSF7igQqMxzXGUM8TeG3hJ91A3jfmFuweaafd",
+  "market_url": "https://explorer.solana.com/address/4wPVsSmXSF7igQqMxzXGUM8TeG3hJ91A3jfmFuweaafd?cluster=devnet",
   "feed_entry": {
     "token": "USELESS",
     "mint": "Dz9mQ9NzkBcCsuGPFJ3r1bS4wgqKMHBPiVuniW8Mbonk",
     "address": "4PtwVXkjZEM953EJVCjtLSbzJzXPUeVErj4qagny7LWY",
     "url": "https://explorer.solana.com/address/4PtwVXkjZEM953EJVCjtLSbzJzXPUeVErj4qagny7LWY?cluster=devnet",
-    "max_ltv_bps": 8033,
+    "max_ltv_bps": 8139,
+    "maintenance_margin_bps": 1627,
+    "liquidation_fee_bps": 194,
     "oi_cap_usd": 50000,
     "exit_usd": 153217,
-    "updated_unix": 1796900244
+    "updated_unix": 1796949717
   },
-  "price_usd": 0.08084407113877978,
-  "collateral_mint": "9Znm6fCh2ZY6gpmRLt1NRU6nKJNfeANLH2WwskofNjPD",
-  "loan_mint": "FDR2bZerk4icSr6ggzxwwiSY7ud2gt6NPLE4Do91orm",
+  "price_usd": 0.07839975077546626,
+  "collateral_mint": "9FAkvQP4N7ZCv1pSqDJtPq8f8HXYxEe4DUKpX2pFL7Vn",
+  "loan_mint": "8AW2ZYKm9k4KJuY1SGP8Mmeq5DRmGwoGSUm9uDDhQfkU",
   "steps": [
     {
       "step": "collateral mint (stands in for USELESS) and loan mint (test USD)",
       "ok": true,
-      "signature": "4PUaojAjqXTvjunrQTKxY9f4xqYdinxQztwXQp7NMfP5Qpb4MCYfCZBb4iJ6qmeUgawtfZETdtJ6rdmaz9imie7m",
-      "url": "https://explorer.solana.com/tx/4PUaojAjqXTvjunrQTKxY9f4xqYdinxQztwXQp7NMfP5Qpb4MCYfCZBb4iJ6qmeUgawtfZETdtJ6rdmaz9imie7m?cluster=devnet"
+      "signature": "4JN5BM4vwT3ukJfTDp74LgxnJ9Khe37nYcLhBUUD87b4EdNhNiZgqwaV6fjQuP8eeM57pGePfo58NduEkjgVAbHS",
+      "url": "https://explorer.solana.com/tx/4JN5BM4vwT3ukJfTDp74LgxnJ9Khe37nYcLhBUUD87b4EdNhNiZgqwaV6fjQuP8eeM57pGePfo58NduEkjgVAbHS?cluster=devnet"
     },
     {
       "step": "vaults (owned by the market) and the borrower's accounts",
       "ok": true,
-      "signature": "rSQ4g2Hda7qPC6EgRzya9afMiRVb6rWYae5opYJ57jGgw9GZ6CPKP1xM25ZS6A6xSkUKSs8Mjik5mLMq6PcD4Ra",
-      "url": "https://explorer.solana.com/tx/rSQ4g2Hda7qPC6EgRzya9afMiRVb6rWYae5opYJ57jGgw9GZ6CPKP1xM25ZS6A6xSkUKSs8Mjik5mLMq6PcD4Ra?cluster=devnet"
+      "signature": "2BiTE6mxBDifV4qmY4ZkRDZh2EPNheXtU9STUE6WEjZw3EArmMvA2Fnxx4VyiRVhAVPUTyunaVGUJTsaEJZMQM3g",
+      "url": "https://explorer.solana.com/tx/2BiTE6mxBDifV4qmY4ZkRDZh2EPNheXtU9STUE6WEjZw3EArmMvA2Fnxx4VyiRVhAVPUTyunaVGUJTsaEJZMQM3g?cluster=devnet"
     },
     {
       "step": "mint collateral to the borrower, $100K to the loan vault",
       "ok": true,
-      "signature": "5Jw4Z3GJgd2TkXJoo91MtbzCXu6mU9UaHd2DJFHoM7EqBcJjFRReif7DF1pB5oBHjfgou6EQgUbRtpfYucacLvzf",
-      "url": "https://explorer.solana.com/tx/5Jw4Z3GJgd2TkXJoo91MtbzCXu6mU9UaHd2DJFHoM7EqBcJjFRReif7DF1pB5oBHjfgou6EQgUbRtpfYucacLvzf?cluster=devnet"
+      "signature": "4CvzrfriX9Couaw2BgFNq56Cv5uh7FtAegJ8UoipyCe6TpZndXBdowLR2YJznWQJiQbhpBLaAXRdPX7ubX1k7zua",
+      "url": "https://explorer.solana.com/tx/4CvzrfriX9Couaw2BgFNq56Cv5uh7FtAegJ8UoipyCe6TpZndXBdowLR2YJznWQJiQbhpBLaAXRdPX7ubX1k7zua?cluster=devnet"
     },
     {
       "step": "init market: reads USELESS's feed entry; a price lasts 1 h; a 20% jump is refused",
       "ok": true,
-      "signature": "2CiSvhrzqktunq63p46qt7kdJ3pmTkmksyRqTsQTT4fumkECoY4AQPRbhySYeEq5bewXKtiMcniysAXbxZGSxRjN",
-      "url": "https://explorer.solana.com/tx/2CiSvhrzqktunq63p46qt7kdJ3pmTkmksyRqTsQTT4fumkECoY4AQPRbhySYeEq5bewXKtiMcniysAXbxZGSxRjN?cluster=devnet"
+      "signature": "64tSWkDWcCP3MG9jJ6a13CEE86BcCUsu6fN4CCCsPQRbTrHY5CMhgKvcXToRu4GJW28hmX1VVNZEqXApm1UmFwRv",
+      "url": "https://explorer.solana.com/tx/64tSWkDWcCP3MG9jJ6a13CEE86BcCUsu6fN4CCCsPQRbTrHY5CMhgKvcXToRu4GJW28hmX1VVNZEqXApm1UmFwRv?cluster=devnet"
     },
     {
-      "step": "post price $0.0808 (USELESS today)",
+      "step": "post price $0.0784 (USELESS today)",
       "ok": true,
-      "signature": "Crfcf596A5BBwxGDpbFX7hQJN7ocPVzCUvHK1d76gfXJc6YbMDV35wHbFR7G2DXrCnbmH1g37Fi7z3wiwa47BgE",
-      "url": "https://explorer.solana.com/tx/Crfcf596A5BBwxGDpbFX7hQJN7ocPVzCUvHK1d76gfXJc6YbMDV35wHbFR7G2DXrCnbmH1g37Fi7z3wiwa47BgE?cluster=devnet"
+      "signature": "4xWJEThYDGHw8yi3gZcaPACrbsRUr5aPoFB3dJib9aaF6eesviDq98BR2v4U4GNQCDMvfNeczSETNwGnk2e3Rtcj",
+      "url": "https://explorer.solana.com/tx/4xWJEThYDGHw8yi3gZcaPACrbsRUr5aPoFB3dJib9aaF6eesviDq98BR2v4U4GNQCDMvfNeczSETNwGnk2e3Rtcj?cluster=devnet"
     },
     {
       "step": "deposit $10,000 of collateral",
       "ok": true,
-      "signature": "m19FA7N3NHUySJDFtaogTa7HKSzArn4TPiKb2ZQFoaWXRx5gbxjGzraXSaXDRf9UQ5ZjykFvqN2wEP2PYtG4FcZ",
-      "url": "https://explorer.solana.com/tx/m19FA7N3NHUySJDFtaogTa7HKSzArn4TPiKb2ZQFoaWXRx5gbxjGzraXSaXDRf9UQ5ZjykFvqN2wEP2PYtG4FcZ?cluster=devnet"
+      "signature": "3wVrR8AWsgYuP78TMaZAAGiJWA8RDxNHXgE3kproBz9Up54T2Yy5JXPR8RNZLQ2PSTNMZXKB4spDNPE4xToh1rDr",
+      "url": "https://explorer.solana.com/tx/3wVrR8AWsgYuP78TMaZAAGiJWA8RDxNHXgE3kproBz9Up54T2Yy5JXPR8RNZLQ2PSTNMZXKB4spDNPE4xToh1rDr?cluster=devnet"
     },
     {
-      "step": "borrow $8,034: past the feed's LTV (80.33% of $10,000)",
+      "step": "borrow $8,140: past the feed's LTV (81.39% of $10,000)",
       "ok": false,
       "error": "0x5e33",
       "note": "rejected when simulated against the program, so never sent"
@@ -67,10 +69,10 @@
       "note": "rejected when simulated against the program, so never sent"
     },
     {
-      "step": "borrow $8,032: within the feed's LTV",
+      "step": "borrow $8,138: within the feed's LTV",
       "ok": true,
-      "signature": "3w5xyQW55Hbb4MtDk6V9moQyqWxmSGgUxGQ7XA7GQX4DVpXRnXtgNXuP8NTwPetzPcfYLVr4qLErJbKurXBWJrwm",
-      "url": "https://explorer.solana.com/tx/3w5xyQW55Hbb4MtDk6V9moQyqWxmSGgUxGQ7XA7GQX4DVpXRnXtgNXuP8NTwPetzPcfYLVr4qLErJbKurXBWJrwm?cluster=devnet"
+      "signature": "5qBNH7j27FM64ixViFqNoM3hveweWpgCC6PgsmQkLLQBp2eJUg4Hds3KSnniJAmXQvynjNqka94FmAMHGCNrZSh5",
+      "url": "https://explorer.solana.com/tx/5qBNH7j27FM64ixViFqNoM3hveweWpgCC6PgsmQkLLQBp2eJUg4Hds3KSnniJAmXQvynjNqka94FmAMHGCNrZSh5?cluster=devnet"
     },
     {
       "step": "borrow $2 more: past the LTV",
@@ -87,8 +89,8 @@
     {
       "step": "deposit $50,000 more: the market now holds more than the feed's $50K cap",
       "ok": true,
-      "signature": "2YAtCTUXTySgCRowwrfCt4q8raJi1tMmzJBAVUkiBhfyrNUi7Pkcrxiyxu7PTXTugAXr5Pd2yjVfaxzcAqNZvH9N",
-      "url": "https://explorer.solana.com/tx/2YAtCTUXTySgCRowwrfCt4q8raJi1tMmzJBAVUkiBhfyrNUi7Pkcrxiyxu7PTXTugAXr5Pd2yjVfaxzcAqNZvH9N?cluster=devnet"
+      "signature": "3PbhbMM782jJDXsQFCHfdY1m6rHuUsVt1iF3H4nSoTM4qqikHQrqameXT3gPH7LZSPnV3aomf9uQYcjixDkcQETg",
+      "url": "https://explorer.solana.com/tx/3PbhbMM782jJDXsQFCHfdY1m6rHuUsVt1iF3H4nSoTM4qqikHQrqameXT3gPH7LZSPnV3aomf9uQYcjixDkcQETg?cluster=devnet"
     },
     {
       "step": "borrow $100: the market holds more than the feed's cap",
@@ -99,8 +101,8 @@
     {
       "step": "withdraw the $50,000",
       "ok": true,
-      "signature": "3Hesy6F3PW9dxKSh4WXU6C97FGKpyy9M5dnQT981UGSkEpeRH82fWjwooTZDFNorwrg5oA9Kn5VsXvUy9SPa3ikY",
-      "url": "https://explorer.solana.com/tx/3Hesy6F3PW9dxKSh4WXU6C97FGKpyy9M5dnQT981UGSkEpeRH82fWjwooTZDFNorwrg5oA9Kn5VsXvUy9SPa3ikY?cluster=devnet"
+      "signature": "4VtwDtFxoLt1fZd5StFP1rCSeJt9DHAfpVPG1r6n7MQvn29qn78Ca9bQeYhDnwTn4zWgZRFqyws8hE99nBccitBT",
+      "url": "https://explorer.solana.com/tx/4VtwDtFxoLt1fZd5StFP1rCSeJt9DHAfpVPG1r6n7MQvn29qn78Ca9bQeYhDnwTn4zWgZRFqyws8hE99nBccitBT?cluster=devnet"
     },
     {
       "step": "withdraw $1,000 more: what stays would not carry the debt",
@@ -109,16 +111,40 @@
       "note": "rejected when simulated against the program, so never sent"
     },
     {
-      "step": "repay $8,032",
+      "step": "repay $8,138",
       "ok": true,
-      "signature": "2fZk3svA2BNhQYcf5xTv7Hvqka99UD5LouqFcfxEC6BHCw1ags6ho2s3KmAmFAg9AB2rmDVMdhzdz6jLqcmhkaqB",
-      "url": "https://explorer.solana.com/tx/2fZk3svA2BNhQYcf5xTv7Hvqka99UD5LouqFcfxEC6BHCw1ags6ho2s3KmAmFAg9AB2rmDVMdhzdz6jLqcmhkaqB?cluster=devnet"
+      "signature": "2YoqFt8qbvSctrbuRe5LRhvrKbvddZeDhhBvzuhKWCVpkwNX8qUoxm6NstPDXfLS2pSWoQeeFTbiUz1efAV5epak",
+      "url": "https://explorer.solana.com/tx/2YoqFt8qbvSctrbuRe5LRhvrKbvddZeDhhBvzuhKWCVpkwNX8qUoxm6NstPDXfLS2pSWoQeeFTbiUz1efAV5epak?cluster=devnet"
     },
     {
       "step": "withdraw the rest: no debt",
       "ok": true,
-      "signature": "4bbsHra5EwMFcxbmVysUMAbsKarKwasRNSLBzFFpdHuMuVC3JwXt38mznYwEU7GT7Nkz39Z8yWAJ8zzS5kedTG4H",
-      "url": "https://explorer.solana.com/tx/4bbsHra5EwMFcxbmVysUMAbsKarKwasRNSLBzFFpdHuMuVC3JwXt38mznYwEU7GT7Nkz39Z8yWAJ8zzS5kedTG4H?cluster=devnet"
+      "signature": "ryg51tctiZjwyLLWjmBtQtKxvnZQoTuQo7H1GySCGXbpsVBBgt8jBQKPtdGwrbPJmeheo6DFFovGPqnTLcfaEvJ",
+      "url": "https://explorer.solana.com/tx/ryg51tctiZjwyLLWjmBtQtKxvnZQoTuQo7H1GySCGXbpsVBBgt8jBQKPtdGwrbPJmeheo6DFFovGPqnTLcfaEvJ?cluster=devnet"
+    },
+    {
+      "step": "deposit $10,000 again and borrow $8,138",
+      "ok": true,
+      "signature": "3JpHsYoK22Yk6cvd2m6dJ2jkJxa15wyHbsN8DWJdPpC9jGPCimDS1C3FB5goxF8rQSDZv3ieUNmgEKUUzhcwFqLC",
+      "url": "https://explorer.solana.com/tx/3JpHsYoK22Yk6cvd2m6dJ2jkJxa15wyHbsN8DWJdPpC9jGPCimDS1C3FB5goxF8rQSDZv3ieUNmgEKUUzhcwFqLC?cluster=devnet"
+    },
+    {
+      "step": "liquidate $1,000: owed 81.4% of the collateral, within the 83.73% threshold",
+      "ok": false,
+      "error": "0x5e39",
+      "note": "rejected when simulated against the program, so never sent"
+    },
+    {
+      "step": "post a price 5% lower: owed 85.7% of the collateral, past the 83.73% threshold",
+      "ok": true,
+      "signature": "4Ak91ym8ixzbemXnvTvMsyXrxAWM5N7pMTh1FrPYW4WLzXLVqoZTkg5TZStVTWoc1KdeXpjTRxKK53kdVNeDEbPW",
+      "url": "https://explorer.solana.com/tx/4Ak91ym8ixzbemXnvTvMsyXrxAWM5N7pMTh1FrPYW4WLzXLVqoZTkg5TZStVTWoc1KdeXpjTRxKK53kdVNeDEbPW?cluster=devnet"
+    },
+    {
+      "step": "liquidate $4,069: collateral worth $4,147.94 (the feed's 1.94% fee on top) goes to the liquidator",
+      "ok": true,
+      "signature": "3CgqWEumZrfr4kdkqwGsWGSLGD9CSaSu9eh8DQ4enh7eWHu4sdCQTFPNQ2DgsxXdJ3Qs4iaUWanmoxtGot1CPzPo",
+      "url": "https://explorer.solana.com/tx/3CgqWEumZrfr4kdkqwGsWGSLGD9CSaSu9eh8DQ4enh7eWHu4sdCQTFPNQ2DgsxXdJ3Qs4iaUWanmoxtGot1CPzPo?cluster=devnet"
     }
   ]
 }

@@ -575,3 +575,160 @@ fn a_market_whose_ltv_is_zero_lends_nothing() {
     deposit(&mut e, &u, 1_000).unwrap();
     assert_eq!(custom(borrow(&mut e, &u, 1)), ERR_NO_FEED);
 }
+
+// ---- Liquidation ----
+
+fn liquidate(e: &mut Env, liq: &User, owner: &Pubkey, position: &Pubkey, atoms: u64) -> Result<(), TransactionError> {
+    let feed = feed_address(e, &e.coll_mint);
+    let mut data = vec![7u8];
+    data.extend_from_slice(&atoms.to_le_bytes());
+    data.extend_from_slice(owner.as_ref());
+    let i = Instruction::new_with_bytes(e.lend, &data, vec![
+        AccountMeta::new(liq.kp.pubkey(), true),
+        AccountMeta::new(e.market, false),
+        AccountMeta::new(*position, false),
+        AccountMeta::new_readonly(feed, false),
+        AccountMeta::new(liq.loan, false),
+        AccountMeta::new(e.loan_vault, false),
+        AccountMeta::new(e.coll_vault, false),
+        AccountMeta::new(liq.coll, false),
+        AccountMeta::new_readonly(TOKEN, false),
+    ]);
+    send(&mut e.svm, i, &liq.kp)
+}
+
+fn liquidator(e: &mut Env, usd: u64) -> User {
+    let u = user(e, 0);
+    let loan = put_token(&mut e.svm, &e.loan_mint.clone(), &u.kp.pubkey(), usd * USD);
+    User { loan, ..u }
+}
+
+fn collateral(e: &Env, u: &User) -> u64 {
+    let d = e.svm.get_account(&u.position).unwrap().data;
+    u64::from_le_bytes(d[80..88].try_into().unwrap())
+}
+
+fn total(e: &Env) -> u64 {
+    let d = e.svm.get_account(&e.market).unwrap().data;
+    u64::from_le_bytes(d[272..280].try_into().unwrap())
+}
+
+// The entry's maintenance margin is 16.50%, so the threshold is 83.50% (above the 54.60% LTV), and
+// the bonus is its 2.17% liquidation fee. $163.80 owed on 1,000 tokens: liquidatable below
+// $163.80 / 0.835 = $196.17 of collateral, a price under $0.1962. The latch takes 20% steps.
+fn fall_to(e: &mut Env, prices: &[u64]) {
+    for &p in prices {
+        post_price(e, p, false).unwrap();
+    }
+}
+
+#[test]
+fn a_position_past_its_threshold_is_liquidated_for_what_is_repaid_plus_the_feeds_fee() {
+    let mut e = setup(market_entry(50_000, 126_000, 5460));
+    let u = user(&mut e, 1_000);
+    deposit(&mut e, &u, 1_000).unwrap();
+    borrow(&mut e, &u, MAX).unwrap();
+    let l = liquidator(&mut e, 1_000);
+    // At $0.30, and still at $0.20 ($200 > $196.17): healthy.
+    assert_eq!(custom(liquidate(&mut e, &l, &u.kp.pubkey(), &u.position, USD)), ERR_HEALTHY);
+    fall_to(&mut e, &[250_000, 200_000]);
+    assert_eq!(custom(liquidate(&mut e, &l, &u.kp.pubkey(), &u.position, USD)), ERR_HEALTHY);
+    // At $0.19 ($190 of collateral, $163.80 owed, 86.2% > 83.5%): anyone may repay $80.
+    fall_to(&mut e, &[190_000]);
+    liquidate(&mut e, &l, &u.kp.pubkey(), &u.position, 80 * USD).unwrap();
+    // $80 x 1.0217 = $81.736 of collateral at $0.19: 430.189473 tokens.
+    let seized = 430_189_473;
+    assert_eq!(balance(&e.svm, &l.coll), seized);
+    assert_eq!(balance(&e.svm, &l.loan), 920 * USD);
+    assert_eq!(debt(&e, &u), MAX - 80 * USD);
+    assert_eq!(collateral(&e, &u), 1_000 * TOK - seized);
+    assert_eq!(total(&e), 1_000 * TOK - seized);
+    assert_eq!(balance(&e.svm, &e.coll_vault), 1_000 * TOK - seized);
+    // Now $83.80 owed on $108.26: 77.4%, under the threshold again.
+    assert_eq!(custom(liquidate(&mut e, &l, &u.kp.pubkey(), &u.position, USD)), ERR_HEALTHY);
+    // No more than the debt, and nothing.
+    fall_to(&mut e, &[160_000]);
+    assert_eq!(custom(liquidate(&mut e, &l, &u.kp.pubkey(), &u.position, MAX)), ERR_OVER_DEBT);
+    assert_eq!(custom(liquidate(&mut e, &l, &u.kp.pubkey(), &u.position, 0)), ERR_OVER_DEBT);
+}
+
+#[test]
+fn an_underwater_position_gives_all_its_collateral_and_keeps_the_rest_of_its_debt() {
+    let mut e = setup(market_entry(50_000, 126_000, 5460));
+    let u = user(&mut e, 1_000);
+    deposit(&mut e, &u, 1_000).unwrap();
+    borrow(&mut e, &u, MAX).unwrap();
+    let l = liquidator(&mut e, 1_000);
+    // $0.15: $150 of collateral against $163.80 owed.
+    fall_to(&mut e, &[250_000, 200_000, 160_000, 150_000]);
+    liquidate(&mut e, &l, &u.kp.pubkey(), &u.position, 150 * USD).unwrap();
+    assert_eq!(balance(&e.svm, &l.coll), 1_000 * TOK);
+    assert_eq!((collateral(&e, &u), debt(&e, &u)), (0, MAX - 150 * USD));
+    assert_eq!(total(&e), 0);
+}
+
+#[test]
+fn liquidation_goes_on_when_the_keeper_stops_or_the_token_loses_its_market_but_needs_a_fresh_price() {
+    let mut e = setup(market_entry(50_000, 126_000, 5460));
+    let u = user(&mut e, 1_000);
+    deposit(&mut e, &u, 1_000).unwrap();
+    borrow(&mut e, &u, MAX).unwrap();
+    let l = liquidator(&mut e, 1_000);
+    // The token loses its market, and the keeper then stops: the market keeps the last terms.
+    let mint = e.coll_mint;
+    let none = Entry { verdict: verdict::THIN, oi_cap_usd_e6: 0, exit_usd_e6: 7_000 * USD, max_ltv_bps: 0, initial_margin_bps: 0, maintenance_margin_bps: 0, liquidation_fee_bps: 0, max_price_move_bps_per_slot: 0 };
+    write_feed(&mut e, &mint, &none);
+    set_time(&mut e.svm, T0 + 3 * 3600); // the $0.30 posted at the start is now stale
+    assert_eq!(custom(liquidate(&mut e, &l, &u.kp.pubkey(), &u.position, USD)), ERR_STALE_PRICE);
+    post_price(&mut e, 190_000, true).unwrap(); // the authority rearms at the crashed price
+    liquidate(&mut e, &l, &u.kp.pubkey(), &u.position, 80 * USD).unwrap();
+    assert_eq!(balance(&e.svm, &l.coll), 430_189_473); // the same 2.17% bonus as before
+    // An hour later the price is stale: no liquidation until it is posted again.
+    set_time(&mut e.svm, T0 + 4 * 3600 + 1);
+    assert_eq!(custom(liquidate(&mut e, &l, &u.kp.pubkey(), &u.position, USD)), ERR_STALE_PRICE);
+}
+
+#[test]
+fn a_liquidation_names_the_real_owner_and_the_markets_vaults() {
+    let mut e = setup(market_entry(50_000, 126_000, 5460));
+    let u = user(&mut e, 1_000);
+    deposit(&mut e, &u, 1_000).unwrap();
+    borrow(&mut e, &u, MAX).unwrap();
+    let l = liquidator(&mut e, 1_000);
+    fall_to(&mut e, &[250_000, 200_000, 190_000]);
+    // Another owner for this position: its address and fields are the real owner's.
+    assert_eq!(custom(liquidate(&mut e, &l, &l.kp.pubkey(), &u.position, USD)), ERR_BAD_ACCOUNT);
+    // The collateral vault swapped for another account the market owns.
+    let other = put_token(&mut e.svm, &e.coll_mint.clone(), &e.market.clone(), 1_000 * TOK);
+    let vault = e.coll_vault;
+    e.coll_vault = other;
+    assert_eq!(custom(liquidate(&mut e, &l, &u.kp.pubkey(), &u.position, 80 * USD)), ERR_BAD_ACCOUNT);
+    e.coll_vault = vault;
+    let loan_vault = e.loan_vault;
+    e.loan_vault = put_token(&mut e.svm, &e.loan_mint.clone(), &l.kp.pubkey(), 0);
+    assert_eq!(custom(liquidate(&mut e, &l, &u.kp.pubkey(), &u.position, 80 * USD)), ERR_BAD_ACCOUNT);
+    e.loan_vault = loan_vault;
+    liquidate(&mut e, &l, &u.kp.pubkey(), &u.position, 80 * USD).unwrap();
+}
+
+#[test]
+fn a_riskier_entry_today_brings_liquidation_sooner() {
+    let mut e = setup(market_entry(50_000, 126_000, 5460));
+    let u = user(&mut e, 1_000);
+    deposit(&mut e, &u, 1_000).unwrap();
+    borrow(&mut e, &u, MAX).unwrap();
+    let l = liquidator(&mut e, 1_000);
+    fall_to(&mut e, &[250_000, 200_000]);
+    // At $0.20, $163.80 owed on $200 is 81.9%: under the 83.5% threshold the borrow read.
+    assert_eq!(custom(liquidate(&mut e, &l, &u.kp.pubkey(), &u.position, USD)), ERR_HEALTHY);
+    // The keeper re-measures: a 30% maintenance margin, so a 70% threshold, and a 5% fee.
+    let mut riskier = market_entry(50_000, 126_000, 5460);
+    riskier.initial_margin_bps = 3500;
+    riskier.maintenance_margin_bps = 3000;
+    riskier.liquidation_fee_bps = 500;
+    let mint = e.coll_mint;
+    set_time(&mut e.svm, T0 + 60);
+    write_feed(&mut e, &mint, &riskier);
+    liquidate(&mut e, &l, &u.kp.pubkey(), &u.position, 80 * USD).unwrap();
+    assert_eq!(balance(&e.svm, &l.coll), 420 * TOK); // $80 x 1.05 at $0.20
+}
