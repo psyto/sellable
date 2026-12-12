@@ -15,11 +15,11 @@ much, but **$135K** could be sold: a market at 4.6x and a 78.6% loan-to-value. I
 hours: **−1%**. Both rows are on the live screen's track record, with the day's trading, the pool
 and the sellable amount the board saw when it first judged them.
 
-<img src="docs/img/every-token.png" width="760" alt="Not one lucky call: every token Sellable judged since 6 Dec 2026, 72 hours after the verdict. No market: median lowest price −58%, 36 of 65 lost half or more (one dot per token). A market: −5%, 0 of 10 lost half. Loans at its LTV: 0 of 10 underwater">
+<img src="docs/img/every-token.png" width="760" alt="Not one lucky call: every token Sellable judged since 6 Dec 2026, 72 hours after the verdict. No market: median lowest price −55%, 44 of 81 lost half or more (one dot per token). A market: −4%, 0 of 11 lost half. Loans at its LTV: 0 of 11 underwater">
 
-**Not one lucky call.** Every token Sellable has judged since 6 Dec, 72 hours on (75 measured,
-12 Dec 04:48 UTC): given no market, a median low of −58%, 36 of 65 at half their price or less;
-given a market, −5% and none, and no loan at its max loan-to-value would have gone underwater.
+**Not one lucky call.** Every token Sellable has judged since 6 Dec, 72 hours on (92 measured,
+12 Dec 22:48 UTC): given no market, a median low of −55%, 44 of 81 at half their price or less;
+given a market, −4% and none, and no loan at its max loan-to-value would have gone underwater.
 [By reason, and 24 hours on](#the-long-tail-right-now).
 
 <sub>Trading, pools and hourly prices: on-chain data provided by [GeckoTerminal](https://www.geckoterminal.com?utm_source=sellable&utm_medium=referral), powered by [CoinGecko API](https://www.coingecko.com/en/api/?utm_source=sellable&utm_medium=referral). Sellable amounts: Jupiter quotes.</sub>
@@ -76,7 +76,7 @@ Sellable sets those numbers token by token, from data:
 | initial margin | maintenance plus the crash over the oracle delay (max leverage = 1 / initial) |
 | price cap per slot, crank interval | the largest pair that Percolator's solvency envelope accepts |
 
-<img src="docs/img/hero.png" width="760" alt="The live screen's first view: 'Volume is not exit.' and what happened next, 72 hours after each token first appeared on the board. Given no market: median −58% at the lowest, 36 of 65 fell to half or less, 0 not measurable. Given a market: median −5%, 0 of 10 fell to half or less, 0 not measurable">
+<img src="docs/img/hero.png" width="760" alt="The live screen's first view: 'Volume is not exit.' and what happened next, 72 hours after each token first appeared on the board. Two tokens on the same board, SATINU and FARTCOIN, over the 72 hours after the verdict; then, given no market: median −55% at the lowest, 44 of 81 fell to half or less, 0 not measurable. Given a market: median −4%, 0 of 11 fell to half or less, 0 not measurable">
 
 **Try it: https://sellable-perps.fly.dev** — paste any Solana mint for its settings today (about
 15 s), play the USELESS crash, see the devnet run with every transaction, and check what the board's verdicts were worth
@@ -108,20 +108,20 @@ board every 10 minutes), and every 6 hours
 `scripts/track-record.mjs` takes each token at its first appearance and, from the hourly bars of
 its trending pool on CoinGecko, finds its lowest price in the next 24 and 72 hours. Tokens whose
 bars cannot be had (a pool that died, no trades) are counted as not measurable beside each
-median, not dropped. As of 12 Dec 04:48 UTC (111 boards from 6 Dec 08:42 UTC on), every token
-first seen at least 72 hours earlier, 75 in all:
+median, not dropped. As of 12 Dec 22:48 UTC (129 boards from 6 Dec 08:42 UTC on), every token
+first seen at least 72 hours earlier, 92 in all:
 
 | 72 hours on | measured | not measurable | median deepest fall | at half their price or less |
 |---|---|---|---|---|
-| **given a market** | 10 | 0 | −5% | **0** |
-| **given no market** | 65 | 0 | −58% | **36** |
-| · no pool over $100K | 38 | 0 | −83% | 33 |
-| · under $10K sellable | 11 | 0 | −31% | 3 |
+| **given a market** | 11 | 0 | −4% | **0** |
+| **given no market** | 81 | 0 | −55% | **44** |
+| · no pool over $100K | 49 | 0 | −80% | 40 |
+| · under $10K sellable | 14 | 0 | −29% | 4 |
 | · mint authority live | 8 | 0 | −14% | 0 |
-| · top 10 hold over half | 8 | 0 | −6% | 0 |
+| · top 10 hold over half | 10 | 0 | −10% | 0 |
 
-24 hours on, every token first seen at least 24 hours earlier (106): given a market, 11 measured, median −1%, none
-at half; given no market, 93 measured and 2 not measurable (no trades), median −50%, 48 at half
+24 hours on, every token first seen at least 24 hours earlier (119): given a market, 11 measured, median −1%, none
+at half; given no market, 106 measured and 2 not measurable (no trades), median −50%, 54 at half
 or less. In neither window did a token given a market fall past the price at which a loan at its
 max loan-to-value would be underwater. An early sample, prices only, and the market side is small:
 the board gives few trending tokens a market. The screen has the current numbers, whichever way

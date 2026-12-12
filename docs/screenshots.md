@@ -5,7 +5,7 @@ view, the long-tail board, a token's settings and the USELESS replay. These are 
 
 ## The track record
 
-<img src="img/track.png" width="760" alt="What happened next, 72 hours on: one dot per token by verdict, placed by its deepest fall. Given a market: 10 tokens, median −5%, none at −50% or worse. No pool over $100K: 38 tokens, median −83%, 33 at −50% or worse. Under $10K sellable: 11, median −31%. Mint authority live: 8, median −14%. Top 10 hold over half: 8, median −6%">
+<img src="img/track.png" width="760" alt="What happened next, 72 hours on: one dot per token by verdict, placed by its deepest fall. Given a market: 11 tokens, median −4%, none at −50% or worse. No pool over $100K: 49 tokens, median −80%, 40 at −50% or worse. Under $10K sellable: 14, median −29%. Mint authority live: 8, median −14%. Top 10 hold over half: 10, median −10%">
 
 ## The lending run on devnet
 
