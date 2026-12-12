@@ -595,7 +595,7 @@ function drawHeroTrack() {
     col("mk", "Given a market", H.market, falls((v) => v === "market")),
   );
   $("htnote").replaceChildren(
-    `Lowest hourly close of its trending pool (CoinGecko on-chain data). An early sample: ${H.market.measured + H.noMarket.measured} tokens measured since ${String(track.first_board_utc ?? "").slice(0, 10)}; tokens judged later are not due yet. `,
+    `Lowest hourly price of its trending pool (CoinGecko on-chain data). An early sample: ${H.market.measured + H.noMarket.measured} tokens measured since ${String(track.first_board_utc ?? "").slice(0, 10)}; tokens judged later are not due yet. `,
     el("a", { href: "#track" }, "Each token"),
     ".",
   );
