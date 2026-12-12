@@ -127,7 +127,7 @@ max loan-to-value would be underwater. An early sample, prices only, and the mar
 the board gives few trending tokens a market. The screen has the current numbers, whichever way
 they go.
 
-<img src="docs/img/track.png" width="760" alt="What happened next, 72 hours on: one dot per token by verdict, placed by its deepest fall. Given a market: 10 tokens, median −5%, none at −50% or worse. No pool over $100K: 38 tokens, median −83%, 33 at −50% or worse. Under $10K sellable: 11, median −31%. Mint authority live: 8, median −14%. Top 10 hold over half: 8, median −6%">
+The same, one dot per token, as the live screen shows it: [screenshot](docs/screenshots.md#the-track-record).
 
 <img src="docs/img/token.png" width="640" alt="WIF's settings for $50K a side: 4.4x (shown rounded down), maintenance margin 17.96%, liquidation fee 3.06%, lending max LTV 78.5%, each with its reason; and 'Before you take a position': unwinding $10,000 in one go costs about 0.6% of price impact, a long at 3x reaches liquidation after roughly a 15.4% fall, up to $7,850 can be borrowed against it">
 
@@ -167,7 +167,7 @@ after a 5% dip, $4,069 repaid for $4,147.94 of collateral
 ([`lend/devnet/useless_lend_record.json`](lend/devnet/useless_lend_record.json), every signature).
 No interest yet.
 
-<img src="docs/img/lend.png" width="640" alt="The lending run as the public screen shows it: every step that went through links its transaction; a borrow past the feed's LTV (0x5e33), one with another account in place of the entry (0x5e31), a 50% price jump (0x5e36) and a borrow past the cap (0x5e34) are refused; a liquidation within the 83.73% threshold is refused (0x5e39); after a 5% dip, $4,069 repaid takes collateral worth $4,147.94">
+The run as the live screen shows it, every transaction linked: [screenshot](docs/screenshots.md#the-lending-run-on-devnet).
 
 ## What it showed: the USELESS crash on Percolator
 
@@ -233,7 +233,7 @@ without the keeper, a $1,000 long that would fit the new cap is refused as stale
 close fills. Every signature (the refusals were rejected in simulation, so they have none):
 [`percolator/devnet/useless_peak_record.json`](percolator/devnet/useless_peak_record.json).
 
-<img src="docs/img/devnet.png" width="520" alt="The devnet run as the public screen shows it: every step that went through links its transaction; the 20x long is refused by Percolator (0xe), longs past the cap and after the keeper lowers it are refused by Sellable's matcher (0x5e11), and a long with a stale cap is refused (0x5e12)">
+The run as the live screen shows it: [screenshot](docs/screenshots.md#the-percolator-market-on-devnet).
 
 **The cap read from the feed (tag 9).** In the build above, the keeper signs each cap as the
 maker. A second build of the matcher (devnet
