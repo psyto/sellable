@@ -403,3 +403,18 @@ checkout and use its test harness.
 
 Written with Claude Code (AI). Design choices, the model and the data checks are reviewed by the
 author; what has and has not been verified is stated above and in the docs.
+
+## Who built it
+
+[psyto](https://github.com/psyto), founder of fabrknt ([@fabrknt](https://x.com/fabrknt)): 15 years
+in core banking, among them a housing-loan system from the loan through repayment, delinquency,
+subrogation and the sale of the collateral. A mortgage is protected first by the borrower's ability
+to repay; the house is the last resort, and what its sale does not cover stays as debt. A loan on
+Solana has no borrower to look to, only the collateral, so what it can be sold for, and how fast, is
+the whole of the risk. Sellable answers that token by token. Now building on-chain market
+infrastructure on Solana, Hyperliquid, Reth and Uniswap.
+
+Prizes: ETHGlobal Agentic Markets: Uniswap Foundation "Build with Uniswap" prize, 2nd place
+(Dec 2026). ETHGlobal Tokyo 2026: Uniswap Foundation "Best Uniswap Stack Contribution" prize, 3rd
+place (Sep 2026). Superteam Japan Cypherpunk Hackathon, a side track of Colosseum Cypherpunk: NTT
+DOCOMO R&D Side Track, 3rd place (Nov 2025).
