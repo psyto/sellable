@@ -262,7 +262,7 @@ cap: [percolator-prog#488](https://github.com/aeyakovenko/percolator-prog/issues
 Node 23.6 or later (runs TypeScript directly). No npm dependencies.
 
 ```bash
-npm test                                                 # model, board, keeper and track-record tests
+npm test                                                 # model, board, keeper, track-record and API tests
 cp .env.example .env                                     # add a CoinGecko API key (Analyst plan or above), then:
 node --env-file=.env scripts/fetch-free-data.mjs useless # USELESS pools and bars -> data/raw (git-ignored)
 node --env-file=.env scripts/fetch-cohort.mjs            # the comparison tokens' daily bars (about 1 min)
@@ -276,17 +276,18 @@ then took 40 min on 6 Dec, mostly waiting out the free API's rate limit). `fetch
 `fetch-trades` skips pools it has already written, so a rerun picks up where it stopped. The screen
 runs after the first two fetches; the trades rebuild USELESS's past pool depth for the recorded case
 and the replays (without them its peak exit falls back to the pools' reserves, $131K, and the peak
-reads 3.6x). Checked from a fresh clone on 10 Dec 2026 (the fetches took 9 s, 34 s and 5.5 min):
-19 tests pass, the USELESS peak comes out at 3.73x against the 3.72x recorded here (the cohort
-moves with the date, see below).
+reads 3.6x). Checked from a fresh clone on 13 Dec 2026 (the fetches took 10 s, 34 s and 5.6 min):
+27 tests pass, the USELESS peak comes out at 3.71x against the 3.72x recorded here (the cohort
+moves with the date, see below), and a lookup of WIF takes 12 s.
 
 The Solana programs (Rust, `cargo-build-sbf`) build and test on their own: the feed in
 [`feed/README.md`](feed/README.md), the lending program in [`lend/README.md`](lend/README.md)
 (build the feed first; its tests load the feed's program).
 
-Every push runs all of it in CI ([`tests.yml`](.github/workflows/tests.yml)): `npm test` (22 tests,
+Every push runs all of it in CI ([`tests.yml`](.github/workflows/tests.yml)): `npm test` (27 tests,
 among them the track record run end to end on hand-made boards and price bars, so each figure can
-be worked out by hand: [`scripts/track-record.test.mjs`](scripts/track-record.test.mjs)), and the
+be worked out by hand: [`scripts/track-record.test.mjs`](scripts/track-record.test.mjs); and the
+HTTP API: [`app/server.test.mjs`](app/server.test.mjs)), and the
 feed and lending programs built for SBF and tested in LiteSVM (13 and 21 tests). Every check in the
 feed and lending programs was removed in turn to see a test fail (the feed's 27, the lending
 program's 44 bar eight that another check covers), and the API's tests were checked the same way.
