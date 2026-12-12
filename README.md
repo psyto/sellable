@@ -2,6 +2,8 @@
 
 **Volume is not exit. What any Solana token can actually be sold for, and the leverage and the loan it can carry: for perp markets and lenders, by API and on-chain.**
 
+[![tests](https://github.com/psyto/sellable/actions/workflows/tests.yml/badge.svg)](https://github.com/psyto/sellable/actions/workflows/tests.yml)
+
 **Try it: https://sellable-perps.fly.dev** · **Videos**: [pitch and demo, 3 min](https://youtu.be/XiDYtsDNepM) · [how it works, 2 min](https://youtu.be/HEfOUOhIL14)
 
 ![Two trending tokens in December 2026, their price over the 72 hours after Sellable's verdict, on the same scale. SATINU: $3.0M traded, $3.7K sellable, no market; it fell to almost nothing within a day and ended 100% down. FARTCOIN: $1.5M traded, $135K sellable, a market at 4.6x; it stayed level, its lowest 1% below the verdict](docs/img/case.png)
@@ -258,7 +260,7 @@ cap: [percolator-prog#488](https://github.com/aeyakovenko/percolator-prog/issues
 Node 23.6 or later (runs TypeScript directly). No npm dependencies.
 
 ```bash
-npm test                                                 # model tests
+npm test                                                 # model, board, keeper and track-record tests
 cp .env.example .env                                     # add a CoinGecko API key (Analyst plan or above), then:
 node --env-file=.env scripts/fetch-free-data.mjs useless # USELESS pools and bars -> data/raw (git-ignored)
 node --env-file=.env scripts/fetch-cohort.mjs            # the comparison tokens' daily bars (about 1 min)
@@ -279,6 +281,11 @@ moves with the date, see below).
 The Solana programs (Rust, `cargo-build-sbf`) build and test on their own: the feed in
 [`feed/README.md`](feed/README.md), the lending program in [`lend/README.md`](lend/README.md)
 (build the feed first; its tests load the feed's program).
+
+Every push runs all of it in CI ([`tests.yml`](.github/workflows/tests.yml)): `npm test` (22 tests,
+among them the track record run end to end on hand-made boards and price bars, so each figure can
+be worked out by hand: [`scripts/track-record.test.mjs`](scripts/track-record.test.mjs)), and the
+feed and lending programs built for SBF and tested in LiteSVM (6 and 20 tests).
 
 **For market creators**: the screen shows the `InitMarket` arguments for the token as JSON (copy
 button), and the same comes from the API:
@@ -324,7 +331,7 @@ rerun them: [`percolator/README.md`](percolator/README.md).
 | feed: each token's settings as a Solana account, and the keeper that writes them | [`feed/`](feed/) (pinocchio, LiteSVM tests), [`scripts/feed-keeper.mjs`](scripts/feed-keeper.mjs) |
 | matcher reading the feed (tag 9) | [`percolator/matcher/`](percolator/matcher/), [`percolator/sellable_matcher_feed.rs`](percolator/sellable_matcher_feed.rs) |
 | lending program: loans within the feed's LTV, cap and daily exit; a jump latch on the price | [`lend/`](lend/) (pinocchio, LiteSVM tests), [`scripts/lend-devnet.mjs`](scripts/lend-devnet.mjs) |
-| recorder: every board kept, the track record every 6 hours, the feed keeper | [`recorder/lambda.mjs`](recorder/lambda.mjs) (AWS Lambda), [`scripts/track-record.mjs`](scripts/track-record.mjs) |
+| recorder: every board kept, the track record every 6 hours, the feed keeper | [`recorder/lambda.mjs`](recorder/lambda.mjs) (AWS Lambda), [`scripts/track-record.mjs`](scripts/track-record.mjs) (3 tests, end to end) |
 | the long-tail board: trending tokens measured every hour | [`engine/board.ts`](engine/board.ts), `GET /api/board` in [`app/server.ts`](app/server.ts) |
 | a token's feed entry, read from devnet with the reader's checks | `GET /api/feed?mint=<mint>` in [`app/server.ts`](app/server.ts) |
 | screen | [`app/`](app/) |
