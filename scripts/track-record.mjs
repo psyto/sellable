@@ -61,7 +61,9 @@ for (const b of boards) {
   for (const r of b.rows) {
     if (first.has(r.mint)) continue;
     const verdict = r.error ? "unmeasured" : r.stop ?? (r.maxLeverage != null ? "market" : "unmeasured");
-    first.set(r.mint, { mint: r.mint, symbol: r.symbol, pool: r.pool, t0, verdict, maxLeverage: r.maxLeverage, ltv: r.ltv });
+    // What the board saw then: the day's trading, the pool's reserves and what could be sold.
+    first.set(r.mint, { mint: r.mint, symbol: r.symbol, pool: r.pool, t0, verdict, maxLeverage: r.maxLeverage, ltv: r.ltv,
+      volume24hUsd: r.volume24hUsd ?? null, poolReserveUsd: r.poolReserveUsd ?? null, exitUsd: r.exitUsd ?? null });
   }
 }
 
@@ -87,7 +89,7 @@ for (const t of first.values()) {
   const hour0 = Math.floor(t.t0 / 3600) * 3600;
   const prev = previous.get(t.mint);
   if (prev && Date.parse(prev.t0) / 1000 === t.t0 && prev.verdict === t.verdict) {
-    tokens.push({ ...prev, t0: t.t0, pool: t.pool });
+    tokens.push({ ...prev, t0: t.t0, pool: t.pool, volume24hUsd: t.volume24hUsd, poolReserveUsd: t.poolReserveUsd, exitUsd: t.exitUsd });
     reused++;
     continue;
   }

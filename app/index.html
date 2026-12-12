@@ -231,7 +231,7 @@
     <div class="seg" role="group" aria-label="Window"><button type="button" data-h="24h" aria-pressed="true">next 24 h</button><button type="button" data-h="72h" aria-pressed="false">next 72 h</button></div>
     <div class="scroll"><svg id="trackchart" viewBox="0 0 1000 362" role="img" aria-labelledby="tracksum"></svg></div>
     <p class="mute" id="tracknote"></p>
-    <details><summary>Every token as a table</summary><div class="scroll"><table><thead><tr><th>Token</th><th>Verdict</th><th>First on the board</th><th>Deepest fall</th><th>Where it ended</th></tr></thead><tbody id="trackrows"></tbody></table></div></details>
+    <details><summary>Every token as a table</summary><div class="scroll"><table><thead><tr><th>Token</th><th>Verdict</th><th>First on the board</th><th title="What the board saw then">Traded 24 h</th><th title="The trending pool's reserves then">Pool</th><th title="Sellable at most 5% loss then">Sellable</th><th>Deepest fall</th><th>Where it ended</th></tr></thead><tbody id="trackrows"></tbody></table></div></details>
     <p class="attr">Prices: hourly bars of each token's trending pool, on-chain data provided by <a href="https://www.geckoterminal.com?utm_source=sellable&amp;utm_medium=referral" target="_blank" rel="noopener">GeckoTerminal</a>, powered by <a href="https://www.coingecko.com/en/api/?utm_source=sellable&amp;utm_medium=referral" target="_blank" rel="noopener">CoinGecko API</a>. Every board is kept (<a href="https://sellable-board-log-abd4e6.s3.ap-northeast-1.amazonaws.com/boards/index.json" target="_blank" rel="noopener">the list</a>, one JSON line per board); the numbers are recomputed every 6 hours (<code>scripts/track-record.mjs</code>).</p>
   </section>
 
@@ -320,6 +320,7 @@ const $ = (id) => document.getElementById(id);
 const pct = (bps) => `${(bps / 100).toFixed(2)}%`;
 const usd = (x) => x >= 1 ? `$${x.toLocaleString("en-US", { maximumFractionDigits: 2 })}` : `$${x.toPrecision(4)}`;
 const money = (x) => `$${Math.round(x).toLocaleString("en-US")}`;
+const kusd = (x) => !Number.isFinite(x) ? "–" : x >= 1e6 ? `$${(x / 1e6).toFixed(1)}M` : x >= 1e4 ? `$${Math.round(x / 1e3)}K` : x >= 1e3 ? `$${(x / 1e3).toFixed(1)}K` : `$${Math.round(x)}`;
 // Limits are shown rounded down, so the number on screen is always allowed.
 const levx = (x) => `${(Math.floor(x * 10 + 1e-9) / 10).toFixed(1)}x`;
 const STOPS = {
@@ -666,7 +667,8 @@ function drawTrack() {
   const rows = track.tokens.filter((t) => t[fallK] != null).sort((a, b) => a[fallK] - b[fallK]);
   $("trackrows").replaceChildren(...rows.map((t) => {
     const tr = document.createElement("tr");
-    tr.innerHTML = `<td><b>${esc(t.symbol)}</b></td><td>${esc(t.verdict === "market" ? `market: ${t.maxLeverage == null ? "–" : levx(t.maxLeverage)}, LTV ${t.ltv == null ? "–" : `${(t.ltv * 100).toFixed(1)}%`}` : `no market: ${STOPS_SHORT[t.verdict] ?? t.verdict}`)}</td><td>${esc(String(t.t0 ?? "").slice(0, 16).replace("T", " "))}</td><td>${pctv(t[fallK])}</td><td>${pctv(t[endK])}</td>`;
+    tr.dataset.mint = t.mint ?? "";
+    tr.innerHTML = `<td><b>${esc(t.symbol)}</b></td><td>${esc(t.verdict === "market" ? `market: ${t.maxLeverage == null ? "–" : levx(t.maxLeverage)}, LTV ${t.ltv == null ? "–" : `${(t.ltv * 100).toFixed(1)}%`}` : `no market: ${STOPS_SHORT[t.verdict] ?? t.verdict}`)}</td><td>${esc(String(t.t0 ?? "").slice(0, 16).replace("T", " "))}</td><td>${kusd(t.volume24hUsd)}</td><td>${kusd(t.poolReserveUsd)}</td><td>${t.exitUsd == null ? (t.verdict === "no-pool" ? "not measured" : "–") : kusd(t.exitUsd)}</td><td>${pctv(t[fallK])}</td><td>${pctv(t[endK])}</td>`;
     return tr;
   }));
 }
