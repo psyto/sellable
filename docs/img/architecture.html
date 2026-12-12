@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Sellable: how it fits together</title>
+<!-- Source of docs/img/architecture.png (1280 wide, rendered at 1.5x). -->
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1280px; background: #0d1520; color: #e8eef4; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; padding: 36px 40px 40px; }
+  .grid { display: grid; grid-template-columns: 228px 30px 282px 30px 272px 30px 1fr; align-items: start; }
+  .col { display: grid; gap: 14px; }
+  .h { font: 650 13px/1 ui-sans-serif, system-ui; letter-spacing: .12em; text-transform: uppercase; color: #8da2b5; margin-bottom: 2px; }
+  .box { border: 2px solid #3a4c6e; background: #121d29; border-radius: 12px; padding: 13px 15px; }
+  .box b { display: block; font: 700 18px/1.2 ui-sans-serif, system-ui; }
+  .box span { display: block; font: 400 14px/1.4 ui-sans-serif, system-ui; color: #b0bfcd; margin-top: 5px; }
+  .box code { font: 500 13px ui-monospace, monospace; color: #c9d6e2; }
+  .data { border-color: #4a5d8a; }
+  .off { border-color: #6f86b8; }
+  .chain { border-color: #2fa36b; background: #0f2219; }
+  .proof { border-color: #b98a3a; background: #221a0c; }
+  .who { border-style: dashed; border-color: #5b6f82; background: transparent; }
+  .arr { align-self: center; padding-top: 26px; text-align: center; font: 600 26px/1 ui-sans-serif; color: #7f95d8; }
+  .arr.g { color: #4cc488; }
+  .sub { font: 500 12.5px/1.3 ui-sans-serif; color: #4cc488; text-align: center; margin: -6px 0; }
+  .title { font: 750 26px/1.1 ui-sans-serif, system-ui; letter-spacing: -.01em; margin-bottom: 4px; }
+  .lede { font: 400 15px/1.4 ui-sans-serif, system-ui; color: #9fb0c0; margin-bottom: 26px; }
+</style>
+<body>
+<div class="title">How Sellable fits together</div>
+<div class="lede">The same settings leave as an API and as one Solana account per token, read by the lending program on every borrow and by the perp matcher on every fill.</div>
+<div class="grid">
+  <div class="col">
+    <div class="h">Data</div>
+    <div class="box data"><b>CoinGecko API</b><span>trending pools · pools, trades, holders, authorities · hourly price bars</span></div>
+    <div class="box data"><b>Jupiter router</b><span>sell quotes: what can be sold at ≤5% loss</span></div>
+  </div>
+  <div class="arr">→</div>
+  <div class="col">
+    <div class="h">Sellable, off-chain</div>
+    <div class="box off"><b>The board, every hour</b><span>every trending token: its exit, leverage and loan-to-value, or why it gets no market</span></div>
+    <div class="box off"><b>The model</b><span>fee · margins · open-interest cap · price cap · max LTV, each with its reason</span></div>
+    <div class="box proof"><b>Track record, every 6 h</b><span>every board kept (AWS); each verdict checked against the next 24 and 72 hours</span></div>
+  </div>
+  <div class="arr">→</div>
+  <div class="col">
+    <div class="h">Out</div>
+    <div class="box off"><b>API and screen</b><span><code>/api/settings</code> · <code>/api/board</code> · <code>/api/track</code></span></div>
+    <div class="box chain"><b>Feed program</b><span>keeper writes one 128-byte account per token, hourly · devnet <code>8FGT4A…</code></span></div>
+    <div class="box who"><b>Perp venues, lenders, traders</b><span>list, lend or size a position by the exit</span></div>
+  </div>
+  <div class="arr g">→</div>
+  <div class="col">
+    <div class="h">On Solana, reading the feed</div>
+    <div class="box chain"><b>Lending program</b><span>every borrow: ≤ LTV, ≤ cap, ≤ a day's exit; liquidation with the feed's fee · devnet <code>2pDLPA…</code></span></div>
+    <div class="box"><b>Percolator program</b><span>the perp market, opened with the model's settings · devnet <code>6UaTUm…</code></span></div>
+    <div class="sub">↓ calls the matcher on every fill</div>
+    <div class="box chain"><b>Sellable's matcher</b><span>every fill against the maker: held to the feed's cap · devnet <code>5gnPet…</code></span></div>
+    <div class="box proof"><b>Replay harness</b><span>Percolator's compiled program in LiteSVM, real crashes: USELESS, VINE</span></div>
+  </div>
+</div>
+</body>
+</html>

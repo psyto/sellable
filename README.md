@@ -4,7 +4,36 @@
 
 **Try it: https://sellable-perps.fly.dev** · **Videos**: [pitch and demo, 3 min](https://youtu.be/XiDYtsDNepM) · [how it works, 2 min](https://youtu.be/HEfOUOhIL14)
 
-![The live screen's first view: 'Volume is not exit.' and what happened next, 72 hours after each token first appeared on the board. Given no market: median −55% at the lowest, 32 of 60 fell to half or less, 0 not measurable. Given a market: median −5%, 0 of 10 fell to half or less, 0 not measurable](docs/img/hero.png)
+![Two trending tokens in December 2026, their price over the 72 hours after Sellable's verdict, on the same scale. SATINU: $3.0M traded, $3.7K sellable, no market; it fell to almost nothing within a day and ended 100% down. FARTCOIN: $1.5M traded, $135K sellable, a market at 4.6x; it stayed level, its lowest 1% below the verdict](docs/img/case.png)
+
+On 7 Dec 2026, **SATINU** traded $3.0M in a day through a pool holding $147K. It looked liquid.
+Sellable measured what could actually be sold for at most 5% loss, **$3.7K**, and gave it no
+market. Within 72 hours its price fell **99.96%**. On the same board, **FARTCOIN** traded half as
+much, but **$135K** could be sold: a market at 4.6x and a 78.6% loan-to-value. Its lowest in 72
+hours: **−1%**. Both rows are on the live screen's track record, with the day's trading, the pool
+and the sellable amount the board saw when it first judged them.
+
+<img src="docs/img/every-token.png" width="760" alt="Not one lucky call: every token Sellable judged since 6 Dec 2026, 72 hours after the verdict. No market: median lowest price −58%, 36 of 65 lost half or more (one dot per token). A market: −5%, 0 of 10 lost half. Loans at its LTV: 0 of 10 underwater">
+
+**Not one lucky call.** Every token Sellable has judged since 6 Dec, 72 hours on (75 measured,
+12 Dec 04:48 UTC): given no market, a median low of −58%, 36 of 65 at half their price or less;
+given a market, −5% and none, and no loan at its max loan-to-value would have gone underwater.
+[By reason, and 24 hours on](#the-long-tail-right-now).
+
+### At a glance
+
+| | |
+|---|---|
+| **Live** | https://sellable-perps.fly.dev: paste any Solana mint for its settings (about 15 s); the long-tail board, refreshed hourly; the track record; the USELESS crash replayed; the devnet runs, every transaction linked |
+| **API** | `GET /api/settings?mint=<mint>&oi=250000` (perp settings, lending LTV, each with its reason) · `/api/board` · `/api/track` · `/api/feed?mint=<mint>` |
+| **On Solana** (devnet) | feed, one account per token, written hourly [`8FGT4A…`](https://explorer.solana.com/address/8FGT4Ae8V1VMjwXYdTpDiGAuqbBJdnxsYZtqC7DU6Yox?cluster=devnet) · lending that reads it on every borrow [`2pDLPA…`](https://explorer.solana.com/address/2pDLPAnEJ8bME2j3hT2KanDyNN75qh2Nw6num1woWk7h?cluster=devnet) · Percolator matcher that reads it on every fill [`5gnPet…`](https://explorer.solana.com/address/5gnPet2Xn4t5HCyqpdEcmx98AZaW5bNXE781ACaQETZH?cluster=devnet) |
+| **CoinGecko API** | trending pools for the board; pools, trades, holders and authorities for each token; hourly price bars for the track record ([how](#how-coingeckos-api-is-used)) |
+| **Checked against** | what every verdict's token did next ([every board kept](https://sellable-board-log-abd4e6.s3.ap-northeast-1.amazonaws.com/boards/index.json)); real crashes replayed through Percolator's compiled program ([USELESS](#what-it-showed-the-useless-crash-on-percolator)) |
+| **For** | perp venues and launchpads listing long-tail tokens, lenders taking them as collateral, traders sizing a position |
+
+![How Sellable fits together. Data: CoinGecko API (trending pools; pools, trades, holders, authorities; hourly price bars) and Jupiter's router (sell quotes at 5% loss). Off-chain: the board every hour, the model (fee, margins, open-interest cap, price cap, max LTV, each with its reason) and the track record every 6 hours. Out: the API and screen, the feed program on Solana written hourly by the keeper, and perp venues, lenders and traders. On Solana, reading the feed: the lending program on every borrow, and Sellable's matcher, which Percolator calls on every fill; a replay harness runs Percolator's compiled program in LiteSVM on real crashes](docs/img/architecture.png)
+
+## The problem
 
 Anyone can now open a perp market on a long-tail token: [Percolator](https://github.com/aeyakovenko/percolator-prog)
 takes a margin, a liquidation fee and a price cap per slot, and runs the market. What it cannot
@@ -43,6 +72,8 @@ Sellable sets those numbers token by token, from data:
 | initial margin | maintenance plus the crash over the oracle delay (max leverage = 1 / initial) |
 | price cap per slot, crank interval | the largest pair that Percolator's solvency envelope accepts |
 
+<img src="docs/img/hero.png" width="760" alt="The live screen's first view: 'Volume is not exit.' and what happened next, 72 hours after each token first appeared on the board. Given no market: median −58% at the lowest, 36 of 65 fell to half or less, 0 not measurable. Given a market: median −5%, 0 of 10 fell to half or less, 0 not measurable">
+
 **Try it: https://sellable-perps.fly.dev** — paste any Solana mint for its settings today (about
 15 s), play the USELESS crash, see the devnet run with every transaction, and check what the board's verdicts were worth
 24 and 72 hours later. The same settings as
@@ -73,26 +104,26 @@ board every 10 minutes), and every 6 hours
 `scripts/track-record.mjs` takes each token at its first appearance and, from the hourly bars of
 its trending pool on CoinGecko, finds its lowest price in the next 24 and 72 hours. Tokens whose
 bars cannot be had (a pool that died, no trades) are counted as not measurable beside each
-median, not dropped. As of 11 Dec 22:49 UTC (104 boards from 6 Dec 08:42 UTC on), every token
-first seen at least 72 hours earlier, 70 in all:
+median, not dropped. As of 12 Dec 04:48 UTC (111 boards from 6 Dec 08:42 UTC on), every token
+first seen at least 72 hours earlier, 75 in all:
 
 | 72 hours on | measured | not measurable | median deepest fall | at half their price or less |
 |---|---|---|---|---|
 | **given a market** | 10 | 0 | −5% | **0** |
-| **given no market** | 60 | 0 | −55% | **32** |
-| · no pool over $100K | 34 | 0 | −81% | 29 |
+| **given no market** | 65 | 0 | −58% | **36** |
+| · no pool over $100K | 38 | 0 | −83% | 33 |
 | · under $10K sellable | 11 | 0 | −31% | 3 |
-| · mint authority live | 7 | 0 | −12% | 0 |
+| · mint authority live | 8 | 0 | −14% | 0 |
 | · top 10 hold over half | 8 | 0 | −6% | 0 |
 
-24 hours on, every token first seen at least 24 hours earlier (105): given a market, 11 measured, median −1%, none
-at half; given no market, 92 measured and 2 not measurable (no trades), median −50%, 47 at half
+24 hours on, every token first seen at least 24 hours earlier (106): given a market, 11 measured, median −1%, none
+at half; given no market, 93 measured and 2 not measurable (no trades), median −50%, 48 at half
 or less. In neither window did a token given a market fall past the price at which a loan at its
 max loan-to-value would be underwater. An early sample, prices only, and the market side is small:
 the board gives few trending tokens a market. The screen has the current numbers, whichever way
 they go.
 
-<img src="docs/img/track.png" width="760" alt="What happened next, 72 hours on: one dot per token by verdict, placed by its deepest fall. Given a market: 10 tokens, median −5%, none at −50% or worse. No pool over $100K: 34 tokens, median −81%, 29 at −50% or worse. Under $10K sellable: 11, median −31%. Mint authority live: 7, median −12%. Top 10 hold over half: 8, median −6%">
+<img src="docs/img/track.png" width="760" alt="What happened next, 72 hours on: one dot per token by verdict, placed by its deepest fall. Given a market: 10 tokens, median −5%, none at −50% or worse. No pool over $100K: 38 tokens, median −83%, 33 at −50% or worse. Under $10K sellable: 11, median −31%. Mint authority live: 8, median −14%. Top 10 hold over half: 8, median −6%">
 
 <img src="docs/img/token.png" width="640" alt="WIF's settings for $50K a side: 4.4x (shown rounded down), maintenance margin 17.96%, liquidation fee 3.06%, lending max LTV 78.5%, each with its reason; and 'Before you take a position': unwinding $10,000 in one go costs about 0.6% of price impact, a long at 3x reaches liquidation after roughly a 15.4% fall, up to $7,850 can be borrowed against it">
 
@@ -133,8 +164,6 @@ after a 5% dip, $4,069 repaid for $4,147.94 of collateral
 No interest yet.
 
 <img src="docs/img/lend.png" width="640" alt="The lending run as the public screen shows it: every step that went through links its transaction; a borrow past the feed's LTV (0x5e33), one with another account in place of the entry (0x5e31), a 50% price jump (0x5e36) and a borrow past the cap (0x5e34) are refused; a liquidation within the 83.73% threshold is refused (0x5e39); after a 5% dip, $4,069 repaid takes collateral worth $4,147.94">
-
-![Architecture: Jupiter and CoinGecko feed the Sellable model, which gives Percolator its InitMarket arguments; Percolator calls Sellable's matcher on every fill against the maker; Sellable's keeper sets the matcher's cap and its lifetime; a replay harness runs Percolator's compiled program in LiteSVM](docs/img/architecture.png)
 
 ## What it showed: the USELESS crash on Percolator
 
