@@ -22,6 +22,8 @@ and the sellable amount the board saw when it first judged them.
 given a market, −5% and none, and no loan at its max loan-to-value would have gone underwater.
 [By reason, and 24 hours on](#the-long-tail-right-now).
 
+<sub>Trading, pools and hourly prices: on-chain data provided by [GeckoTerminal](https://www.geckoterminal.com?utm_source=sellable&utm_medium=referral), powered by [CoinGecko API](https://www.coingecko.com/en/api/?utm_source=sellable&utm_medium=referral). Sellable amounts: Jupiter quotes.</sub>
+
 ### At a glance
 
 | | |
