@@ -30,7 +30,7 @@ bonus gives all its collateral and keeps the rest of its debt (bad debt, not sha
 
 The collateral's price is posted by the market's authority. It goes through
 [hl-price-guard](https://github.com/fabrknt/hl-price-guard)'s Rust crate (`price-guard`, pinned
-`rev = "e3dd640"`, the commit of `v0.5.0`): a price more than `max_jump_bps` from the last accepted
+`tag = "v0.5.0"`): a price more than `max_jump_bps` from the last accepted
 one is refused and leaves the anchor where it was (`JumpLatch`, `0x5e36`), so it goes stale and
 lending stops (`0x5e32`) until the authority rearms; the daily limit is its `Rolling` budget, so a
 narrower exit applies at once and a wider one once the day's lending has aged out.

@@ -19,7 +19,7 @@ pinocchio-system = "=0.4.0"
 pinocchio-token = "=0.4.0"
 pinocchio-pubkey = "=0.3.0"
 sellable-feed = { path = "../feed", features = ["no-entrypoint"] }
-price-guard = { git = "https://github.com/fabrknt/hl-price-guard", rev = "e3dd640" }
+price-guard = { git = "https://github.com/fabrknt/hl-price-guard", tag = "v0.5.0" }
 
 [profile.release]
 opt-level = "z"

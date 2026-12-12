@@ -1849,7 +1849,7 @@ dependencies = [
 [[package]]
 name = "price-guard"
 version = "0.5.0"
-source = "git+https://github.com/fabrknt/hl-price-guard?rev=e3dd640#e3dd6408f0fd71b044ceb3205482f1ff156c57cd"
+source = "git+https://github.com/fabrknt/hl-price-guard?tag=v0.5.0#e3dd6408f0fd71b044ceb3205482f1ff156c57cd"
 
 [[package]]
 name = "primefield"

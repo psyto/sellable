@@ -386,9 +386,9 @@ doc.
 
 ## Our own parts it uses
 
-Taken the way an outside project would, from a public commit:
+Taken the way an outside project would, from a public tag:
 - [hl-price-guard](https://github.com/fabrknt/hl-price-guard)'s Rust crate `price-guard`
-  (`rev = "e3dd640"`, `v0.5.0`'s commit): the lending program's jump latch on the price and its
+  (`tag = "v0.5.0"`): the lending program's jump latch on the price and its
   rolling daily limit. The crate was written for this (fabrknt/hl-price-guard#4).
 - [solinv](https://github.com/psyto/solinv): its MCP server and skill check the feed, matcher and
   lending programs' account checks on every change (`.mcp.json`, `.claude/skills/solinv`).
