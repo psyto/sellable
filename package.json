@@ -5,7 +5,7 @@
   "type": "module",
   "engines": { "node": ">=23.6" },
   "scripts": {
-    "test": "node --test engine/*.test.ts",
+    "test": "node --test engine/*.test.ts scripts/*.test.mjs",
     "replay": "node engine/replay.ts",
     "fetch": "node scripts/fetch-free-data.mjs"
   }

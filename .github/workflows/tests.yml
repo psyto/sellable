@@ -1,0 +1,47 @@
+# Every test on every push: the model, board, keeper and track-record tests (Node), and the feed
+# and lending programs built for SBF and run in LiteSVM (Rust); the matcher is built.
+name: tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm test
+  programs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/solana
+            ~/.local/share/solana
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: sbf-2.2.1-v1.53-${{ hashFiles('feed/Cargo.lock', 'lend/Cargo.lock', 'percolator/matcher/Cargo.lock') }}
+          restore-keys: sbf-2.2.1-v1.53-
+      - name: Solana tools (Agave 2.2.1)
+        run: |
+          [ -x ~/.local/share/solana/install/active_release/bin/cargo-build-sbf ] || sh -c "$(curl -sSfL https://release.anza.xyz/v2.2.1/install)"
+          echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
+      - name: feed
+        working-directory: feed
+        run: cargo build-sbf --tools-version v1.53 --arch v3 && cargo test
+      - name: lend (loads the feed's .so)
+        working-directory: lend
+        run: cargo build-sbf --tools-version v1.53 --arch v3 && cargo test
+      - name: matcher (build)
+        working-directory: percolator/matcher
+        run: cargo build-sbf --tools-version v1.53 --arch v3
