@@ -28,6 +28,8 @@
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink); }
   main { max-width: 1100px; margin: 0 auto; padding: 28px 20px 40px; display: grid; gap: 18px; }
+  /* Grid items shrink to the screen; wide tables and charts scroll inside their own box. */
+  main > *, .cols > *, .lanes > *, .ht-cols > * { min-width: 0; }
   h1 { font-size: 22px; margin: 0; }
   h1 small { font-weight: 400; color: var(--mute); font-size: 15px; margin-left: 8px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
@@ -110,6 +112,19 @@
   #status { margin: 0; }
   .proof { display: grid; gap: 6px; text-decoration: none; color: #e8edf2; background: #0b0f14; border-radius: 14px; padding: 16px 20px; font-variant-numeric: tabular-nums; }
   .proof:hover { outline: 2px solid #6fd3a0; }
+  .hero-case { display: grid; gap: 10px; color: #e8edf2; background: #0b0f14; border-radius: 14px; padding: 16px 20px; font-variant-numeric: tabular-nums; }
+  .hero-case .ht-k { color: #9aa7b5; font-size: 14px; margin: 0; }
+  .hero-case .ht-k a { color: #9aa7b5; }
+  .hc-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 640px) { .hc-cols { grid-template-columns: 1fr; } }
+  .hc-cols > * { min-width: 0; }
+  .hc-col h3 { margin: 0; font-size: 20px; }
+  .hc-col.nm h3 { color: #ff8f85; } .hc-col.mk h3 { color: #6fd3a0; }
+  .hc-sub { color: #c9d3dd; font-size: 14px; margin: 2px 0 6px; }
+  .hc-sub b { color: #e8edf2; }
+  .hc-col svg { width: 100%; height: auto; display: block; }
+  .hc-col svg text { font: 12px ui-sans-serif, system-ui, sans-serif; fill: #8a97a5; }
+  .hc-col svg .end { font-size: 17px; font-weight: 700; }
   .hero-track { display: grid; gap: 10px; color: #e8edf2; background: #0b0f14; border-radius: 14px; padding: 16px 20px; margin: 0 0 14px; font-variant-numeric: tabular-nums; }
   .hero-track .ht-k { color: #9aa7b5; font-size: 14px; margin: 0; }
   .hero-track .ht-k a { color: #9aa7b5; }
@@ -199,6 +214,11 @@
       <button type="button" data-q="useless-peak" id="peak">USELESS at its peak (recorded)</button>
     </p>
     <p id="status" class="mute" role="status" aria-live="polite"></p>
+    <section class="hero-case" id="herocase" aria-labelledby="hck" hidden>
+      <p class="ht-k" id="hck">Two tokens on the same board, December 2026: the price over the 72 hours after Sellable's verdict, on the same scale</p>
+      <div class="hc-cols" id="hccols"></div>
+      <p class="ht-k" id="hcnote"></p>
+    </section>
     <section class="hero-track" id="herotrack" aria-labelledby="htk" hidden>
       <p class="ht-k" id="htk"></p>
       <div class="ht-cols" id="htcols"></div>
@@ -967,6 +987,47 @@ $("proof").addEventListener("click", (e) => {
   if ($("play").textContent !== "Pause") $("play").click();
 });
 devnet().then(() => { lookup("useless-peak"); loadBoard(); loadTrack(); lendRun(); });
+
+// Two tokens from the track record, side by side: what traded, what could be sold, the verdict, and
+// the price over the next 72 hours (static/case.json: both windows closed, so the file is fixed).
+(async () => {
+  let c;
+  try { c = await (await fetch("static/case.json")).json(); } catch { return; }
+  if (!c?.tokens?.length) return;
+  const NS = "http://www.w3.org/2000/svg";
+  const sv = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const [a, v] of Object.entries(attrs)) e.setAttribute(a, v); if (text != null) e.textContent = text; return e; };
+  const usd = (x) => x >= 1e6 ? `$${(x / 1e6).toFixed(1)}M` : x >= 1e4 ? `$${Math.round(x / 1e3)}K` : `$${(x / 1e3).toFixed(1)}K`;
+  const series = (t) => { const by = new Map(t.bars.map((b) => [b[0], b])); let last = 1; const pts = []; for (let h = 0; h <= 72; h++) { const b = by.get(t.hour0 + h * 3600); if (b) last = b[2] / t.entry; pts.push([h, h ? last : 1]); } return pts; };
+  const all = c.tokens.map(series);
+  const yMax = Math.max(1.2, ...all.flat().map((p) => p[1])) * 1.04;
+  const W = 460, Hh = 220, L = 52, R = 12, T = 10, B = 24;
+  const X = (h) => L + (h / 72) * (W - L - R), Y = (v) => T + (1 - v / yMax) * (Hh - T - B);
+  const cols = c.tokens.map((t, i) => {
+    const bad = t.verdict !== "market", color = bad ? "#ff8f85" : "#6fd3a0";
+    const svg = sv("svg", { viewBox: `0 0 ${W} ${Hh}`, role: "img", "aria-label": `${t.symbol}: price over the 72 hours after the verdict; lowest ${Math.round(t.fall72h * 100)}%` });
+    for (const v of [0, 0.5, 1]) {
+      svg.append(sv("line", { x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: v === 1 ? "#5b6f82" : "#243140", "stroke-dasharray": v === 1 ? "5 5" : "" }));
+      svg.append(sv("text", { x: L - 8, y: Y(v) + 4, "text-anchor": "end" }, v === 1 ? "verdict" : v === 0.5 ? "−50%" : "0"));
+    }
+    for (const h of [0, 24, 48, 72]) svg.append(sv("text", { x: X(h), y: Hh - 6, "text-anchor": "middle" }, `${h} h`));
+    svg.append(sv("path", { d: all[i].map(([h, v], j) => `${j ? "L" : "M"}${X(h).toFixed(1)},${Y(Math.min(v, yMax)).toFixed(1)}`).join(""), fill: "none", stroke: color, "stroke-width": 2.5, "stroke-linejoin": "round" }));
+    const [eh, ev] = all[i].at(-1);
+    svg.append(sv("circle", { cx: X(eh), cy: Y(ev), r: 4, fill: color }));
+    svg.append(sv("text", { class: "end", x: X(eh) - 8, y: Y(ev) + (ev < 0.3 ? -12 : 26), "text-anchor": "end", style: `fill:${color}` }, bad ? `−${(Math.abs(t.fall72h) * 100).toFixed(2)}%` : `lowest −${Math.round(Math.abs(t.fall72h) * 100)}%`));
+    const sub = document.createElement("p");
+    sub.className = "hc-sub";
+    sub.innerHTML = `<b>${usd(t.volume24hUsd)}</b> traded in a day · <b>${usd(t.exitUsd)}</b> sellable at 5% loss · ${bad ? "no market" : `a market, ${(Math.floor(t.maxLeverage * 10) / 10).toFixed(1)}x`}`;
+    const col = document.createElement("div");
+    col.className = `hc-col ${bad ? "nm" : "mk"}`;
+    const h3 = document.createElement("h3");
+    h3.textContent = `${t.symbol} · ${new Date(t.t0).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}`;
+    col.append(h3, sub, svg);
+    return col;
+  });
+  $("hccols").replaceChildren(...cols);
+  $("hcnote").innerHTML = 'Volume is not exit. Hourly prices of each token\'s trending pool: on-chain data provided by <a href="https://www.geckoterminal.com?utm_source=sellable&amp;utm_medium=referral" target="_blank" rel="noopener">GeckoTerminal</a>, powered by <a href="https://www.coingecko.com/en/api/?utm_source=sellable&amp;utm_medium=referral" target="_blank" rel="noopener">CoinGecko API</a>; sellable amounts: Jupiter quotes. Both rows are in <a href="#track">the track record</a>.';
+  $("herocase").hidden = false;
+})();
 </script>
 </body>
 </html>
