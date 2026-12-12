@@ -568,6 +568,39 @@ fn an_entry_at_the_feeds_seeds_under_another_program_is_not_the_feed() {
 }
 
 #[test]
+fn each_check_on_a_feed_account_refuses_on_its_own() {
+    // Accounts planted straight into the ledger, each one passing every check but one, so each
+    // check is seen to refuse alone (the feed program cannot be made to write any of them).
+    let mut e = setup(market_entry(50_000, 126_000, 5460));
+    let u = user(&mut e, 1_000);
+    deposit(&mut e, &u, 1_000).unwrap();
+    let mint = e.coll_mint;
+    let real = feed_address(&e, &mint);
+    write_feed(&mut e, &mint, &market_entry(50_000, 126_000, 9000));
+    let genuine = e.svm.get_account(&real).unwrap(); // a genuine entry at 90% LTV
+    write_feed(&mut e, &mint, &market_entry(50_000, 126_000, 5460));
+    let over = 200 * USD; // past 54.6% of $300 of collateral, within 90%
+    let other = Pubkey::new_unique();
+    let elsewhere = Pubkey::new_unique();
+    let cases: [(&str, Pubkey, &dyn Fn(&mut Account)); 5] = [
+        ("magic", real, &|a| a.data[0] ^= 0xff),
+        ("the keeper in the record", real, &|a| a.data[16] ^= 1),
+        ("the mint in the record", real, &|a| a.data[48] ^= 1),
+        ("the owner", real, &|a| a.owner = other),
+        ("the address", elsewhere, &|_| {}),
+    ];
+    for (what, at, change) in cases {
+        let mut a = genuine.clone();
+        change(&mut a);
+        e.svm.set_account(at, a).unwrap();
+        assert_eq!(custom(borrow_with(&mut e, &u, over, at)), ERR_NO_FEED, "{what}");
+    }
+    // The same bytes, unchanged, at the real address: lent against at 90%.
+    e.svm.set_account(real, genuine.clone()).unwrap();
+    borrow_with(&mut e, &u, over, real).unwrap();
+}
+
+#[test]
 fn a_market_whose_ltv_is_zero_lends_nothing() {
     // The model can give a token a market and still no loan at this cap (its volatility).
     let mut e = setup(market_entry(50_000, 126_000, 0));

@@ -62,13 +62,14 @@ solana program deploy target/deploy/sellable_lend.so   # solana-cli 4.x
 ```
 
 Checked from a fresh clone on 10 Dec 2026 (`cargo-build-sbf` 2.2.1 builds both; deploying needs
-solana-cli 4.x): 15 tests passed then; 20 now, with liquidation.
+solana-cli 4.x): 15 tests passed then; 21 now, with liquidation.
 
 The LiteSVM tests (`tests/svm.rs`) run the compiled program with the feed program at its devnet
-address and the real SPL token program: 20 tests, among them liquidation past the threshold for the
+address and the real SPL token program: 21 tests, among them liquidation past the threshold for the
 repaid amount plus the fee, an underwater position giving all its collateral, liquidation going on
 after the keeper stops, and a riskier entry bringing it sooner; a borrower named without their
-signature, an entry at the feed's seeds under another program, the vaults swapped for other
+signature, an entry at the feed's seeds under another program, feed entries planted at the real
+address each failing one check of the feed's `read_account` (magic, keeper, mint, owner, address), the vaults swapped for other
 accounts, a copy of the market the program does not own, and lamports sent to a position's address
 before it exists (which once blocked the first deposit). Each of 44 checks was removed in turn and a
 test failed, except eight that another check already covers: liquidate's signer (the token program

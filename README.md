@@ -285,7 +285,9 @@ The Solana programs (Rust, `cargo-build-sbf`) build and test on their own: the f
 Every push runs all of it in CI ([`tests.yml`](.github/workflows/tests.yml)): `npm test` (22 tests,
 among them the track record run end to end on hand-made boards and price bars, so each figure can
 be worked out by hand: [`scripts/track-record.test.mjs`](scripts/track-record.test.mjs)), and the
-feed and lending programs built for SBF and tested in LiteSVM (6 and 20 tests).
+feed and lending programs built for SBF and tested in LiteSVM (13 and 21 tests). Every check in the
+feed and lending programs was removed in turn to see a test fail (the feed's 27, the lending
+program's 44 bar eight that another check covers), and the API's tests were checked the same way.
 
 **For market creators**: the screen shows the `InitMarket` arguments for the token as JSON (copy
 button), and the same comes from the API:

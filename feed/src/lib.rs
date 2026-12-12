@@ -384,6 +384,9 @@ mod tests {
         let f = read(&d).unwrap();
         assert_eq!((f.keeper, f.mint, f.updated_slot, f.updated_unix, f.entry), (k, m, 42, 1_800_000_000, market()));
         assert!(read(&d[..LEN - 1]).is_none());
+        let mut other = d;
+        other[0] ^= 0xff;
+        assert!(read(&other).is_none());
         d[O_VERSION] = 2;
         assert!(read(&d).is_none());
     }

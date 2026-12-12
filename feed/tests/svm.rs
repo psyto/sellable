@@ -1,9 +1,10 @@
 //! The feed program's compiled SBF (target/deploy/sellable_feed.so, from `cargo build-sbf`) in
 //! LiteSVM: the first write creates the account, the keeper updates it, nobody else can, bad
-//! settings are refused, a stranger's lamports at the address do not block it, and close returns
-//! the rent.
+//! settings and malformed writes are refused, a stranger's lamports at the address do not block
+//! it, and close returns the rent, to the keeper only and only with its signature.
 
 use litesvm::LiteSVM;
+use solana_account::Account;
 use sellable_feed::{verdict, Entry, ERR_BAD_SETTINGS, LEN, SEED};
 use solana_instruction::{error::InstructionError, AccountMeta, Instruction};
 use solana_keypair::Keypair;
@@ -98,10 +99,56 @@ fn bad_settings_are_refused() {
     let (mut svm, program, keeper) = setup();
     let mint = Pubkey::new_unique();
     let feed = feed_address(&program, &keeper.pubkey(), &mint);
-    let bad = Entry { maintenance_margin_bps: 3000, ..market(1) };
-    let err = send(&mut svm, write_ix(&program, &keeper.pubkey(), &feed, &mint, &bad), &keeper).unwrap_err();
-    assert_eq!(err, TransactionError::InstructionError(0, InstructionError::Custom(ERR_BAD_SETTINGS)));
+    let none = Entry { verdict: verdict::THIN, oi_cap_usd_e6: 0, exit_usd_e6: 0, max_ltv_bps: 0, initial_margin_bps: 0, maintenance_margin_bps: 0, liquidation_fee_bps: 0, max_price_move_bps_per_slot: 0 };
+    for bad in [
+        Entry { maintenance_margin_bps: 3000, ..market(1) }, // above the initial margin
+        Entry { liquidation_fee_bps: 10_001, ..market(1) },
+        Entry { max_ltv_bps: 10_001, ..market(1) },
+        Entry { max_price_move_bps_per_slot: 0, ..market(1) },
+        Entry { oi_cap_usd_e6: 0, ..market(1) },
+        Entry { verdict: 200, ..none }, // no such verdict
+        Entry { max_ltv_bps: 5000, ..none }, // no market, yet a loan-to-value
+    ] {
+        let err = send(&mut svm, write_ix(&program, &keeper.pubkey(), &feed, &mint, &bad), &keeper).unwrap_err();
+        assert_eq!(err, TransactionError::InstructionError(0, InstructionError::Custom(ERR_BAD_SETTINGS)), "{bad:?}");
+    }
     assert!(svm.get_account(&feed).map_or(true, |a| a.lamports == 0));
+}
+
+#[test]
+fn malformed_writes_are_refused() {
+    let (mut svm, program, keeper) = setup();
+    let mint = Pubkey::new_unique();
+    let feed = feed_address(&program, &keeper.pubkey(), &mint);
+    let mut long = write_ix(&program, &keeper.pubkey(), &feed, &mint, &market(5));
+    long.data.push(0);
+    assert_eq!(send(&mut svm, long, &keeper).unwrap_err(), TransactionError::InstructionError(0, InstructionError::InvalidInstructionData));
+    // another account in the system program's place, on the first write and on an update
+    let not_system = |ix: &mut Instruction| ix.accounts[2] = AccountMeta::new_readonly(Pubkey::new_unique(), false);
+    for first in [true, false] {
+        if !first {
+            send(&mut svm, write_ix(&program, &keeper.pubkey(), &feed, &mint, &market(5)), &keeper).unwrap();
+        }
+        let mut ix = write_ix(&program, &keeper.pubkey(), &feed, &mint, &market(6));
+        not_system(&mut ix);
+        assert_eq!(send(&mut svm, ix, &keeper).unwrap_err(), TransactionError::InstructionError(0, InstructionError::IncorrectProgramId));
+    }
+    assert_eq!(sellable_feed::read(&svm.get_account(&feed).unwrap().data).unwrap().entry, market(5));
+}
+
+#[test]
+fn close_needs_the_keepers_signature() {
+    let (mut svm, program, keeper) = setup();
+    let mint = Pubkey::new_unique();
+    let feed = feed_address(&program, &keeper.pubkey(), &mint);
+    send(&mut svm, write_ix(&program, &keeper.pubkey(), &feed, &mint, &market(5)), &keeper).unwrap();
+    // a stranger pays and names the keeper without its signature: the entry stays
+    let stranger = Keypair::new();
+    svm.airdrop(&stranger.pubkey(), 1_000_000_000).unwrap();
+    let close = Instruction::new_with_bytes(program, &[1], vec![AccountMeta::new(keeper.pubkey(), false), AccountMeta::new(feed, false)]);
+    let err = send(&mut svm, close, &stranger).unwrap_err();
+    assert_eq!(err, TransactionError::InstructionError(0, InstructionError::MissingRequiredSignature));
+    assert_eq!(sellable_feed::read(&svm.get_account(&feed).unwrap().data).unwrap().entry, market(5));
 }
 
 #[test]
@@ -170,4 +217,47 @@ fn a_closed_feed_cannot_be_revived_in_the_same_transaction() {
     let tx = Transaction::new(&[&keeper], Message::new(&[close, write_ix(&program, &keeper.pubkey(), &feed, &mint, &market(7))], Some(&keeper.pubkey())), svm.latest_blockhash());
     svm.send_transaction(tx).unwrap();
     assert_eq!(sellable_feed::read(&svm.get_account(&feed).unwrap().data).unwrap().entry, market(7));
+}
+
+#[test]
+fn accounts_the_program_never_writes_are_refused_by_each_check() {
+    // Planted straight into the ledger, each passing every check but one, so each check is seen
+    // to refuse alone: the program cannot be made to write any of these.
+    let (mut svm, program, keeper) = setup();
+    let mint = Pubkey::new_unique();
+    let feed = feed_address(&program, &keeper.pubkey(), &mint);
+    send(&mut svm, write_ix(&program, &keeper.pubkey(), &feed, &mint, &market(5)), &keeper).unwrap();
+    let genuine = svm.get_account(&feed).unwrap();
+    let other = Pubkey::new_unique();
+    let plant = |svm: &mut LiteSVM, at: Pubkey, change: &dyn Fn(&mut Account)| {
+        let mut a = genuine.clone();
+        change(&mut a);
+        svm.set_account(at, a).unwrap();
+    };
+    let close = |at: Pubkey| Instruction::new_with_bytes(program, &[1], vec![AccountMeta::new(keeper.pubkey(), true), AccountMeta::new(at, false)]);
+    let ie = |e: InstructionError| TransactionError::InstructionError(0, e);
+
+    // At the keeper's address for the mint, owned by another program: no write, no close.
+    plant(&mut svm, feed, &|a| a.owner = other);
+    assert_eq!(send(&mut svm, write_ix(&program, &keeper.pubkey(), &feed, &mint, &market(6)), &keeper).unwrap_err(), ie(InstructionError::IllegalOwner));
+    assert_eq!(send(&mut svm, close(feed), &keeper).unwrap_err(), ie(InstructionError::IllegalOwner));
+
+    // At that address, the program's, but its record names another keeper: no write, no close.
+    plant(&mut svm, feed, &|a| a.data[16] ^= 1);
+    assert_eq!(send(&mut svm, write_ix(&program, &keeper.pubkey(), &feed, &mint, &market(6)), &keeper).unwrap_err(), ie(InstructionError::Custom(sellable_feed::ERR_NOT_KEEPER)));
+    assert_eq!(send(&mut svm, close(feed), &keeper).unwrap_err(), ie(InstructionError::Custom(sellable_feed::ERR_NOT_KEEPER)));
+
+    // Or another mint: no write.
+    plant(&mut svm, feed, &|a| a.data[48] ^= 1);
+    assert_eq!(send(&mut svm, write_ix(&program, &keeper.pubkey(), &feed, &mint, &market(6)), &keeper).unwrap_err(), ie(InstructionError::Custom(sellable_feed::ERR_NOT_KEEPER)));
+
+    // The keeper's own record, but at an address its seeds do not give: no close.
+    let elsewhere = Pubkey::new_unique();
+    plant(&mut svm, elsewhere, &|_| {});
+    assert_eq!(send(&mut svm, close(elsewhere), &keeper).unwrap_err(), ie(InstructionError::Custom(sellable_feed::ERR_NOT_KEEPER)));
+
+    // The genuine account put back: both go through.
+    plant(&mut svm, feed, &|_| {});
+    send(&mut svm, write_ix(&program, &keeper.pubkey(), &feed, &mint, &market(7)), &keeper).unwrap();
+    send(&mut svm, close(feed), &keeper).unwrap();
 }

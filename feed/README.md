@@ -61,5 +61,13 @@ cargo test                                         # unit tests and LiteSVM test
 solana program deploy target/deploy/sellable_feed.so   # solana-cli 4.x; 2.2 refuses v3
 ```
 
+13 tests: 4 unit tests and 9 in LiteSVM on the compiled program (`tests/svm.rs`), among them
+the keeper alone writing and closing its own address (and only with its signature), every kind of
+bad setting refused, malformed writes, a stranger's lamports at the address, and accounts the
+program never writes planted straight into the ledger, each passing every check but one. Each of 27
+checks (here and in `read_account`, which the lending program's tests plant entries for) was removed
+in turn, and a test failed every time; built with a clean `target/sbpfv3-solana-solana` (one left by
+older platform-tools built a program that failed the tests).
+
 The keeper is `scripts/feed-keeper.mjs` (Node, no packages), run twice an hour by
 the recorder on AWS Lambda (`recorder/lambda.mjs`) with a devnet-only key.
