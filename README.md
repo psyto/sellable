@@ -4,7 +4,7 @@
 
 [![tests](https://github.com/psyto/sellable/actions/workflows/tests.yml/badge.svg)](https://github.com/psyto/sellable/actions/workflows/tests.yml)
 
-**Try it: https://sellable-perps.fly.dev** · **Videos**: [pitch and demo, 3 min](https://youtu.be/XiDYtsDNepM) · [how it works, 2 min](https://youtu.be/HEfOUOhIL14)
+**Try it: https://sellable-perps.fly.dev** · **Videos**: [pitch and demo, 2:48](https://youtu.be/-OAKLYoJXX4) · [how it works, 2 min](https://youtu.be/HEfOUOhIL14)
 
 ![Two trending tokens in December 2026, their price over the 72 hours after Sellable's verdict, on the same scale. SATINU: $3.0M traded, $3.7K sellable, no market; it fell to almost nothing within a day and ended 100% down. FARTCOIN: $1.5M traded, $135K sellable, a market at 4.6x; it stayed level, its lowest 1% below the verdict](docs/img/case.png)
 
