@@ -4,7 +4,7 @@
 
 [![tests](https://github.com/psyto/sellable/actions/workflows/tests.yml/badge.svg)](https://github.com/psyto/sellable/actions/workflows/tests.yml)
 
-**Try it: https://sellable-perps.fly.dev** · **Videos**: [pitch and demo, 2:48](https://youtu.be/-OAKLYoJXX4) · [how it works, 2 min](https://youtu.be/HEfOUOhIL14)
+**Try it: https://sellable-perps.fly.dev** · **Videos**: [pitch and demo, 2:48](https://youtu.be/-OAKLYoJXX4) · [how it works, 2 min](https://youtu.be/HEfOUOhIL14) · [the Percolator pitch, 3 min](https://youtu.be/XiDYtsDNepM) (Perps and Prediction Markets)
 
 ![Two trending tokens in December 2026, their price over the 72 hours after Sellable's verdict, on the same scale. SATINU: $3.0M traded, $3.7K sellable, no market; it fell to almost nothing within a day and ended 100% down. FARTCOIN: $1.5M traded, $135K sellable, a market at 4.6x; it stayed level, its lowest 1% below the verdict](docs/img/case.png)
 
@@ -84,11 +84,13 @@ Sellable sets those numbers token by token, from data:
 JSON: `https://sellable-perps.fly.dev/api/settings?mint=<mint>&oi=250000`. (Opening new devnet
 markets runs only locally; a copy without a server: https://psyto.github.io/sellable/.)
 
-> Built for the Solana Foundation **Perps and Prediction Markets** hackathon (Dec 2026), and entered
-> in the CoinGecko × Superteam **Long Tail** hackathon (Trading & Financial Markets), where the
-> long-tail board, the lending loan-to-value and the position check are the focus. Everything in
-> this repository was written from 2 Dec 2026 (the first commit), inside Long Tail's 1–15 Dec
-> window. Unaudited. Devnet only.
+> Built for the Solana Foundation **Perps and Prediction Markets** hackathon (Dec 2026), and
+> submitted on 13 Dec to **Long Tail**, a CoinGecko API hackathon on Solana with Superteam
+> (Trading & Financial Markets track; results 22 Dec), where the long-tail board, the lending
+> loan-to-value and the position check are the focus
+> ([post on X](https://x.com/psyto/status/2131945350844006524)). Everything in this repository was
+> written from 2 Dec 2026 (the first commit), inside Long Tail's 1–15 Dec window. Unaudited.
+> Devnet only.
 
 ## The long tail right now
 
@@ -447,7 +449,7 @@ author; what has and has not been verified is stated above and in the docs.
 
 ## Who built it
 
-[psyto](https://github.com/psyto), founder of fabrknt ([@fabrknt](https://x.com/fabrknt)): 15 years
+[psyto](https://github.com/psyto) ([@psyto](https://x.com/psyto)), founder of fabrknt ([@fabrknt](https://x.com/fabrknt)): 15 years
 in core banking, among them a housing-loan system from the loan through repayment, delinquency,
 subrogation and the sale of the collateral. A mortgage is protected first by the borrower's ability
 to repay; the house is the last resort, and what its sale does not cover stays as debt. A loan on
