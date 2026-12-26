@@ -1,7 +1,7 @@
 // A run of Sellable lend on devnet where the LTV follows the exit counted in the borrow: a test
 // token with a pump AMM (pumpswap, devnet) pool against SOL, a feed entry for it written by this
 // run's key as its own keeper (USELESS's entry and LTV table from the feed today, copied, its exit
-// scaled to the pool), and a market that registers the pool. The pool holds 2 SOL against tokens
+// scaled to the pool), and a market that registers the pool. The pool holds 1 SOL against tokens
 // worth that much at the posted price (lend checks the posted price against the pool's, with Pyth's
 // SOL/USD), and the entry's exit is set so the pool takes 45% of it: a borrow is held to the table's
 // 40% row, not the entry's LTV. Writes lend/devnet/live_ltv_record.json.
@@ -29,7 +29,7 @@ const SITE = process.env.SELLABLE_SITE ?? "https://sellable-perps.fly.dev";
 const USD = 1_000_000n;
 const TOK = 1_000_000n;
 const PUMP_FEE_BPS = 100; // registered with the pool: above the devnet pool's fee, so the count errs low
-const POOL_SOL = 2_000_000_000n; // 2 SOL of quote
+const POOL_SOL = 1_000_000_000n; // 1 SOL of quote
 const PYTH_SOL = key("7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE"); // Pyth's sponsored SOL/USD, devnet
 
 if (!process.env.SELLABLE_KEY) throw new Error("SELLABLE_KEY is not set");
@@ -93,7 +93,7 @@ const pyth = Buffer.from((await call("getAccountInfo", [b58encode(PYTH_SOL), { e
 const solUsd = Number(pyth.readBigInt64LE(73)) * 10 ** pyth.readInt32LE(89);
 console.log(`USELESS: $${row.priceUsd}; entry LTV ${feed.max_ltv_bps}, table ${table.join(" ")}; SOL $${solUsd}`);
 
-// The pool: 2 SOL against tokens worth that at the posted price. A constant-product sale with fee
+// The pool: 1 SOL against tokens worth that at the posted price. A constant-product sale with fee
 // f averages at least 95% of the small-sale price up to dx = x((1 - f)/0.95 - 1)/(1 - f) tokens;
 // the entry's exit is set so that is 45% of it.
 const f = PUMP_FEE_BPS / 10_000;
@@ -111,8 +111,8 @@ const sol = await createWithSeed(`s${tag}`, 165, TOKEN, POOL_SOL);
 await step("test token (6 decimals) and loan mint; the key's token account and 1 SOL wrapped", [
   coll.ix, initMint(coll.to, 6), loan.ix, initMint(loan.to, 6), mine.ix, initAccount(mine.to, coll.to, me), sol.ix, initAccount(sol.to, WSOL, me),
 ]);
-const collateral = (5n * USD * TOK) / price; // $5, under what the pool takes
-await step("mint the pool's tokens and $5 of collateral to the key", [mintTo(coll.to, mine.to, poolTokens + collateral)]);
+const collateral = (2n * USD * TOK) / price; // $2: its loan stays under what the pool takes
+await step("mint the pool's tokens and $2 of collateral to the key", [mintTo(coll.to, mine.to, poolTokens + collateral)]);
 
 // The pump AMM pool (devnet): index 0, this key as creator.
 const [globalConfig] = findProgramAddress([Buffer.from("global_config")], PUMP);
@@ -142,7 +142,7 @@ for (const data of variants) {
     console.log(`create_pool with ${data.length} bytes: ${JSON.stringify(sim.err)} ${(sim.logs ?? []).filter((l) => /Error|error/.test(l)).slice(-1)}`);
     continue;
   }
-  await step(`pump AMM pool on devnet: ${Number(poolTokens) / 1e6} tokens against 2 SOL`, [cu, ix]);
+  await step(`pump AMM pool on devnet: ${Number(poolTokens) / 1e6} tokens against 1 SOL`, [cu, ix]);
   created = true;
   break;
 }
@@ -178,7 +178,7 @@ await step(`register the pool (pump fee ${PUMP_FEE_BPS} bps)`, [{
   data: Buffer.concat([Buffer.from([8]), u16(PUMP_FEE_BPS), Buffer.from([1]), pool]),
 }]);
 await step(`post price $${row.priceUsd.toPrecision(3)} (USELESS today)`, [lendIx(1, price, [meta(me, true, false), meta(market, false, true)])]);
-await step("deposit $5 of collateral", [lendIx(3, collateral, [meta(me, true, true), meta(market, false, true), meta(position, false, true), meta(mine.to, false, true), meta(cv.to, false, true), meta(TOKEN, false, false), meta(SYSTEM, false, false)])]);
+await step("deposit $2 of collateral", [lendIx(3, collateral, [meta(me, true, true), meta(market, false, true), meta(position, false, true), meta(mine.to, false, true), meta(cv.to, false, true), meta(TOKEN, false, false), meta(SYSTEM, false, false)])]);
 
 // What the pool takes now, as the program counts it (constant product, the registered fee).
 const acct = async (k) => Buffer.from((await call("getAccountInfo", [b58encode(k), { encoding: "base64" }])).value.data[0], "base64");
@@ -201,6 +201,11 @@ const borrow = (atoms) => [cu, lendIx(4, atoms, [
 const CENT = 10_000n;
 await refused(`borrow ${usd(tableMax + CENT)}: under the entry's LTV (${feed.max_ltv_bps / 100}%, ${usd(feedMax)}) but past the table's ${SHARES_BPS[rowIdx] / 100}% row (${ltv / 100}%)`, borrow(tableMax + CENT), 0x5e33);
 await step(`borrow ${usd(tableMax - CENT)}: within the table's ${SHARES_BPS[rowIdx] / 100}% row`, borrow(tableMax - CENT));
+// The posted price 15% above the pool's (within the market's 20% jump): refused as off the pool.
+const postPrice = (p) => lendIx(1, p, [meta(me, true, false), meta(market, false, true)]);
+await step("post a price 15% higher", [postPrice((price * 115n) / 100n)]);
+await refused("borrow $0.01: the posted price is 15% from the pool's (SOL from Pyth)", borrow(CENT), 0x5e3b);
+await step("post today's price again", [postPrice(price)]);
 
 const record = {
   run_utc: new Date().toISOString(),

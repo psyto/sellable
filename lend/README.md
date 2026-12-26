@@ -37,11 +37,12 @@ moved, so the table's 90% or 80% row usually applies; for CLAUDIA's board number
 volatility 0.41 if the volatility bound is the one that binds) the rows give 0.233 at 95%, 0.224
 at 90%, 0.126 at 50%, 0.056 at 30% and 0.014 at 20%, against the feed's 0.243. Liquidation keeps the feed's terms: a pool thinned for a moment liquidates nobody.
 
-On devnet (26 Dec 2026, `scripts/lend-live-devnet.mjs`, record in
-[`devnet/live_ltv_record.json`](devnet/live_ltv_record.json)): a test token with a pumpswap pool
-against SOL and a feed entry copying USELESS's (LTV 85.16%, exit $226,274, its table). The pool
-counts 45% of that exit, so $20,000 of collateral borrows $15,977 at the 40% row's 79.89% and is
-refused at $15,979, where the entry's own LTV would have allowed $17,032.
+On devnet (27 Dec 2026, `scripts/lend-live-devnet.mjs`, record in
+[`devnet/live_ltv_record.json`](devnet/live_ltv_record.json)): a test token with a pumpswap pool of
+1 SOL priced at USELESS's posted price, and a feed entry copying USELESS's (LTV 85.16% and its
+table; its exit set so the pool takes 45% of it). $2 of collateral borrows $1.58 at the 40% row's
+79.44% and is refused at $1.60, where the entry's own LTV would allow $1.70; posted 15% above the
+pool's price (SOL from Pyth), a borrow is refused (`0x5e3b`).
 
 It only ever lowers the feed's limit: liquidity added for the borrow lifts nothing past the
 feed's exit, and the day's limit stored in the market is never set from it, so a pool thinned for
