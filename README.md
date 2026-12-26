@@ -169,6 +169,18 @@ after a 5% dip, $4,069 repaid for $4,147.94 of collateral
 ([`lend/devnet/useless_lend_record.json`](lend/devnet/useless_lend_record.json), every signature).
 No interest yet.
 
+Since 26 Dec a market can also register the token's pools (pumpswap, Meteora DLMM, Raydium CLMM, up
+to six), and then every borrow counts, from their accounts in the same transaction, what they take
+now at 5% loss: the day's lending never passes it, and where it is less than the feed's exit the
+loan's LTV comes from the feed's table at that share (78-93% of Jupiter's all-route exit for the
+tokens measured; CLAUDIA's five pools in about 219,000 compute units). The posted price must be
+within 10% of the pools' own (SOL from Pyth). The collateral may be a Token-2022 mint shaped like
+pump's. On devnet: a borrow held to the table's 40% row, and a price 15% off the pool's refused
+([`lend/devnet/live_ltv_record.json`](lend/devnet/live_ltv_record.json)); a Token-2022 collateral
+deposited, borrowed against and withdrawn
+([`lend/devnet/t22_lend_record.json`](lend/devnet/t22_lend_record.json)). Details in
+[`lend/README.md`](lend/README.md).
+
 The run as the live screen shows it, every transaction linked: [screenshot](docs/screenshots.md#the-lending-run-on-devnet).
 
 ## What it showed: the USELESS crash on Percolator
@@ -286,13 +298,14 @@ The Solana programs (Rust, `cargo-build-sbf`) build and test on their own: the f
 [`feed/README.md`](feed/README.md), the lending program in [`lend/README.md`](lend/README.md)
 (build the feed first; its tests load the feed's program).
 
-Every push runs all of it in CI ([`tests.yml`](.github/workflows/tests.yml)): `npm test` (27 tests,
+Every push runs all of it in CI ([`tests.yml`](.github/workflows/tests.yml)): `npm test` (30 tests,
 among them the track record run end to end on hand-made boards and price bars, so each figure can
 be worked out by hand: [`scripts/track-record.test.mjs`](scripts/track-record.test.mjs); and the
 HTTP API: [`app/server.test.mjs`](app/server.test.mjs)), and the
-feed and lending programs built for SBF and tested in LiteSVM (13 and 21 tests). Every check in the
-feed and lending programs was removed in turn to see a test fail (the feed's 27, the lending
-program's 44 bar eight that another check covers), and the API's tests were checked the same way.
+feed and lending programs built for SBF and tested in LiteSVM (17 and 52 tests, unit tests
+included). Every check in the feed and lending programs as of 12 Dec was removed in turn to see a
+test fail (the feed's 27, the lending program's 44 bar eight that another check covers), and the
+API's tests were checked the same way.
 
 **For market creators**: the screen shows the `InitMarket` arguments for the token as JSON (copy
 button), and the same comes from the API:
@@ -337,7 +350,7 @@ rerun them: [`percolator/README.md`](percolator/README.md).
 | keeper: moves the cap as the exit changes | [`engine/keeper.ts`](engine/keeper.ts): `node --env-file=.env engine/keeper.ts <devnet state dir> <mint> --every 60` |
 | feed: each token's settings as a Solana account, and the keeper that writes them | [`feed/`](feed/) (pinocchio, LiteSVM tests), [`scripts/feed-keeper.mjs`](scripts/feed-keeper.mjs) |
 | matcher reading the feed (tag 9) | [`percolator/matcher/`](percolator/matcher/), [`percolator/sellable_matcher_feed.rs`](percolator/sellable_matcher_feed.rs) |
-| lending program: loans within the feed's LTV, cap and daily exit; a jump latch on the price | [`lend/`](lend/) (pinocchio, LiteSVM tests), [`scripts/lend-devnet.mjs`](scripts/lend-devnet.mjs) |
+| lending program: loans within the feed's LTV, cap and daily exit; a jump latch on the price; the registered pools counted in each borrow, the LTV from their share of the exit, the price checked against theirs | [`lend/`](lend/) (pinocchio, LiteSVM tests), [`scripts/lend-devnet.mjs`](scripts/lend-devnet.mjs), [`scripts/lend-live-devnet.mjs`](scripts/lend-live-devnet.mjs), [`scripts/lend-t22-devnet.mjs`](scripts/lend-t22-devnet.mjs) |
 | recorder: every board kept, the track record every 6 hours, the feed keeper | [`recorder/lambda.mjs`](recorder/lambda.mjs) (AWS Lambda), [`scripts/track-record.mjs`](scripts/track-record.mjs) (3 tests, end to end) |
 | the long-tail board: trending tokens measured every hour | [`engine/board.ts`](engine/board.ts), `GET /api/board` in [`app/server.ts`](app/server.ts) |
 | a token's feed entry, read from devnet with the reader's checks | `GET /api/feed?mint=<mint>` in [`app/server.ts`](app/server.ts) |
@@ -387,7 +400,9 @@ $5.2M: its LPs did not leave; the price fell through a pool of about the same de
   refuses a loan past its LTV (`0x5e33`), past its collateral cap (`0x5e34`), past the day's exit
   (`0x5e35`), or without a genuine, fresh entry (`0x5e31`); SPL token transfers in and out of
   vaults owned by the market's address. Every devnet signature:
-  [`lend/devnet/useless_lend_record.json`](lend/devnet/useless_lend_record.json).
+  [`lend/devnet/useless_lend_record.json`](lend/devnet/useless_lend_record.json). Over registered
+  pools it also refuses past what they take now (`0x5e3a`) and a posted price more than 10% off
+  theirs (`0x5e3b`): [`lend/devnet/live_ltv_record.json`](lend/devnet/live_ltv_record.json).
 - **The replays run Percolator's compiled program** (the same commit as on devnet) in LiteSVM.
 
 ## Known limits
@@ -418,8 +433,10 @@ $5.2M: its LPs did not leave; the price fell through a pool of about the same de
   daily ones scaled by the square root of time.
 - The lending program has no interest yet, and a position that falls below its debt before it is
   liquidated keeps the rest as bad debt. Its collateral price is posted by the market's authority (on devnet, USELESS's
-  price for a test mint) and checked only against its own last price (the jump latch), not against
-  an independent one.
+  price for a test mint) and checked against its own last price (the jump latch); only a market
+  with registered pools also checks it against theirs, and that check catches a stale or mistaken
+  price, not a pool pushed in the same transaction. Pools it does not count: DLMM pairs with the
+  token as y, CLMM ticks outside the default bitmap, prop AMMs (nothing to read).
 - The keeper signs as the maker and is trusted by it; nobody else can move the cap. With the feed
   (tag 9), the feed's keeper key sets it, and the maker trusts that key instead.
 
@@ -431,8 +448,8 @@ doc.
 
 Taken the way an outside project would, from a public tag:
 - [hl-price-guard](https://github.com/fabrknt/hl-price-guard)'s Rust crate `price-guard`
-  (`tag = "v0.5.0"`): the lending program's jump latch on the price and its
-  rolling daily limit. The crate was written for this (fabrknt/hl-price-guard#4).
+  (`tag = "v0.5.0"`): the lending program's jump latch on the price, its
+  rolling daily limit, and `check_ref` for the posted price against the pools'. The crate was written for this (fabrknt/hl-price-guard#4).
 - [solinv](https://github.com/psyto/solinv): its MCP server and skill check the feed, matcher and
   lending programs' account checks on every change (`.mcp.json`, `.claude/skills/solinv`).
 
