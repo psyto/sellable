@@ -23,4 +23,5 @@ jobs:
       - name: Write the feed
         env:
           FEED_KEEPER: ${{ secrets.FEED_KEEPER }}
+          FEED_LTV_TABLE: "1" # the devnet feed program takes the LTV table since 2026-12-26
         run: node scripts/feed-keeper.mjs

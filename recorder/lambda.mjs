@@ -8,8 +8,8 @@
 //
 // Set up (2026-12-08): an IAM role with AWSLambdaBasicExecutionRole and Get/Put/List on the bucket;
 // the function (nodejs24.x, 512 MB, 900 s) zipped from this file as index.mjs plus
-// scripts/{track-record,feed-keeper,solana-lite}.mjs, with BUCKET and FEED_KEEPER in its
-// environment; three EventBridge rules (rate 10 minutes, 30 minutes, 6 hours) with the job as input.
+// scripts/{track-record,feed-keeper,feed-table,solana-lite}.mjs, with BUCKET and FEED_KEEPER in its
+// environment (and FEED_LTV_TABLE=1 for the keeper to write the LTV table); three EventBridge rules (rate 10 minutes, 30 minutes, 6 hours) with the job as input.
 
 import { S3Client, GetObjectCommand, PutObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { spawn } from "node:child_process";
