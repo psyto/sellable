@@ -106,7 +106,52 @@ pub const PUMP_POOL_DISC: [u8; 8] = [0xf1, 0x9a, 0x6d, 0x04, 0x11, 0xb1, 0x6d, 0
 const PP_BASE_MINT: usize = 43;
 const PP_QUOTE_MINT: usize = 75;
 const PP_BASE_VAULT: usize = 139;
+const PP_QUOTE_VAULT: usize = 171;
 const PP_MIN_LEN: usize = 211;
+/// `virtual_quote_reserves` (i128, signed), appended after coin creator, is_mayhem_mode and
+/// is_cashback_coin; read as 0 on pools written before it. Sales are priced on the vault balance
+/// plus this (pump-public-docs, NEGATIVE_VIRTUAL_QUOTE_RESERVES.md).
+const PP_VIRTUAL_QUOTE: usize = 245;
+
+/// Meteora DLMM, mainnet and devnet.
+pub const DLMM: Pubkey = pinocchio_pubkey::pubkey!("LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo");
+pub const DLMM_PAIR_DISC: [u8; 8] = [0x21, 0x0b, 0x31, 0x62, 0xb5, 0x65, 0xb1, 0x0d];
+pub const DLMM_ARRAY_DISC: [u8; 8] = [0x5c, 0x8e, 0x5c, 0xdc, 0x05, 0x94, 0x46, 0xb5];
+// `LbPair` (904 bytes): static parameters, variable parameters, then the pair. Read from mainnet
+// pair 4XtavTkbwQpoTiQWswbyvBF3z4Cj5CjjfGGiDMZFk116 (CLAUDIA/SOL), lend/tests/fixtures/.
+const LB_LEN: usize = 904;
+const LB_BASE_FACTOR: usize = 8; // u16
+const LB_FILTER: usize = 10; // u16 s
+const LB_DECAY: usize = 12; // u16 s
+const LB_REDUCTION: usize = 14; // u16 bps
+const LB_VFC: usize = 16; // u32 variable fee control
+const LB_MAX_VA: usize = 20; // u32
+const LB_POWER: usize = 34; // u8 base fee power factor
+const LB_COLLECT_FEE_MODE: usize = 36; // u8: 0 the fee comes off the input (the only mode counted), 1 off y
+const LB_VA: usize = 40; // u32 volatility accumulator
+const LB_VREF: usize = 44; // u32 volatility reference
+const LB_IREF: usize = 48; // i32 index reference
+const LB_LAST: usize = 56; // i64 last update
+const LB_ACTIVE: usize = 76; // i32
+const LB_BIN_STEP: usize = 80; // u16
+const LB_STATUS: usize = 82; // u8, 0 enabled
+const LB_ACTIVATION_TYPE: usize = 86; // u8, 0 slot, 1 unix time
+const LB_X_MINT: usize = 88;
+const LB_Y_MINT: usize = 120;
+const LB_RESERVE_X: usize = 152;
+const LB_RESERVE_Y: usize = 184;
+const LB_ACTIVATION_POINT: usize = 816; // u64
+// `BinArray` (10,136 bytes): index (i64), version, lb pair, 70 bins of 144 bytes: amount x, amount
+// y (u64 each), price (u128 Q64.64, y atoms per x atom), ...
+const BA_LEN: usize = 10_136;
+const BA_INDEX: usize = 8;
+const BA_PAIR: usize = 24;
+const BA_BINS: usize = 56;
+const BIN_LEN: usize = 144;
+const BINS_PER_ARRAY: i64 = 70;
+const DLMM_FEE_PRECISION: u128 = 1_000_000_000;
+const DLMM_MAX_FEE: u128 = 100_000_000;
+
 /// Quote tokens deep enough that the token side is what limits a sale (the model's DEEP_QUOTES).
 pub const DEEP_QUOTES: [Pubkey; 3] = [
     pinocchio_pubkey::pubkey!("So11111111111111111111111111111111111111112"),
@@ -120,6 +165,8 @@ pub const TOKEN_PROGRAMS: [Pubkey; 2] = [
 /// The live exit is what sells at no more than this average loss, as the feed's exit (5%).
 pub const LIVE_LOSS_BPS: u16 = 500;
 pub const MAX_POOLS: usize = 4;
+/// The most bin arrays read from one DLMM pair (70 bins each).
+pub const MAX_BIN_ARRAYS: usize = 8;
 
 /// Sellable's feed program (feed/), devnet.
 pub const FEED_PROGRAM: Pubkey = pinocchio_pubkey::pubkey!("8FGT4Ae8V1VMjwXYdTpDiGAuqbBJdnxsYZtqC7DU6Yox");
@@ -175,6 +222,7 @@ pub const MARKET_LEN: usize = M_LIQ_BONUS + 6;
 // Pools layout (PDA ["pools", market]).
 const L_BUMP: usize = 9;
 const L_COUNT: usize = 10;
+const L_PUMP_FEE: usize = 12; // u16 bps: the most a pump AMM sale pays in all
 const L_MARKET: usize = 16;
 const L_POOLS: usize = 48;
 pub const POOLS_LEN: usize = L_POOLS + 32 * MAX_POOLS;
@@ -336,52 +384,214 @@ fn store_liq_terms(market: &AccountInfo, l: &Limits) -> ProgramResult {
     Ok(())
 }
 
-/// Tokens a pump AMM pool holding `reserve` of them takes at no more than `loss_bps` average loss
-/// against the price of a small sale, the feed's measure (engine/jupiter.ts, routerExitUsd). The
-/// pool pays y·dx/(x + dx) less a fee in proportion, so against a small sale the average is
-/// x/(x + dx) whatever the fee, and it stays at least 1−L while dx ≤ x·L/(1−L): the model's
-/// reserve rule (engine/model.ts, exitWidthFromReserves). Rounded down.
-///
-/// Checked against Jupiter's quotes through each pool alone (lend/tests/fixtures/README.md): at
-/// dx = x·L/(1−L) the average over a small sale's price was 0.9500 for all three pools, so x is the
-/// vault's balance and the fee comes off the proceeds.
-pub fn sellable_tokens(reserve: u64, loss_bps: u16) -> u64 {
-    if loss_bps >= 10_000 {
-        return 0;
-    }
-    (reserve as u128 * loss_bps as u128 / (10_000 - loss_bps) as u128) as u64
+const Q64: u128 = 1 << 64;
+
+/// ceil(a · k / 2^64) for a Q64.64 `k`. (With a and k's high half below 2^64 the sum stays below
+/// 2^128; checked all the same.)
+fn mul_q64_ceil(a: u64, k: u128) -> Option<u128> {
+    let (hi, lo) = (k >> 64, k & (Q64 - 1));
+    let low = (a as u128 * lo).div_ceil(Q64);
+    (a as u128).checked_mul(hi)?.checked_add(low)
 }
 
-/// The token vault of a pump AMM pool trading the collateral against a deep quote: its balance,
-/// or 0 when it is frozen. Anything else about the pool or vault that does not match: refused.
-fn pool_reserve(pool: &AccountInfo, vault: &AccountInfo, mint: &Pubkey) -> Result<u64, ProgramError> {
-    if !pool.is_owned_by(&PUMP_AMM) {
-        return Err(err(ERR_BAD_ACCOUNT));
-    }
+/// The token side of a pump AMM pool and its effective quote reserves, or None when it cannot be
+/// sold into (a frozen vault, nothing in it). Anything that does not match: refused.
+#[inline(never)]
+fn pump_pool(pool: &AccountInfo, base: &AccountInfo, quote: &AccountInfo, mint: &Pubkey) -> Result<(Option<(u64, u64)>, Pubkey), ProgramError> {
     let p = pool.try_borrow_data()?;
-    if p.len() < PP_MIN_LEN || p[..8] != PUMP_POOL_DISC || key_at(&p, PP_BASE_MINT) != *mint || !DEEP_QUOTES.contains(&key_at(&p, PP_QUOTE_MINT)) || key_at(&p, PP_BASE_VAULT) != *vault.key() {
+    if p.len() < PP_MIN_LEN || p[..8] != PUMP_POOL_DISC || key_at(&p, PP_BASE_MINT) != *mint || key_at(&p, PP_BASE_VAULT) != *base.key() || key_at(&p, PP_QUOTE_VAULT) != *quote.key() {
         return Err(err(ERR_BAD_ACCOUNT));
     }
+    let quote_mint = key_at(&p, PP_QUOTE_MINT);
+    let x = vault_amount(base, mint, pool.key())?;
+    let y = vault_amount(quote, &quote_mint, pool.key())?;
+    let v: i128 = if p.len() >= PP_VIRTUAL_QUOTE + 16 { i128::from_le_bytes(p[PP_VIRTUAL_QUOTE..PP_VIRTUAL_QUOTE + 16].try_into().unwrap()) } else { 0 };
+    let y_eff = (y.unwrap_or(0) as i128).saturating_add(v).clamp(0, u64::MAX as i128) as u64;
+    Ok((match x {
+        Some(x) if x > 0 && y.is_some() && y_eff > 0 => Some((x, y_eff)),
+        _ => None,
+    }, quote_mint))
+}
+
+/// A token account of `mint` owned by `owner` (Token or Token-2022: the same first 165 bytes): its
+/// balance, or None when it is frozen.
+fn vault_amount(vault: &AccountInfo, mint: &Pubkey, owner: &Pubkey) -> Result<Option<u64>, ProgramError> {
     if !TOKEN_PROGRAMS.iter().any(|t| vault.is_owned_by(t)) {
         return Err(err(ERR_BAD_ACCOUNT));
     }
     let v = vault.try_borrow_data()?;
-    // SPL token account (Token and Token-2022 share it): mint, owner, amount, ..., state at 108.
-    if v.len() < 165 || key_at(&v, 0) != *mint || key_at(&v, 32) != *pool.key() {
+    if v.len() < 165 || key_at(&v, 0) != *mint || key_at(&v, 32) != *owner {
         return Err(err(ERR_BAD_ACCOUNT));
     }
-    Ok(match v[108] {
-        1 => u64_at(&v, 64),
-        2 => 0, // frozen: nothing sells out of it
-        _ => return Err(err(ERR_BAD_ACCOUNT)),
-    })
+    match v[108] {
+        1 => Ok(Some(u64_at(&v, 64))),
+        2 => Ok(None),
+        _ => Err(err(ERR_BAD_ACCOUNT)),
+    }
 }
 
-/// USD e6 the market's registered pools take now at `LIVE_LOSS_BPS` average loss, valued at
-/// `price_e6`. `rest` is the borrow's accounts after its seven: the pools account, then each pool
-/// and its token vault in the order they were registered.
+/// Tokens a pump AMM pool takes while its sale averages at least `k` (Q64.64 quote atoms per token
+/// atom) after a fee of `fee_bps`: it pays y·dx/(x + dx) less the fee, an average of
+/// y(1−f)/(x + dx), so dx ≤ y(1−f)/k − x. Rounded down.
+pub fn pump_tokens(x: u64, y_eff: u64, fee_bps: u16, k: u128) -> u64 {
+    if k == 0 || fee_bps >= 10_000 {
+        return 0;
+    }
+    let a = y_eff as u128 * (10_000 - fee_bps) as u128 / 10_000;
+    ((a << 64) / k).saturating_sub(x as u128).min(u64::MAX as u128) as u64
+}
+
+/// A DLMM pair's swap parameters, as its swap reads them.
+struct Pair {
+    base_factor: u128,
+    filter: i64,
+    decay: i64,
+    reduction: u128,
+    vfc: u128,
+    max_va: u128,
+    power: u32,
+    va: u128,
+    vref: u128,
+    iref: i64,
+    last: i64,
+    active: i64,
+    bin_step: u128,
+}
+
+fn read_pair(d: &[u8]) -> Pair {
+    let u16_ = |o: usize| u16::from_le_bytes([d[o], d[o + 1]]);
+    let u32_ = |o: usize| u32::from_le_bytes(d[o..o + 4].try_into().unwrap());
+    Pair {
+        base_factor: u16_(LB_BASE_FACTOR) as u128,
+        filter: u16_(LB_FILTER) as i64,
+        decay: u16_(LB_DECAY) as i64,
+        reduction: u16_(LB_REDUCTION) as u128,
+        vfc: u32_(LB_VFC) as u128,
+        max_va: u32_(LB_MAX_VA) as u128,
+        power: d[LB_POWER] as u32,
+        va: u32_(LB_VA) as u128,
+        vref: u32_(LB_VREF) as u128,
+        iref: i32::from_le_bytes(d[LB_IREF..LB_IREF + 4].try_into().unwrap()) as i64,
+        last: i64::from_le_bytes(d[LB_LAST..LB_LAST + 8].try_into().unwrap()),
+        active: i32::from_le_bytes(d[LB_ACTIVE..LB_ACTIVE + 4].try_into().unwrap()) as i64,
+        bin_step: u16_(LB_BIN_STEP) as u128,
+    }
+}
+
+impl Pair {
+    /// The references a swap starting now uses (DLMM's update_references).
+    fn references(&self, now: i64) -> (u128, i64) {
+        let elapsed = now.saturating_sub(self.last);
+        if elapsed >= self.filter {
+            let vref = if elapsed < self.decay { self.va * self.reduction / 10_000 } else { 0 };
+            (vref, self.active)
+        } else {
+            (self.vref, self.iref)
+        }
+    }
+
+    /// The fee (of 1e9) a swap pays in bin `bin`: base plus variable, the accumulator growing with
+    /// each bin crossed (DLMM's update_volatility_accumulator, compute_variable_fee), capped at 10%.
+    fn fee(&self, refs: (u128, i64), bin: i64) -> u128 {
+        let va = (refs.0 + refs.1.abs_diff(bin) as u128 * 10_000).min(self.max_va);
+        let base = self.base_factor * self.bin_step * 10 * 10u128.pow(self.power);
+        let var = if self.vfc > 0 { (self.vfc * (va * self.bin_step).pow(2) + 99_999_999_999) / 100_000_000_000 } else { 0 };
+        (base + var).min(DLMM_MAX_FEE)
+    }
+}
+
+/// One pool as read in pass one.
+#[derive(Clone, Copy)]
+enum Pool {
+    Pump { x: u64, y_eff: u64 },
+    /// The pair's account, its x and y reserves and its bin arrays: `rest[at]`,
+    /// `rest[at + 1 ..= at + 2]`, `rest[at + 3 .. at + 3 + n]`.
+    Dlmm { at: usize, n: usize },
+    /// Cannot be sold into now (frozen, disabled, not yet active, empty): counts nothing.
+    Closed,
+}
+
+/// Walks a DLMM pair's bins from the active one down (selling x for y), in the arrays given:
+/// `f(bin, amount_y, price, fee)`, until `f` says stop or the arrays end.
+#[inline(never)]
+fn walk_bins(pair: &Pair, arrays: &[AccountInfo], now: i64, mut f: impl FnMut(u64, u128, u128) -> bool) -> ProgramResult {
+    let refs = pair.references(now);
+    let mut bin = pair.active;
+    for a in arrays {
+        let d = a.try_borrow_data()?;
+        let start = i64::from_le_bytes(d[BA_INDEX..BA_INDEX + 8].try_into().unwrap()) * BINS_PER_ARRAY;
+        while bin >= start {
+            let o = BA_BINS + BIN_LEN * (bin - start) as usize;
+            let ay = u64_at(&d, o + 8);
+            let price = u128::from_le_bytes(d[o + 16..o + 32].try_into().unwrap());
+            if !f(ay, price, pair.fee(refs, bin)) {
+                return Ok(());
+            }
+            bin -= 1;
+        }
+    }
+    Ok(())
+}
+
+/// The DLMM pair at `rest[at]`, its x and y reserves at `rest[at + 1]` and `rest[at + 2]`, and the
+/// bin arrays after them: checked, and counted as `Pool`. Both reserves are read: a reserve frozen
+/// before its mint's freeze authority was revoked stays frozen, so a revoked authority proves
+/// nothing.
+#[inline(never)]
+fn dlmm_pool(rest: &[AccountInfo], at: usize, mint: &Pubkey, clock: &Clock) -> Result<(Pool, Pubkey, usize), ProgramError> {
+    let pair_acc = &rest[at];
+    let d = pair_acc.try_borrow_data()?;
+    // The collateral must be the pair's x token, and the fee must come off the tokens in (a pair
+    // taking it off y pays less than counted here).
+    if d.len() != LB_LEN || d[..8] != DLMM_PAIR_DISC || key_at(&d, LB_X_MINT) != *mint || d[LB_COLLECT_FEE_MODE] != 0 {
+        return Err(err(ERR_BAD_ACCOUNT));
+    }
+    let quote = key_at(&d, LB_Y_MINT);
+    let reserve_x = rest.get(at + 1).ok_or(ProgramError::NotEnoughAccountKeys)?;
+    let reserve_y = rest.get(at + 2).ok_or(ProgramError::NotEnoughAccountKeys)?;
+    if *reserve_x.key() != key_at(&d, LB_RESERVE_X) || *reserve_y.key() != key_at(&d, LB_RESERVE_Y) {
+        return Err(err(ERR_BAD_ACCOUNT));
+    }
+    let reserves_open = vault_amount(reserve_x, mint, pair_acc.key())?.is_some() && vault_amount(reserve_y, &quote, pair_acc.key())?.is_some();
+    let pair = read_pair(&d);
+    let first = pair.active.div_euclid(BINS_PER_ARRAY);
+    // The bin arrays of this pair that follow, consecutive from the active bin's down.
+    let mut n = 0;
+    while at + 3 + n < rest.len() && n < MAX_BIN_ARRAYS {
+        let a = &rest[at + 3 + n];
+        if !a.is_owned_by(&DLMM) {
+            break;
+        }
+        let ad = a.try_borrow_data()?;
+        if ad.len() != BA_LEN || ad[..8] != DLMM_ARRAY_DISC || key_at(&ad, BA_PAIR) != *pair_acc.key() {
+            break;
+        }
+        if i64::from_le_bytes(ad[BA_INDEX..BA_INDEX + 8].try_into().unwrap()) != first - n as i64 {
+            return Err(err(ERR_BAD_ACCOUNT));
+        }
+        n += 1;
+    }
+    if n == 0 {
+        return Err(ProgramError::NotEnoughAccountKeys); // at least the active bin's array
+    }
+    let point = u64_at(&d, LB_ACTIVATION_POINT);
+    let now_point = if d[LB_ACTIVATION_TYPE] == 0 { clock.slot } else { clock.unix_timestamp.max(0) as u64 };
+    let open = d[LB_STATUS] == 0 && now_point >= point && reserves_open;
+    Ok((if open { Pool::Dlmm { at, n } } else { Pool::Closed }, quote, 3 + n))
+}
+
+/// USD e6 the market's registered pools take now, valued at `price_e6`: tokens sold at no more
+/// than `LIVE_LOSS_BPS` average loss against the best small sale among them (P*, the feed's
+/// measure). Each pool is counted on its own against P*, so their total also averages at least
+/// (1 − L)·P*: it can only be less than what a router splitting across them would sell.
+/// `rest` is the borrow's accounts after its seven: the pools account, then for each registered
+/// pool in order, a pump AMM pool with its base and quote vaults, or a DLMM pair with its x
+/// and y reserves and its bin arrays from the active bin's down (at least that one, at most
+/// `MAX_BIN_ARRAYS`). All pools
+/// must share one quote token, SOL, USDC or USDT.
+#[inline(never)]
 fn live_exit_e6(program_id: &Pubkey, rest: &[AccountInfo], market: &Pubkey, m: &Market, price_e6: u64) -> Result<u64, ProgramError> {
-    let Some((pools, pairs)) = rest.split_first() else {
+    let Some((pools, accs)) = rest.split_first() else {
         return Err(ProgramError::NotEnoughAccountKeys);
     };
     if !pools.is_owned_by(program_id) {
@@ -395,18 +605,95 @@ fn live_exit_e6(program_id: &Pubkey, rest: &[AccountInfo], market: &Pubkey, m: &
     if at != *pools.key() {
         return Err(ProgramError::InvalidSeeds);
     }
-    let n = d[L_COUNT] as usize;
-    if n == 0 || n > MAX_POOLS || pairs.len() < 2 * n {
+    let count = d[L_COUNT] as usize;
+    let pump_fee = u16::from_le_bytes([d[L_PUMP_FEE], d[L_PUMP_FEE + 1]]);
+    if count == 0 || count > MAX_POOLS {
         return Err(ProgramError::NotEnoughAccountKeys);
     }
-    let mut tokens: u64 = 0;
-    for i in 0..n {
-        let (pool, vault) = (&pairs[2 * i], &pairs[2 * i + 1]);
-        if *pool.key() != key_at(&d, L_POOLS + 32 * i) {
+    let clock = Clock::get()?;
+    let now = clock.unix_timestamp;
+
+    // Pass one: check every pool and find the best small sale, P*.
+    let mut seen = [Pool::Closed; MAX_POOLS];
+    let mut quote: Option<Pubkey> = None;
+    let mut best: u128 = 0;
+    let mut j = 0;
+    for (i, slot) in seen.iter_mut().enumerate().take(count) {
+        let acc = accs.get(j).ok_or(ProgramError::NotEnoughAccountKeys)?;
+        if *acc.key() != key_at(&d, L_POOLS + 32 * i) {
             return Err(err(ERR_BAD_ACCOUNT));
         }
-        let r = pool_reserve(pool, vault, &m.collateral_mint)?;
-        tokens = tokens.saturating_add(sellable_tokens(r, LIVE_LOSS_BPS));
+        let (pool, q, used) = if acc.is_owned_by(&PUMP_AMM) {
+            let base = accs.get(j + 1).ok_or(ProgramError::NotEnoughAccountKeys)?;
+            let qv = accs.get(j + 2).ok_or(ProgramError::NotEnoughAccountKeys)?;
+            let (r, q) = pump_pool(acc, base, qv, &m.collateral_mint)?;
+            (r.map_or(Pool::Closed, |(x, y_eff)| Pool::Pump { x, y_eff }), q, 3)
+        } else if acc.is_owned_by(&DLMM) {
+            dlmm_pool(accs, j, &m.collateral_mint, &clock)?
+        } else {
+            return Err(err(ERR_BAD_ACCOUNT));
+        };
+        if !DEEP_QUOTES.contains(&q) || quote.is_some_and(|k| k != q) {
+            return Err(err(ERR_BAD_ACCOUNT));
+        }
+        quote = Some(q);
+        // A small sale's price: a pump AMM pool's before its fee, a DLMM pair's active bin after
+        // its fee. Both at least what a small sale gets, so P* is never too low.
+        let small = match pool {
+            Pool::Pump { x, y_eff } => ((y_eff as u128) << 64) / x as u128,
+            Pool::Dlmm { at, n } => {
+                let pair = read_pair(&accs[at].try_borrow_data()?);
+                let mut p = 0u128;
+                walk_bins(&pair, &accs[at + 3..at + 3 + n], now, |_, price, fee| {
+                    p = price / DLMM_FEE_PRECISION * (DLMM_FEE_PRECISION - fee) + (price % DLMM_FEE_PRECISION) * (DLMM_FEE_PRECISION - fee) / DLMM_FEE_PRECISION + 1;
+                    false
+                })?;
+                p
+            }
+            Pool::Closed => 0,
+        };
+        best = best.max(small);
+        *slot = pool;
+        j += used;
+    }
+    if best == 0 {
+        return Ok(0);
+    }
+    let k = (best / 10_000 * (10_000 - LIVE_LOSS_BPS) as u128) + (best % 10_000 * (10_000 - LIVE_LOSS_BPS) as u128).div_ceil(10_000);
+
+    // Pass two: what each pool takes while its sale averages at least k = (1 − L)·P*.
+    let mut tokens: u64 = 0;
+    for pool in seen.iter().take(count) {
+        let t = match *pool {
+            Pool::Pump { x, y_eff } => pump_tokens(x, y_eff, pump_fee, k),
+            Pool::Dlmm { at, n } => {
+                let pair = read_pair(&accs[at].try_borrow_data()?);
+                let (mut g, mut v) = (0u64, 0u128);
+                walk_bins(&pair, &accs[at + 3..at + 3 + n], now, |ay, price, fee| {
+                    if ay == 0 {
+                        return true;
+                    }
+                    if price == 0 {
+                        return false;
+                    }
+                    // Tokens in to take the bin's y, its fee on top (rounded up, as the swap does).
+                    let net = ((ay as u128) << 64).div_ceil(price);
+                    let Some(gross) = net.checked_mul(DLMM_FEE_PRECISION).map(|a| a.div_ceil(DLMM_FEE_PRECISION - fee)) else { return false };
+                    let Some(g2) = (g as u128).checked_add(gross).filter(|s| *s < u64::MAX as u128) else { return false };
+                    match mul_q64_ceil(g2 as u64, k) {
+                        Some(need) if v + ay as u128 >= need => {
+                            g = g2 as u64;
+                            v += ay as u128;
+                            true
+                        }
+                        _ => false,
+                    }
+                })?;
+                g
+            }
+            Pool::Closed => 0,
+        };
+        tokens = tokens.saturating_add(t);
     }
     Ok(value_e6(tokens, price_e6, m.decimals))
 }
@@ -573,6 +860,7 @@ fn deposit(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Progra
     Ok(())
 }
 
+#[inline(never)]
 fn borrow(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
     let amount = amount_arg(data)?;
     let [owner, market, position, feed, loan_vault, owner_loan, _token, ..] = accounts else {
@@ -625,11 +913,12 @@ fn borrow(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Program
 }
 
 fn set_pools(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
-    if data.len() < 2 {
+    if data.len() < 4 {
         return Err(ProgramError::InvalidInstructionData);
     }
-    let n = data[1] as usize;
-    if n == 0 || n > MAX_POOLS || data.len() != 2 + 32 * n {
+    let pump_fee = u16::from_le_bytes([data[1], data[2]]);
+    let n = data[3] as usize;
+    if n == 0 || n > MAX_POOLS || data.len() != 4 + 32 * n || pump_fee >= 10_000 {
         return Err(ProgramError::InvalidInstructionData);
     }
     let [authority, market, pools, _system, ..] = accounts else {
@@ -642,7 +931,7 @@ fn set_pools(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Prog
     if m.feed_mint != m.collateral_mint {
         return Err(err(ERR_BAD_ACCOUNT));
     }
-    let keys = &data[2..];
+    let keys = &data[4..];
     for i in 0..n {
         for j in 0..i {
             if keys[32 * i..32 * i + 32] == keys[32 * j..32 * j + 32] {
@@ -667,6 +956,7 @@ fn set_pools(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Prog
     d[8] = 1;
     d[L_BUMP] = bump;
     d[L_COUNT] = n as u8;
+    d[L_PUMP_FEE..L_PUMP_FEE + 2].copy_from_slice(&pump_fee.to_le_bytes());
     d[L_MARKET..L_MARKET + 32].copy_from_slice(market.key());
     d[L_POOLS..L_POOLS + 32 * n].copy_from_slice(keys);
     drop(d);
@@ -787,20 +1077,24 @@ mod tests {
     }
 
     #[test]
-    fn sellable_tokens_is_the_models_reserve_rule_and_loses_at_most_l() {
-        // x·L/(1−L), engine/model.ts exitWidthFromReserves.
-        assert_eq!(sellable_tokens(19_000_000, 500), 1_000_000);
-        // Selling that many into a constant-product pool averages at least 1−L of a small sale's
-        // price, x/(x + dx) (the fee cancels); one more atom per thousand averages less.
-        for x in [26_638_118_962_556u64, 44_572_164_640_977, 1_000_000_000, 7] {
-            let dx = sellable_tokens(x, 500) as f64;
-            let avg = |dx: f64| x as f64 / (x as f64 + dx);
-            assert!(avg(dx) >= 0.95 - 1e-12);
-            if dx > 1000.0 {
-                assert!(avg(dx * 1.001) < 0.95);
-            }
-        }
-        assert_eq!(sellable_tokens(u64::MAX, 500), u64::MAX / 19);
-        assert_eq!(sellable_tokens(1_000, 10_000), 0);
+    fn pump_tokens_is_the_models_reserve_rule_when_the_pool_is_the_best_price() {
+        // k = (1 − L)·y/x and no fee: x·L/(1−L), engine/model.ts exitWidthFromReserves.
+        let (x, y) = (19_000_000u64, 3_800_000u64); // price 0.2
+        let k = ((y as u128) << 64) / x as u128 * 9_500 / 10_000;
+        assert!(pump_tokens(x, y, 0, k).abs_diff(1_000_000) <= 1);
+        // A 1% fee: y·0.99/k − x.
+        assert!(pump_tokens(x, y, 100, k).abs_diff(800_000) <= 1);
+        // A pool whose own price is already below k takes nothing.
+        assert_eq!(pump_tokens(x, y / 2, 0, k), 0);
+        assert_eq!(pump_tokens(x, y, 0, 0), 0);
+    }
+
+    #[test]
+    fn mul_q64_ceil_rounds_up() {
+        assert_eq!(mul_q64_ceil(3, Q64 / 2), Some(2));
+        assert_eq!(mul_q64_ceil(4, Q64 / 2), Some(2));
+        assert_eq!(mul_q64_ceil(u64::MAX, Q64 * 5), Some(u64::MAX as u128 * 5));
+        // a < 2^64 and k's high half < 2^64: the product never passes 2^128.
+        assert_eq!(mul_q64_ceil(u64::MAX, u128::MAX), Some((u64::MAX as u128) * (u64::MAX as u128) + u64::MAX as u128));
     }
 }

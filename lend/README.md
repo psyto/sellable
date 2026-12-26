@@ -14,20 +14,41 @@ its market, or an entry not rewritten for 2 hours: no lending (`0x5e31`). Repayi
 withdrawing with a debt must leave the debt within the LTV.
 
 **Live exit, counted in the borrow (2026-12-26, LiteSVM only, not on devnet yet).** The feed is
-written hourly. A market's authority may also register up to four pump AMM pools of the token
-(`set pools`, tag 8). From then on, every borrow reads those pools' token vaults in the same
+written hourly. A market's authority may also register up to four pools of the token: pump AMM
+pools and Meteora DLMM pairs, all against one quote (SOL, USDC or USDT) (`set pools`, tag 8, with
+an upper bound on a pump AMM sale's fee). From then on every borrow reads them in the same
 transaction and refuses (`0x5e3a`) once the day's lending plus the loan passes what they take now
-at 5% loss against a small sale. That is the feed's own measure, x·L/(1−L) of each vault. It only
-ever lowers the feed's limit: liquidity added for the borrow lifts nothing past the feed's exit,
-and the day's limit stored in the market is never set from it, so a pool thinned for a moment
-stops lending only while it stays thin. What it catches is a pool emptied between the keeper's
-writes. Reading one pool costs 3,766 compute units (11,776 to 15,542 for a borrow).
+at 5% average loss against the best small sale among them, P*, the feed's measure. A pump AMM
+pool is read from its two vaults and its virtual quote reserves; a DLMM pair (fee taken off the
+tokens in; a pair taking it off y is refused) from its two reserves and bin by bin from the
+active one down, with the fee its swap would charge in each bin. A frozen vault or reserve (one
+frozen before its mint's freeze authority was revoked stays frozen), or a pair that is disabled or
+not yet active, counts nothing. Each pool counts only while its
+own sale averages at least 95% of P*, so the total can only be less than what a router splitting
+across them would sell.
 
-Checked on three real pools (CLAUDIA, MIHAO, TWO; [`tests/fixtures`](tests/fixtures/README.md)):
-the count matches Jupiter's quote through each pool to 0.00002. But it is limited: **one pump AMM
-pool is 29-35% of what Jupiter sells over all routes**, and the rest goes through Meteora DLMM.
-Two more gaps before mainnet: the pools' tokens are Token-2022 and this program moves only classic
-SPL tokens, and the tokens are valued at the authority's posted price, not the pool's own.
+It only ever lowers the feed's limit: liquidity added for the borrow lifts nothing past the
+feed's exit, and the day's limit stored in the market is never set from it, so a pool thinned for
+a moment stops lending only while it stays thin. What it catches is a pool emptied between the
+keeper's writes.
+
+![The live count against Jupiter's all-route exit at 5% loss, 2026-12-26: CLAUDIA 0.29 with its pump AMM pool alone and 0.86 with its three DLMM pairs added, MIHAO 0.35 and 0.78, TWO 0.30 and 0.90](../docs/img/live-exit.svg)
+
+<sub>Drawn from `lend/` by `python3 -I tests/fixtures/plot_live_exit.py tests/fixtures/routed-20261226.jsonl tests/fixtures/ref-vs-routed-20261226.jsonl ../docs/img/live-exit.svg`; method and both runs in [`tests/fixtures`](tests/fixtures/README.md).</sub>
+
+Checked on three real tokens (CLAUDIA, MIHAO, TWO; [`tests/fixtures`](tests/fixtures/README.md)):
+the DLMM swap reproduction matches Jupiter's quotes through one pair to the lamport; the program's
+count on a one-slot snapshot of CLAUDIA's four pools equals an integer reference to the atom; and
+the count is 78-90% of what Jupiter sells over all routes. A borrow over CLAUDIA's four pools costs about
+150,000 compute units. With each pair's first bin array it fits a legacy transaction (23
+accounts, 905 bytes) and counts the same as with all of them here, since against P* every pair
+reaches 5% within its first array; with all 14 arrays (34 accounts, 1,268 bytes) it needs a v0
+transaction with a lookup table.
+
+Still missing before mainnet: Raydium CLMM (35% of CLAUDIA's route), a DLMM pair whose x is the
+quote, the pools' tokens being Token-2022 while this program moves only classic SPL tokens, and
+the tokens being valued at the authority's posted price rather than the pools' own.
+
 Liquidation here hands the collateral to the liquidator and sells nothing, so there is no
 minimum to enforce yet. A liquidation that sells through a pool by CPI will revert the whole
 transaction when the proceeds fall below the posted price × (1 − 5%): a manipulated or thin pool

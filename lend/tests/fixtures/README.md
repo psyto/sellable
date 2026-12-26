@@ -1,4 +1,4 @@
-# Real pump AMM pools, for the live exit
+# Real pump AMM pools and Meteora DLMM pairs, for the live exit
 
 Three mainnet pump AMM (pumpswap) pools of tokens Sellable's board gave a market at
 2026-12-22 23:50 UTC (CLAUDIA, MIHAO, TWO), each with its token vault and mint, read at one slot
@@ -47,3 +47,42 @@ the tokens Jupiter sells at 5% loss over all routes, and the pool's count.
 
 The rest goes through Meteora DLMM (and, for CLAUDIA, Raydium CLMM). A market that registers
 only its pump AMM pool lends about a third of what the feed allows.
+
+**The pump AMM quote side** ([pump-public-docs](https://github.com/pump-fun/pump-public-docs),
+`NEGATIVE_VIRTUAL_QUOTE_RESERVES.md`): sales are priced on the quote vault plus
+`virtual_quote_reserves`, a signed i128 at offset 245 (17.58 SOL on all three pools here, though
+`PUMP_SWAP_README.md` still says it is 0 everywhere). v2 trades keep fees in the vault and take them
+off this field, so the raw vault is not liquidity.
+
+## Meteora DLMM
+
+`claudia_all/` holds CLAUDIA's pump AMM pool with both vaults and its three DLMM pairs with their bin
+arrays, read at one slot (486141941, 2026-12-26 09:10 UTC) by `fetch_claudia_all.py`. Layout:
+`LbPair` is 904 bytes (base factor 8, filter 10, decay 12, reduction 14, variable fee control 16,
+max accumulator 20, base fee power 34, accumulator 40, reference 44, index reference 48, last
+update 56, active bin 76, bin step 80, status 82, activation type 86, x mint 88, y mint 120,
+activation point 816). A `BinArray` is 10,136 bytes: index at 8, pair at 24, then 70 bins of
+144 bytes (amount x, amount y, price as Q64.64 y atoms per x atom). The stored prices equal
+(1 + bin step)^id in every bin read.
+
+**The swap, against Jupiter through one pair** (`dlmm_sim.py`, `dlmm_vs_jup.py`, 09:02 UTC): the
+fee comes off the tokens in, and it rises with each bin crossed (the volatility accumulator).
+Where Jupiter routed the whole sale through one pair, the simulation gave the same proceeds to
+the lamport: CLAUDIA 4Xtav 30,000 and 80,000 tokens (the second crosses a bin, fee 0.7500% to
+0.7525%), TWO cC5k 100,000 and 400,000 tokens (the second crosses a bin, with the references inside the
+decay period).
+
+**One reference price.** Counting each pool against its own small sale overcounted: a pool with a
+higher fee starts lower, so 5% below its own price is more below the best. Pumpswap plus all DLMM
+pairs came to 1.06-1.21 times Jupiter's all-route exit. Counting every pool against the best small
+sale among them, P* (`ref_count.py`, `ref_vs_routed.py`, `ref-vs-routed-20261226.jsonl`, 09:09 UTC,
+pump fee bound 1%):
+
+| token | counted | Jupiter, all routes | counted / all |
+|---|---|---|---|
+| CLAUDIA (pump + 3 DLMM; Raydium CLMM not read) | 4,128,338 | 4,784,204 | 0.863 |
+| MIHAO (pump + 3 DLMM) | 3,377,251 | 4,310,166 | 0.784 |
+| TWO (pump + 3 DLMM) | 7,105,132 | 7,874,743 | 0.902 |
+
+`ref_fixture.py` computes the same count on `claudia_all/` offline, at the tests' unix time
+1,800,000,000: 4,128,343.456530 tokens, which `tests/svm.rs` requires of the program to the atom.
