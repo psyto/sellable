@@ -49,23 +49,25 @@
 //!   collateral vault, loan vault, system program], data: feed keeper (32), feed mint (32: the
 //!   token whose entry the market reads; the collateral mint itself on mainnet, a mainnet token's
 //!   entry for a devnet test mint), max price age (u64 s), max jump (u16 bps). The vaults are token
-//!   accounts owned by the market's address.
+//!   accounts owned by the market's address. The collateral may be a classic SPL mint or a
+//!   Token-2022 one with no extension but MetadataPointer and TokenMetadata (pump's), its vault a
+//!   Token-2022 account with at most ImmutableOwner; the loan mint is classic.
 //! - 1 post price: [authority (signer), market (writable)], data: USD e6 per whole token (u64).
 //! - 2 rearm: [authority (signer), market (writable)], data: the same.
 //! - 3 deposit: [owner (signer, writable), market (writable), position (writable), owner's
-//!   collateral account (writable), collateral vault (writable), token program, system program],
+//!   collateral account (writable), collateral vault (writable), the collateral's token program, system program],
 //!   data: amount (u64). Creates the position on first use.
 //! - 4 borrow: [owner (signer), market (writable), position (writable), feed entry, loan vault
 //!   (writable), owner's loan account (writable), token program], data: amount (u64).
 //! - 5 repay: [owner (signer), market, position (writable), owner's loan account (writable), loan
 //!   vault (writable), token program], data: amount (u64).
 //! - 6 withdraw: [owner (signer), market (writable), position (writable), feed entry, collateral
-//!   vault (writable), owner's collateral account (writable), token program], data: amount (u64).
+//!   vault (writable), owner's collateral account (writable), the collateral's token program], data: amount (u64).
 //!   With no debt the feed entry is not read (pass any account).
 //! - 7 liquidate: [liquidator (signer), market (writable), position (writable), feed entry,
 //!   liquidator's loan account (writable), loan vault (writable), collateral vault (writable),
-//!   liquidator's collateral account (writable), token program], data: amount to repay (u64),
-//!   the position's owner (32).
+//!   liquidator's collateral account (writable), token program, and for a Token-2022 collateral
+//!   the Token-2022 program], data: amount to repay (u64), the position's owner (32).
 //! - 8 set pools: [authority (signer, writable), market (writable), pools (writable: PDA
 //!   ["pools", market]), system program], data: count (u8, 1 to 4), the pool addresses (32 each,
 //!   distinct). Only for a market whose feed mint
@@ -76,7 +78,7 @@
 
 use pinocchio::{
     account_info::AccountInfo,
-    instruction::{Seed, Signer},
+    instruction::{AccountMeta, Instruction, Seed, Signer},
     program_error::ProgramError,
     pubkey::{find_program_address, Pubkey},
     sysvars::{clock::Clock, rent::Rent, Sysvar},
@@ -85,7 +87,7 @@ use pinocchio::{
 use pinocchio_system::instructions::{Allocate, Assign, CreateAccount, Transfer as SolTransfer};
 use pinocchio_token::{
     instructions::Transfer,
-    state::{Mint, TokenAccount},
+    state::Mint,
 };
 use price_guard::{JumpLatch, Rolling};
 
@@ -253,6 +255,7 @@ const M_ROLLING: usize = M_LATCH + JumpLatch::LEN;
 const M_LIQ_THRESHOLD: usize = M_ROLLING + Rolling::LEN; // u16 bps, last read from the feed
 const M_LIQ_BONUS: usize = M_LIQ_THRESHOLD + 2; // u16 bps, last read from the feed
 const M_POOLS: usize = M_LIQ_BONUS + 2; // u8, 1 once pools are registered (was spare, zero)
+const M_COLL_T22: usize = M_POOLS + 1; // u8, 1 when the collateral is a Token-2022 mint (was spare, zero)
 pub const MARKET_LEN: usize = M_LIQ_BONUS + 6;
 
 // Pools layout (PDA ["pools", market]).
@@ -326,6 +329,8 @@ pub struct Market {
     pub liq_threshold_bps: u16,
     pub liq_bonus_bps: u16,
     pub has_pools: bool,
+    /// The collateral is a Token-2022 mint: its transfers go to that program.
+    pub collateral_t22: bool,
 }
 
 pub fn read_market(d: &[u8]) -> Option<Market> {
@@ -352,6 +357,7 @@ pub fn read_market(d: &[u8]) -> Option<Market> {
         liq_threshold_bps: u16::from_le_bytes([d[M_LIQ_THRESHOLD], d[M_LIQ_THRESHOLD + 1]]),
         liq_bonus_bps: u16::from_le_bytes([d[M_LIQ_BONUS], d[M_LIQ_BONUS + 1]]),
         has_pools: d[M_POOLS] != 0,
+        collateral_t22: d[M_COLL_T22] != 0,
     })
 }
 
@@ -1014,13 +1020,91 @@ fn fresh_price(m: &Market, now: u64) -> Result<u64, ProgramError> {
     Ok(m.price_e6)
 }
 
-/// A token account of `mint`, owned by `owner` (for the vaults: the market's address).
-fn check_token_account(acc: &AccountInfo, mint: &Pubkey, owner: &Pubkey) -> ProgramResult {
-    let t = TokenAccount::from_account_info(acc)?;
-    if t.mint() != mint || t.owner() != owner {
+/// Token-2022 mint extensions a collateral may carry: where its name and symbol live, and the name
+/// and symbol (pump's Token-2022 mints carry these two and nothing else). Every other extension is
+/// refused, among them a permanent delegate (could take the vault's tokens), a transfer hook or fee
+/// (the vault would get less, or a transfer could fail), pausable, non-transferable and a default
+/// frozen state. A mint's extensions are fixed when it is created, so the check at init holds.
+const T22_MINT_EXTENSIONS: [u16; 2] = [18, 19]; // MetadataPointer, TokenMetadata
+/// Token-2022 account extensions a collateral vault may carry: immutable owner (an associated token
+/// account's).
+const T22_ACCOUNT_EXTENSIONS: [u16; 1] = [7]; // ImmutableOwner
+const T22_BASE: usize = 165; // a Token-2022 account's type byte, after the 165-byte base and padding
+
+/// The TLV extensions after a Token-2022 account's type byte, each in `allowed`; `kind` is the type
+/// byte (1 mint, 2 token account). An account of just its base (82 or 165 bytes) has none.
+fn t22_extensions_ok(d: &[u8], base: usize, kind: u8, allowed: &[u16]) -> bool {
+    if d.len() == base {
+        return true;
+    }
+    if d.len() <= T22_BASE || d[T22_BASE] != kind || (base == 82 && d[82..T22_BASE].iter().any(|b| *b != 0)) {
+        return false;
+    }
+    let mut o = T22_BASE + 1;
+    while o + 4 <= d.len() {
+        let t = u16::from_le_bytes([d[o], d[o + 1]]);
+        let l = u16::from_le_bytes([d[o + 2], d[o + 3]]) as usize;
+        if t == 0 {
+            break; // the rest is unused space
+        }
+        if !allowed.contains(&t) || o + 4 + l > d.len() {
+            return false;
+        }
+        o += 4 + l;
+    }
+    true
+}
+
+/// The collateral mint's decimals and whether it is Token-2022 (with only the extensions above).
+/// It must have no freeze authority: one could freeze the vault and stop withdrawals and
+/// liquidation (the feed gives such a token no market, but a devnet test mint reads another's entry).
+fn collateral_mint(mint: &AccountInfo) -> Result<(u8, bool), ProgramError> {
+    let t22 = if mint.is_owned_by(&TOKEN_PROGRAMS[0]) {
+        false
+    } else if mint.is_owned_by(&TOKEN_PROGRAMS[1]) {
+        true
+    } else {
+        return Err(err(ERR_BAD_ACCOUNT));
+    };
+    let d = mint.try_borrow_data()?;
+    let shape = if t22 { d.len() >= 82 && t22_extensions_ok(&d, 82, 1, &T22_MINT_EXTENSIONS) } else { d.len() == 82 };
+    if !shape || d[45] != 1 || d[46..50] != [0; 4] {
+        return Err(err(ERR_BAD_ACCOUNT));
+    }
+    Ok((d[44], t22))
+}
+
+/// A vault: a token account of `mint` owned by `owner` (the market's address) under the classic
+/// program or (`t22`) Token-2022 with at most the extensions above; initialized, not wrapped SOL,
+/// with no delegate and no close authority. A close authority kept from before the account was
+/// handed to the market could close the vault while empty and recreate it at the same address
+/// under another owner; a delegate could move what is in it.
+fn check_vault(acc: &AccountInfo, mint: &Pubkey, owner: &Pubkey, t22: bool) -> ProgramResult {
+    if !acc.is_owned_by(&TOKEN_PROGRAMS[t22 as usize]) {
+        return Err(err(ERR_BAD_ACCOUNT));
+    }
+    let d = acc.try_borrow_data()?;
+    let none = |o: usize| d[o..o + 4] == [0; 4]; // a COption's tag
+    let shape = if t22 { d.len() >= 165 && t22_extensions_ok(&d, 165, 2, &T22_ACCOUNT_EXTENSIONS) } else { d.len() == 165 };
+    if !shape || key_at(&d, 0) != *mint || key_at(&d, 32) != *owner || d[108] != 1 || !none(72) || !none(109) || !none(129) {
         return Err(err(ERR_BAD_ACCOUNT));
     }
     Ok(())
+}
+
+/// A token transfer through `program` (the classic token program or Token-2022, whose `Transfer`
+/// is the same instruction): pinocchio-token's `Transfer` with the program chosen.
+fn transfer(program: &Pubkey, from: &AccountInfo, to: &AccountInfo, authority: &AccountInfo, amount: u64, signers: &[Signer]) -> ProgramResult {
+    let metas = [AccountMeta::writable(from.key()), AccountMeta::writable(to.key()), AccountMeta::readonly_signer(authority.key())];
+    let mut data = [0u8; 9];
+    data[0] = 3;
+    data[1..].copy_from_slice(&amount.to_le_bytes());
+    let ix = Instruction { program_id: program, accounts: &metas, data: &data };
+    pinocchio::program::invoke_signed(&ix, &[from, to, authority], signers)
+}
+
+fn collateral_program(m: &Market) -> &'static Pubkey {
+    &TOKEN_PROGRAMS[m.collateral_t22 as usize]
 }
 
 fn now() -> Result<u64, ProgramError> {
@@ -1076,12 +1160,12 @@ fn init(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
     if market.data_len() != 0 {
         return Err(ProgramError::AccountAlreadyInitialized);
     }
-    let decimals = Mint::from_account_info(coll_mint)?.decimals();
+    let (decimals, t22) = collateral_mint(coll_mint)?;
     if decimals > 18 || Mint::from_account_info(loan_mint)?.decimals() != LOAN_DECIMALS {
         return Err(err(ERR_BAD_ACCOUNT));
     }
-    check_token_account(coll_vault, coll_mint.key(), market.key())?;
-    check_token_account(loan_vault, loan_mint.key(), market.key())?;
+    check_vault(coll_vault, coll_mint.key(), market.key(), t22)?;
+    check_vault(loan_vault, loan_mint.key(), market.key(), false)?;
     let max_age = u64_at(data, 65);
     let max_jump = u16::from_le_bytes([data[73], data[74]]);
     if max_age == 0 || max_jump == 0 {
@@ -1106,6 +1190,7 @@ fn init(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
     d[M_LOAN_VAULT..M_LOAN_VAULT + 32].copy_from_slice(loan_vault.key());
     put_u64(&mut d, M_MAX_AGE, max_age);
     d[M_MAX_JUMP..M_MAX_JUMP + 2].copy_from_slice(&max_jump.to_le_bytes());
+    d[M_COLL_T22] = t22 as u8;
     Ok(())
 }
 
@@ -1162,7 +1247,7 @@ fn deposit(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Progra
         d[P_OWNER..P_OWNER + 32].copy_from_slice(owner.key());
     }
     let (coll, debt) = load_position(program_id, position, market.key(), owner.key())?;
-    Transfer { from: owner_coll, to: coll_vault, authority: owner, amount }.invoke()?;
+    transfer(collateral_program(&m), owner_coll, coll_vault, owner, amount, &[])?;
     store_position(position, coll.checked_add(amount).ok_or(ProgramError::ArithmeticOverflow)?, debt)?;
     let mut d = market.try_borrow_mut_data()?;
     put_u64(&mut d, M_TOTAL, m.total_collateral.checked_add(amount).ok_or(ProgramError::ArithmeticOverflow)?);
@@ -1329,7 +1414,7 @@ fn withdraw(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Progr
     }
     let bump_seed = [m.bump];
     let seeds = [Seed::from(MARKET_SEED), Seed::from(&m.authority), Seed::from(&m.collateral_mint), Seed::from(&bump_seed)];
-    Transfer { from: coll_vault, to: owner_coll, authority: market, amount }.invoke_signed(&[Signer::from(&seeds)])?;
+    transfer(collateral_program(&m), coll_vault, owner_coll, market, amount, &[Signer::from(&seeds)])?;
     store_position(position, left, debt)?;
     let mut d = market.try_borrow_mut_data()?;
     put_u64(&mut d, M_TOTAL, m.total_collateral.saturating_sub(amount));
@@ -1374,7 +1459,7 @@ fn liquidate(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Prog
     Transfer { from: liq_loan, to: loan_vault, authority: liquidator, amount }.invoke()?;
     let bump_seed = [m.bump];
     let seeds = [Seed::from(MARKET_SEED), Seed::from(&m.authority), Seed::from(&m.collateral_mint), Seed::from(&bump_seed)];
-    Transfer { from: coll_vault, to: liq_coll, authority: market, amount: seize }.invoke_signed(&[Signer::from(&seeds)])?;
+    transfer(collateral_program(&m), coll_vault, liq_coll, market, seize, &[Signer::from(&seeds)])?;
     store_position(position, coll - seize, debt - amount)?;
     let mut d = market.try_borrow_mut_data()?;
     put_u64(&mut d, M_TOTAL, m.total_collateral.saturating_sub(seize));

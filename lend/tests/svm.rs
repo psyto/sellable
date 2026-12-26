@@ -37,6 +37,8 @@ struct Env {
     market: Pubkey,
     coll_vault: Pubkey,
     loan_vault: Pubkey,
+    /// The collateral's token program: TOKEN, or TOKEN_2022 for a Token-2022 mint.
+    coll_program: Pubkey,
 }
 
 fn set_time(svm: &mut LiteSVM, unix: i64) {
@@ -64,7 +66,8 @@ fn put_token(svm: &mut LiteSVM, mint: &Pubkey, owner: &Pubkey, amount: u64) -> P
 }
 
 fn balance(svm: &LiteSVM, k: &Pubkey) -> u64 {
-    TokenAccount::unpack(&svm.get_account(k).unwrap().data).unwrap().amount
+    // The amount at 64, in a classic account and a Token-2022 one alike.
+    u64::from_le_bytes(svm.get_account(k).unwrap().data[64..72].try_into().unwrap())
 }
 
 fn send(svm: &mut LiteSVM, ix: Instruction, signer: &Keypair) -> Result<(), TransactionError> {
@@ -104,6 +107,27 @@ fn setup(entry: Entry) -> Env {
 
 /// `coll_mint`: put the collateral's (classic SPL) mint at this address, for a real pool's token.
 fn setup_at(entry: Entry, coll_mint: Option<Pubkey>) -> Env {
+    setup_with(entry, coll_mint, None)
+}
+
+/// A Token-2022 account: the classic 165 bytes, its type byte (2) and an ImmutableOwner extension,
+/// as an associated token account has.
+fn put_t22_token(svm: &mut LiteSVM, mint: &Pubkey, owner: &Pubkey, amount: u64) -> Pubkey {
+    let k = Pubkey::new_unique();
+    let mut data = vec![0u8; TokenAccount::LEN];
+    TokenAccount { mint: *mint, owner: *owner, amount, delegate: None.into(), state: AccountState::Initialized, is_native: None.into(), delegated_amount: 0, close_authority: None.into() }.pack_into_slice(&mut data);
+    data.extend_from_slice(&[2, 7, 0, 0, 0]);
+    svm.set_account(k, Account { lamports: 1_000_000_000, data, owner: TOKEN_2022, executable: false, rent_epoch: 0 }).unwrap();
+    k
+}
+
+fn put_coll_token(e: &mut Env, owner: &Pubkey, amount: u64) -> Pubkey {
+    let mint = e.coll_mint;
+    if e.coll_program == TOKEN_2022 { put_t22_token(&mut e.svm, &mint, owner, amount) } else { put_token(&mut e.svm, &mint, owner, amount) }
+}
+
+/// `t22_mint`: the bytes of a Token-2022 mint (a mainnet one, tests/fixtures/) put at `coll_mint`.
+fn setup_with(entry: Entry, coll_mint: Option<Pubkey>, t22_mint: Option<&[u8]>) -> Env {
     let mut svm = LiteSVM::new();
     let lend = Pubkey::new_unique();
     let feed_program = Pubkey::new_from_array(FEED_PROGRAM);
@@ -114,20 +138,25 @@ fn setup_at(entry: Entry, coll_mint: Option<Pubkey>) -> Env {
     let keeper = Keypair::new();
     svm.airdrop(&authority.pubkey(), 10_000_000_000).unwrap();
     svm.airdrop(&keeper.pubkey(), 10_000_000_000).unwrap();
-    let coll_mint = match coll_mint {
-        Some(k) => {
+    let coll_mint = match (coll_mint, t22_mint) {
+        (Some(k), Some(bytes)) => {
+            svm.set_account(k, Account { lamports: 1_000_000_000, data: bytes.to_vec(), owner: TOKEN_2022, executable: false, rent_epoch: 0 }).unwrap();
+            k
+        }
+        (Some(k), None) => {
             let mut data = vec![0u8; Mint::LEN];
             Mint { mint_authority: None.into(), supply: u64::MAX / 2, decimals: 6, is_initialized: true, freeze_authority: None.into() }.pack_into_slice(&mut data);
             svm.set_account(k, Account { lamports: 1_000_000_000, data, owner: TOKEN, executable: false, rent_epoch: 0 }).unwrap();
             k
         }
-        None => put_mint(&mut svm, 6),
+        (None, _) => put_mint(&mut svm, 6),
     };
     let loan_mint = put_mint(&mut svm, 6);
     let market = Pubkey::find_program_address(&[MARKET_SEED, authority.pubkey().as_ref(), coll_mint.as_ref()], &lend).0;
-    let coll_vault = put_token(&mut svm, &coll_mint, &market, 0);
+    let coll_vault = if t22_mint.is_some() { put_t22_token(&mut svm, &coll_mint, &market, 0) } else { put_token(&mut svm, &coll_mint, &market, 0) };
     let loan_vault = put_token(&mut svm, &loan_mint, &market, 1_000_000 * USD);
-    let mut e = Env { svm, lend, feed_program, authority, keeper, coll_mint, loan_mint, market, coll_vault, loan_vault };
+    let coll_program = if t22_mint.is_some() { TOKEN_2022 } else { TOKEN };
+    let mut e = Env { svm, lend, feed_program, authority, keeper, coll_mint, loan_mint, market, coll_vault, loan_vault, coll_program };
     write_feed(&mut e, &coll_mint.clone(), &entry);
 
     let mut data = vec![0u8];
@@ -169,7 +198,7 @@ fn user(e: &mut Env, tokens: u64) -> User {
     let kp = Keypair::new();
     e.svm.airdrop(&kp.pubkey(), 1_000_000_000).unwrap();
     let position = Pubkey::find_program_address(&[POSITION_SEED, e.market.as_ref(), kp.pubkey().as_ref()], &e.lend).0;
-    let coll = put_token(&mut e.svm, &e.coll_mint.clone(), &kp.pubkey(), tokens * TOK);
+    let coll = put_coll_token(e, &kp.pubkey(), tokens * TOK);
     let loan = put_token(&mut e.svm, &e.loan_mint.clone(), &kp.pubkey(), 0);
     User { kp, position, coll, loan }
 }
@@ -187,7 +216,7 @@ fn deposit(e: &mut Env, u: &User, tokens: u64) -> Result<(), TransactionError> {
         AccountMeta::new(u.position, false),
         AccountMeta::new(u.coll, false),
         AccountMeta::new(e.coll_vault, false),
-        AccountMeta::new_readonly(TOKEN, false),
+        AccountMeta::new_readonly(e.coll_program, false),
         AccountMeta::new_readonly(SYSTEM, false),
     ]);
     send(&mut e.svm, i, &u.kp)
@@ -232,7 +261,7 @@ fn withdraw(e: &mut Env, u: &User, atoms: u64) -> Result<(), TransactionError> {
         AccountMeta::new_readonly(feed, false),
         AccountMeta::new(e.coll_vault, false),
         AccountMeta::new(u.coll, false),
-        AccountMeta::new_readonly(TOKEN, false),
+        AccountMeta::new_readonly(e.coll_program, false),
     ]);
     send(&mut e.svm, i, &u.kp)
 }
@@ -640,6 +669,7 @@ fn liquidate(e: &mut Env, liq: &User, owner: &Pubkey, position: &Pubkey, atoms: 
         AccountMeta::new(e.coll_vault, false),
         AccountMeta::new(liq.coll, false),
         AccountMeta::new_readonly(TOKEN, false),
+        AccountMeta::new_readonly(e.coll_program, false), // the collateral's (the same, or Token-2022)
     ]);
     send(&mut e.svm, i, &liq.kp)
 }
@@ -784,6 +814,10 @@ fn a_riskier_entry_today_brings_liquidation_sooner() {
 
 const TOKEN_2022: Pubkey = solana_pubkey::pubkey!("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
 const PUMP: Pubkey = Pubkey::new_from_array(PUMP_AMM);
+/// CLAUDIA's mint on mainnet (Token-2022: MetadataPointer and TokenMetadata), slot 486208644.
+const CLAUDIA_MINT: &[u8] = include_bytes!("fixtures/claudia_mint.bin");
+/// ZOGE's mint on mainnet (Token-2022 with a TransferFeeConfig), slot 486208644.
+const ZOGE_MINT: &[u8] = include_bytes!("fixtures/zoge_mint.bin");
 const METEORA: Pubkey = Pubkey::new_from_array(DLMM);
 const RAYDIUM: Pubkey = Pubkey::new_from_array(CLMM);
 
@@ -896,7 +930,7 @@ fn cu_limit(units: u32) -> Instruction {
 /// A CLAUDIA market whose feed allows more than the pools take: a $1M cap, a $100K exit and
 /// CLAUDIA's 57.82% LTV, with 20M tokens ($191,580) deposited and the board's price.
 fn claudia_market() -> (Env, User) {
-    let mut e = setup_at(market_entry(1_000_000, 100_000, 5782), Some(CLAUDIA.mint));
+    let mut e = setup_with(market_entry(1_000_000, 100_000, 5782), Some(CLAUDIA.mint), Some(CLAUDIA_MINT));
     put_real(&mut e.svm, &CLAUDIA);
     post_price(&mut e, CLAUDIA_PRICE, true).unwrap();
     let u = user(&mut e, 20_000_000);
@@ -1042,7 +1076,7 @@ fn liquidity_pulled_between_the_keepers_writes_stops_lending_at_once_and_only_wh
 #[test]
 fn a_deeper_pool_than_the_feed_lends_no_more_than_the_feed() {
     // The feed's exit ($5,000) under the pool's $13,429: the feed's daily limit holds.
-    let mut e = setup_at(market_entry(1_000_000, 5_000, 5782), Some(CLAUDIA.mint));
+    let mut e = setup_with(market_entry(1_000_000, 5_000, 5782), Some(CLAUDIA.mint), Some(CLAUDIA_MINT));
     put_real(&mut e.svm, &CLAUDIA);
     post_price(&mut e, CLAUDIA_PRICE, true).unwrap();
     let u = user(&mut e, 20_000_000);
@@ -1172,7 +1206,7 @@ const CLAUDIA_ALL_LIVE: u64 = 41_792_823_992;
 const CLAUDIA_NO_CLMM_LIVE: u64 = 40_096_214_936;
 
 fn claudia_all_market() -> (Env, User, Snapshot) {
-    let mut e = setup_at(market_entry(1_000_000, 100_000, 5782), Some(CLAUDIA.mint));
+    let mut e = setup_with(market_entry(1_000_000, 100_000, 5782), Some(CLAUDIA.mint), Some(CLAUDIA_MINT));
     let snap = put_snapshot(&mut e.svm);
     post_price(&mut e, CLAUDIA_PRICE, true).unwrap();
     let u = user(&mut e, 20_000_000);
@@ -1473,7 +1507,7 @@ fn without_the_table_or_without_pools_the_feeds_ltv_stands() {
     let pools = pools_address(&e);
     borrow_live(&mut e, &u, CLAUDIA_ALL_LIVE, pools, &snap.accounts()).unwrap();
     // A table but no pools registered: nothing measures the exit, so the feed's LTV.
-    let mut e = setup_at(market_entry(1_000_000, 100_000, 5782), Some(CLAUDIA.mint));
+    let mut e = setup_with(market_entry(1_000_000, 100_000, 5782), Some(CLAUDIA.mint), Some(CLAUDIA_MINT));
     put_snapshot(&mut e.svm);
     write_feed_table(&mut e, &CLAUDIA.mint, &market_entry(1_000_000, 100_000, 5782), &LTV_TABLE);
     post_price(&mut e, CLAUDIA_PRICE, true).unwrap();
@@ -1481,4 +1515,160 @@ fn without_the_table_or_without_pools_the_feeds_ltv_stands() {
     deposit(&mut e, &u, 20_000_000).unwrap();
     let max = max_debt(value_e6(20_000_000 * TOK, CLAUDIA_PRICE, 6), 5_782);
     assert_eq!(custom(borrow(&mut e, &u, max + 1)), ERR_OVER_LTV);
+}
+
+fn init_with(e: &mut Env, coll_mint: Pubkey, coll_vault: Pubkey) -> Result<(), TransactionError> {
+    init_with_loan_vault(e, coll_mint, coll_vault, &|_| {})
+}
+
+/// `loan`: changes made to the new loan vault's bytes before init.
+fn init_with_loan_vault(e: &mut Env, coll_mint: Pubkey, coll_vault: Pubkey, loan: &dyn Fn(&mut Vec<u8>)) -> Result<(), TransactionError> {
+    let authority = Keypair::new();
+    e.svm.airdrop(&authority.pubkey(), 1_000_000_000).unwrap();
+    let market = Pubkey::find_program_address(&[MARKET_SEED, authority.pubkey().as_ref(), coll_mint.as_ref()], &e.lend).0;
+    // The vault given is re-owned by this market's address.
+    if let Some(mut a) = e.svm.get_account(&coll_vault) {
+        a.data[32..64].copy_from_slice(market.as_ref());
+        e.svm.set_account(coll_vault, a).unwrap();
+    }
+    let loan_vault = put_token(&mut e.svm, &e.loan_mint.clone(), &market, 0);
+    let mut a = e.svm.get_account(&loan_vault).unwrap();
+    loan(&mut a.data);
+    e.svm.set_account(loan_vault, a).unwrap();
+    let mut data = vec![0u8];
+    data.extend_from_slice(e.keeper.pubkey().as_ref());
+    data.extend_from_slice(coll_mint.as_ref());
+    data.extend_from_slice(&3600u64.to_le_bytes());
+    data.extend_from_slice(&2000u16.to_le_bytes());
+    let ix = Instruction::new_with_bytes(e.lend, &data, vec![
+        AccountMeta::new(authority.pubkey(), true),
+        AccountMeta::new(market, false),
+        AccountMeta::new_readonly(coll_mint, false),
+        AccountMeta::new_readonly(e.loan_mint, false),
+        AccountMeta::new_readonly(coll_vault, false),
+        AccountMeta::new_readonly(loan_vault, false),
+        AccountMeta::new_readonly(SYSTEM, false),
+    ]);
+    send(&mut e.svm, ix, &authority)
+}
+
+/// A Token-2022 mint at a new address: `bytes` with `extra` TLV extensions written after its own.
+fn put_t22_mint(svm: &mut LiteSVM, bytes: &[u8], extra: &[(u16, &[u8])]) -> Pubkey {
+    let k = Pubkey::new_unique();
+    let mut data = bytes.to_vec();
+    for (t, v) in extra {
+        data.extend_from_slice(&t.to_le_bytes());
+        data.extend_from_slice(&(v.len() as u16).to_le_bytes());
+        data.extend_from_slice(v);
+    }
+    svm.set_account(k, Account { lamports: 1_000_000_000, data, owner: TOKEN_2022, executable: false, rent_epoch: 0 }).unwrap();
+    k
+}
+
+#[test]
+fn a_token_2022_collateral_deposits_borrows_withdraws_and_is_liquidated_through_token_2022() {
+    // CLAUDIA's real mint: Token-2022, its transfers run in the real Token-2022 program.
+    let mut e = setup_with(market_entry(50_000, 126_000, 5460), Some(CLAUDIA.mint), Some(CLAUDIA_MINT));
+    assert_eq!(e.svm.get_account(&e.coll_vault).unwrap().owner, TOKEN_2022);
+    let u = user(&mut e, 1_000);
+    deposit(&mut e, &u, 1_000).unwrap();
+    assert_eq!((balance(&e.svm, &u.coll), balance(&e.svm, &e.coll_vault)), (0, 1_000 * TOK));
+    borrow(&mut e, &u, MAX).unwrap();
+    assert_eq!(custom(borrow(&mut e, &u, 1)), ERR_OVER_LTV);
+    repay(&mut e, &u, MAX / 2).unwrap();
+    withdraw(&mut e, &u, 400 * TOK).unwrap();
+    assert_eq!(balance(&e.svm, &u.coll), 400 * TOK);
+    // Half the price: owed 91% of the collateral, past the 83.5% threshold; liquidated, the
+    // collateral leaves the vault through Token-2022.
+    post_price(&mut e, PRICE / 2, true).unwrap();
+    let liq = user(&mut e, 0);
+    e.svm.set_account(liq.loan, { let mut a = e.svm.get_account(&liq.loan).unwrap(); a.data[64..72].copy_from_slice(&(MAX).to_le_bytes()); a }).unwrap();
+    let owner = u.kp.pubkey();
+    liquidate(&mut e, &liq, &owner, &u.position, MAX / 4).unwrap();
+    assert!(balance(&e.svm, &liq.coll) > 0);
+    assert_eq!(balance(&e.svm, &liq.coll) + balance(&e.svm, &e.coll_vault), 600 * TOK);
+}
+
+#[test]
+fn a_token_2022_collateral_with_any_other_extension_or_a_wrong_vault_is_refused() {
+    let mut e = setup_with(market_entry(50_000, 126_000, 5460), Some(CLAUDIA.mint), Some(CLAUDIA_MINT));
+    // ZOGE: a transfer fee (the vault would get less than deposited).
+    let zoge = put_t22_mint(&mut e.svm, ZOGE_MINT, &[]);
+    let v = put_t22_token(&mut e.svm, &zoge, &Pubkey::new_unique(), 0);
+    assert_eq!(custom(init_with(&mut e, zoge, v)), ERR_BAD_ACCOUNT);
+    // CLAUDIA's bytes with one more extension: a permanent delegate (could take the vault's
+    // tokens), a transfer hook, pausable, a default frozen state, non-transferable.
+    for (t, len) in [(12u16, 32usize), (14, 64), (26, 33), (6, 1), (9, 0)] {
+        let m = put_t22_mint(&mut e.svm, CLAUDIA_MINT, &[(t, &vec![0u8; len])]);
+        let v = put_t22_token(&mut e.svm, &m, &Pubkey::new_unique(), 0);
+        assert_eq!(custom(init_with(&mut e, m, v)), ERR_BAD_ACCOUNT, "extension {t}");
+    }
+    // An extension's length past the account's end.
+    let mut cut = CLAUDIA_MINT.to_vec();
+    cut.truncate(CLAUDIA_MINT.len() - 1);
+    let m = put_t22_mint(&mut e.svm, &cut, &[]);
+    let v = put_t22_token(&mut e.svm, &m, &Pubkey::new_unique(), 0);
+    assert_eq!(custom(init_with(&mut e, m, v)), ERR_BAD_ACCOUNT);
+    // CLAUDIA as it is, but its vault a classic token account, or a Token-2022 one with a memo
+    // requirement (MemoTransfer) or not yet initialized.
+    let m = put_t22_mint(&mut e.svm, CLAUDIA_MINT, &[]);
+    let classic = put_token(&mut e.svm, &m, &Pubkey::new_unique(), 0);
+    assert_eq!(custom(init_with(&mut e, m, classic)), ERR_BAD_ACCOUNT);
+    let memo = put_t22_token(&mut e.svm, &m, &Pubkey::new_unique(), 0);
+    e.svm.set_account(memo, { let mut a = e.svm.get_account(&memo).unwrap(); a.data.extend_from_slice(&[8, 0, 1, 0, 1]); a }).unwrap();
+    assert_eq!(custom(init_with(&mut e, m, memo)), ERR_BAD_ACCOUNT);
+    let uninit = put_t22_token(&mut e.svm, &m, &Pubkey::new_unique(), 0);
+    e.svm.set_account(uninit, { let mut a = e.svm.get_account(&uninit).unwrap(); a.data[108] = 0; a }).unwrap();
+    assert_eq!(custom(init_with(&mut e, m, uninit)), ERR_BAD_ACCOUNT);
+    // The same mint bytes owned by neither token program.
+    let fake = Pubkey::new_unique();
+    e.svm.set_account(fake, Account { lamports: 1_000_000_000, data: CLAUDIA_MINT.to_vec(), owner: Pubkey::new_unique(), executable: false, rent_epoch: 0 }).unwrap();
+    let v = put_t22_token(&mut e.svm, &fake, &Pubkey::new_unique(), 0);
+    assert_eq!(custom(init_with(&mut e, fake, v)), ERR_BAD_ACCOUNT);
+    // And CLAUDIA's mint as it is, with a Token-2022 vault: accepted.
+    let v = put_t22_token(&mut e.svm, &m, &Pubkey::new_unique(), 0);
+    init_with(&mut e, m, v).unwrap();
+}
+
+#[test]
+fn a_vault_with_a_close_authority_or_a_delegate_and_a_mint_with_a_freeze_authority_are_refused() {
+    let mut e = setup_with(market_entry(50_000, 126_000, 5460), Some(CLAUDIA.mint), Some(CLAUDIA_MINT));
+    let set = |e: &mut Env, k: Pubkey, f: &dyn Fn(&mut Vec<u8>)| {
+        let mut a = e.svm.get_account(&k).unwrap();
+        f(&mut a.data);
+        e.svm.set_account(k, a).unwrap();
+    };
+    let someone = Pubkey::new_unique();
+    let with_close = |d: &mut Vec<u8>| { d[129] = 1; d[133..165].copy_from_slice(someone.as_ref()); };
+    let with_delegate = |d: &mut Vec<u8>| { d[72] = 1; d[76..108].copy_from_slice(someone.as_ref()); };
+    // Token-2022 and classic collateral vaults, each with a close authority or a delegate.
+    for f in [&with_close as &dyn Fn(&mut Vec<u8>), &with_delegate] {
+        let m = put_t22_mint(&mut e.svm, CLAUDIA_MINT, &[]);
+        let v = put_t22_token(&mut e.svm, &m, &Pubkey::new_unique(), 0);
+        set(&mut e, v, f);
+        assert_eq!(custom(init_with(&mut e, m, v)), ERR_BAD_ACCOUNT);
+        let m = put_mint(&mut e.svm, 6);
+        let v = put_token(&mut e.svm, &m, &Pubkey::new_unique(), 0);
+        set(&mut e, v, f);
+        assert_eq!(custom(init_with(&mut e, m, v)), ERR_BAD_ACCOUNT);
+    }
+    // A freeze authority on the collateral mint, Token-2022 or classic.
+    let m = put_t22_mint(&mut e.svm, CLAUDIA_MINT, &[]);
+    set(&mut e, m, &|d: &mut Vec<u8>| { d[46] = 1; d[50..82].copy_from_slice(someone.as_ref()); });
+    let v = put_t22_token(&mut e.svm, &m, &Pubkey::new_unique(), 0);
+    assert_eq!(custom(init_with(&mut e, m, v)), ERR_BAD_ACCOUNT);
+    let m = put_mint(&mut e.svm, 6);
+    set(&mut e, m, &|d: &mut Vec<u8>| { d[46] = 1; d[50..82].copy_from_slice(someone.as_ref()); });
+    let v = put_token(&mut e.svm, &m, &Pubkey::new_unique(), 0);
+    assert_eq!(custom(init_with(&mut e, m, v)), ERR_BAD_ACCOUNT);
+    // The loan vault with a close authority or a delegate.
+    for f in [&with_close as &dyn Fn(&mut Vec<u8>), &with_delegate] {
+        let m = put_mint(&mut e.svm, 6);
+        let v = put_token(&mut e.svm, &m, &Pubkey::new_unique(), 0);
+        assert_eq!(custom(init_with_loan_vault(&mut e, m, v, f)), ERR_BAD_ACCOUNT);
+    }
+    // All clean: accepted.
+    let m = put_mint(&mut e.svm, 6);
+    let v = put_token(&mut e.svm, &m, &Pubkey::new_unique(), 0);
+    init_with(&mut e, m, v).unwrap();
 }

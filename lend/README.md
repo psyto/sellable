@@ -69,9 +69,23 @@ most $76 of quote in all (BONK; $1 for USELESS, nothing for CLAUDIA, CATE, TROLL
 the pairs with the token as x held $2,870 (KM) to $243,790 (CLAUDIA), SOL at $60
 (`tests/fixtures/dlmm_sides.py`).
 
+**Token-2022 collateral.** Pump's tokens are Token-2022 mints: 21 of the board's 29 tokens on
+26 Dec 2026, CLAUDIA, CATE and TWO among the seven with a market. A market takes one as collateral
+when its mint carries MetadataPointer and TokenMetadata and nothing else, as 20 of the 21 did
+(ZOGE, with a transfer fee, is refused). Any other extension is refused at init: a permanent
+delegate could take the vault's tokens, a transfer fee or hook would hand the vault less, pausable,
+non-transferable or a default frozen state could stop withdrawals. A mint's extensions are fixed
+when it is created, so the check at init holds. The collateral then moves through Token-2022; the
+LiteSVM tests run CLAUDIA's real mint (`tests/fixtures/claudia_mint.bin`) through deposit,
+borrow, withdraw and liquidation.
+
+For every market, classic or Token-2022: the collateral mint may have no freeze authority (one
+could freeze the vault and stop withdrawals and liquidation), and neither vault may have a close
+authority or a delegate (a close authority kept from before the vault was handed to the market
+could close it while empty and recreate it at the same address under another owner).
+
 Still missing before mainnet: Raydium CLMM tick arrays outside
-its default bitmap (the count stops at its edge), the pools' tokens being Token-2022 while this
-program moves only classic SPL tokens, and the tokens being valued at the authority's posted price
+its default bitmap (the count stops at its edge), and the tokens being valued at the authority's posted price
 rather than the pools' own.
 
 Liquidation here hands the collateral to the liquidator and sells nothing, so there is no
