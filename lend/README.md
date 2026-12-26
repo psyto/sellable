@@ -65,8 +65,8 @@ needs a v0 transaction with a lookup table.
 
 A DLMM pair whose x is the quote (the token as y) is refused, and is not worth counting yet: on
 26 Dec 2026, across the seven tokens with a market, such pairs against SOL, USDC or USDT held at
-most $71 of quote in all (BONK; 0.02 SOL for USELESS, none for CLAUDIA, CATE, TROLL or TWO),
-where the pairs with the token as x held $63,736 to about $1.3M
+most $76 of quote in all (BONK; $1 for USELESS, nothing for CLAUDIA, CATE, TROLL or TWO), where
+the pairs with the token as x held $2,870 (KM) to $243,790 (CLAUDIA), SOL at $60
 (`tests/fixtures/dlmm_sides.py`).
 
 Still missing before mainnet: Raydium CLMM tick arrays outside
