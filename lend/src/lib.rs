@@ -31,6 +31,17 @@
 //! A position whose collateral is worth less than the debt plus the bonus gives all its collateral,
 //! and the rest of its debt stays (bad debt, not socialised here).
 //!
+//! **Live exit (optional, per market)**: the authority may register up to four pump AMM
+//! (pumpswap) pools where the token trades against SOL, USDC or USDT. From then on every borrow
+//! also counts, from those pools' token vaults in the same transaction, how many tokens they take
+//! at no more than `LIVE_LOSS_BPS` average loss (the feed's measure: against a small sale), values
+//! them at the market's price, and refuses
+//! (`ERR_OVER_LIVE`) once the last 24 h of lending plus this loan would pass that. The live count
+//! only ever lowers what the feed allows: liquidity added for the borrow in the same transaction
+//! lifts it no higher than the feed's exit, and the day's limit stored in the market is not
+//! changed by it, so thinning a pool for a moment does not hold lending down afterwards. What it
+//! catches is a pool emptied between the keeper's hourly writes (liquidity pulled).
+//!
 //! Not here yet: interest. Devnet only, unaudited.
 //!
 //! Instructions (first byte):
@@ -55,6 +66,11 @@
 //!   liquidator's loan account (writable), loan vault (writable), collateral vault (writable),
 //!   liquidator's collateral account (writable), token program], data: amount to repay (u64),
 //!   the position's owner (32).
+//! - 8 set pools: [authority (signer, writable), market (writable), pools (writable: PDA
+//!   ["pools", market]), system program], data: count (u8, 1 to 4), the pool addresses (32 each,
+//!   distinct). Only for a market whose feed mint
+//!   is its collateral mint. Once set, borrow takes after its seven accounts the pools account and,
+//!   for each pool in order, the pool and its token vault.
 
 #![allow(unexpected_cfgs)]
 
@@ -80,6 +96,31 @@ mod entry {
     pinocchio::default_panic_handler!();
 }
 
+/// The pump AMM (pumpswap) program, mainnet and devnet.
+pub const PUMP_AMM: Pubkey = pinocchio_pubkey::pubkey!("pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA");
+/// Anchor's discriminator for the pump AMM's `Pool` account.
+pub const PUMP_POOL_DISC: [u8; 8] = [0xf1, 0x9a, 0x6d, 0x04, 0x11, 0xb1, 0x6d, 0xbc];
+// `Pool` layout after the discriminator: bump (u8), index (u16), creator, base mint, quote mint,
+// lp mint, base vault, quote vault (32 each), lp supply (u64), coin creator (32). Read from mainnet
+// pool 9qKxzRejsV6Bp2zkefXWCbGvg61c3hHei7ShXJ4FythA (PENGU/SOL), lend/tests/fixtures/.
+const PP_BASE_MINT: usize = 43;
+const PP_QUOTE_MINT: usize = 75;
+const PP_BASE_VAULT: usize = 139;
+const PP_MIN_LEN: usize = 211;
+/// Quote tokens deep enough that the token side is what limits a sale (the model's DEEP_QUOTES).
+pub const DEEP_QUOTES: [Pubkey; 3] = [
+    pinocchio_pubkey::pubkey!("So11111111111111111111111111111111111111112"),
+    pinocchio_pubkey::pubkey!("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"),
+    pinocchio_pubkey::pubkey!("Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"),
+];
+pub const TOKEN_PROGRAMS: [Pubkey; 2] = [
+    pinocchio_pubkey::pubkey!("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"),
+    pinocchio_pubkey::pubkey!("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"),
+];
+/// The live exit is what sells at no more than this average loss, as the feed's exit (5%).
+pub const LIVE_LOSS_BPS: u16 = 500;
+pub const MAX_POOLS: usize = 4;
+
 /// Sellable's feed program (feed/), devnet.
 pub const FEED_PROGRAM: Pubkey = pinocchio_pubkey::pubkey!("8FGT4Ae8V1VMjwXYdTpDiGAuqbBJdnxsYZtqC7DU6Yox");
 /// The feed's keeper rewrites a token hourly while the board shows it; older than this, no lending.
@@ -91,6 +132,8 @@ pub const LOAN_DECIMALS: u8 = 6;
 
 pub const MARKET_SEED: &[u8] = b"market";
 pub const POSITION_SEED: &[u8] = b"position";
+pub const POOLS_SEED: &[u8] = b"pools";
+pub const POOLS_MAGIC: [u8; 8] = *b"SELLPOOL";
 pub const MARKET_MAGIC: [u8; 8] = *b"SELLLEND";
 pub const POSITION_MAGIC: [u8; 8] = *b"SELLPOS\0";
 pub const VERSION: u8 = 2;
@@ -105,6 +148,7 @@ pub const ERR_JUMP: u32 = 0x5e36;
 pub const ERR_BAD_ACCOUNT: u32 = 0x5e37;
 pub const ERR_OVER_DEBT: u32 = 0x5e38;
 pub const ERR_HEALTHY: u32 = 0x5e39; // the position is within its liquidation threshold
+pub const ERR_OVER_LIVE: u32 = 0x5e3a; // past what the registered pools take now
 
 // Market layout.
 const M_BUMP: usize = 9;
@@ -125,7 +169,15 @@ const M_LATCH: usize = 280;
 const M_ROLLING: usize = M_LATCH + JumpLatch::LEN;
 const M_LIQ_THRESHOLD: usize = M_ROLLING + Rolling::LEN; // u16 bps, last read from the feed
 const M_LIQ_BONUS: usize = M_LIQ_THRESHOLD + 2; // u16 bps, last read from the feed
+const M_POOLS: usize = M_LIQ_BONUS + 2; // u8, 1 once pools are registered (was spare, zero)
 pub const MARKET_LEN: usize = M_LIQ_BONUS + 6;
+
+// Pools layout (PDA ["pools", market]).
+const L_BUMP: usize = 9;
+const L_COUNT: usize = 10;
+const L_MARKET: usize = 16;
+const L_POOLS: usize = 48;
+pub const POOLS_LEN: usize = L_POOLS + 32 * MAX_POOLS;
 
 // Position layout.
 const P_BUMP: usize = 9;
@@ -189,6 +241,7 @@ pub struct Market {
     pub rolling: Rolling,
     pub liq_threshold_bps: u16,
     pub liq_bonus_bps: u16,
+    pub has_pools: bool,
 }
 
 pub fn read_market(d: &[u8]) -> Option<Market> {
@@ -214,6 +267,7 @@ pub fn read_market(d: &[u8]) -> Option<Market> {
         rolling: Rolling::from_bytes(d[M_ROLLING..M_LIQ_THRESHOLD].try_into().unwrap()),
         liq_threshold_bps: u16::from_le_bytes([d[M_LIQ_THRESHOLD], d[M_LIQ_THRESHOLD + 1]]),
         liq_bonus_bps: u16::from_le_bytes([d[M_LIQ_BONUS], d[M_LIQ_BONUS + 1]]),
+        has_pools: d[M_POOLS] != 0,
     })
 }
 
@@ -282,6 +336,81 @@ fn store_liq_terms(market: &AccountInfo, l: &Limits) -> ProgramResult {
     Ok(())
 }
 
+/// Tokens a pump AMM pool holding `reserve` of them takes at no more than `loss_bps` average loss
+/// against the price of a small sale, the feed's measure (engine/jupiter.ts, routerExitUsd). The
+/// pool pays y·dx/(x + dx) less a fee in proportion, so against a small sale the average is
+/// x/(x + dx) whatever the fee, and it stays at least 1−L while dx ≤ x·L/(1−L): the model's
+/// reserve rule (engine/model.ts, exitWidthFromReserves). Rounded down.
+///
+/// Checked against Jupiter's quotes through each pool alone (lend/tests/fixtures/README.md): at
+/// dx = x·L/(1−L) the average over a small sale's price was 0.9500 for all three pools, so x is the
+/// vault's balance and the fee comes off the proceeds.
+pub fn sellable_tokens(reserve: u64, loss_bps: u16) -> u64 {
+    if loss_bps >= 10_000 {
+        return 0;
+    }
+    (reserve as u128 * loss_bps as u128 / (10_000 - loss_bps) as u128) as u64
+}
+
+/// The token vault of a pump AMM pool trading the collateral against a deep quote: its balance,
+/// or 0 when it is frozen. Anything else about the pool or vault that does not match: refused.
+fn pool_reserve(pool: &AccountInfo, vault: &AccountInfo, mint: &Pubkey) -> Result<u64, ProgramError> {
+    if !pool.is_owned_by(&PUMP_AMM) {
+        return Err(err(ERR_BAD_ACCOUNT));
+    }
+    let p = pool.try_borrow_data()?;
+    if p.len() < PP_MIN_LEN || p[..8] != PUMP_POOL_DISC || key_at(&p, PP_BASE_MINT) != *mint || !DEEP_QUOTES.contains(&key_at(&p, PP_QUOTE_MINT)) || key_at(&p, PP_BASE_VAULT) != *vault.key() {
+        return Err(err(ERR_BAD_ACCOUNT));
+    }
+    if !TOKEN_PROGRAMS.iter().any(|t| vault.is_owned_by(t)) {
+        return Err(err(ERR_BAD_ACCOUNT));
+    }
+    let v = vault.try_borrow_data()?;
+    // SPL token account (Token and Token-2022 share it): mint, owner, amount, ..., state at 108.
+    if v.len() < 165 || key_at(&v, 0) != *mint || key_at(&v, 32) != *pool.key() {
+        return Err(err(ERR_BAD_ACCOUNT));
+    }
+    Ok(match v[108] {
+        1 => u64_at(&v, 64),
+        2 => 0, // frozen: nothing sells out of it
+        _ => return Err(err(ERR_BAD_ACCOUNT)),
+    })
+}
+
+/// USD e6 the market's registered pools take now at `LIVE_LOSS_BPS` average loss, valued at
+/// `price_e6`. `rest` is the borrow's accounts after its seven: the pools account, then each pool
+/// and its token vault in the order they were registered.
+fn live_exit_e6(program_id: &Pubkey, rest: &[AccountInfo], market: &Pubkey, m: &Market, price_e6: u64) -> Result<u64, ProgramError> {
+    let Some((pools, pairs)) = rest.split_first() else {
+        return Err(ProgramError::NotEnoughAccountKeys);
+    };
+    if !pools.is_owned_by(program_id) {
+        return Err(err(ERR_BAD_ACCOUNT));
+    }
+    let d = pools.try_borrow_data()?;
+    if d.len() != POOLS_LEN || d[..8] != POOLS_MAGIC || key_at(&d, L_MARKET) != *market {
+        return Err(err(ERR_BAD_ACCOUNT));
+    }
+    let at = pinocchio::pubkey::create_program_address(&[POOLS_SEED, market, &[d[L_BUMP]]], program_id)?;
+    if at != *pools.key() {
+        return Err(ProgramError::InvalidSeeds);
+    }
+    let n = d[L_COUNT] as usize;
+    if n == 0 || n > MAX_POOLS || pairs.len() < 2 * n {
+        return Err(ProgramError::NotEnoughAccountKeys);
+    }
+    let mut tokens: u64 = 0;
+    for i in 0..n {
+        let (pool, vault) = (&pairs[2 * i], &pairs[2 * i + 1]);
+        if *pool.key() != key_at(&d, L_POOLS + 32 * i) {
+            return Err(err(ERR_BAD_ACCOUNT));
+        }
+        let r = pool_reserve(pool, vault, &m.collateral_mint)?;
+        tokens = tokens.saturating_add(sellable_tokens(r, LIVE_LOSS_BPS));
+    }
+    Ok(value_e6(tokens, price_e6, m.decimals))
+}
+
 fn fresh_price(m: &Market, now: u64) -> Result<u64, ProgramError> {
     if m.price_e6 == 0 || now > m.price_at.saturating_add(m.max_price_age) {
         return Err(err(ERR_STALE_PRICE));
@@ -329,6 +458,7 @@ pub fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Pr
         Some(&5) => repay(program_id, accounts, data),
         Some(&6) => withdraw(program_id, accounts, data),
         Some(&7) => liquidate(program_id, accounts, data),
+        Some(&8) => set_pools(program_id, accounts, data),
         _ => Err(ProgramError::InvalidInstructionData),
     }
 }
@@ -475,6 +605,13 @@ fn borrow(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Program
         let _ = m.rolling.reconfigure(exit_e6, DAY, t);
     }
     let day_cap = if m.rolling.window_secs == 0 { exit_e6 } else { m.rolling.cap };
+    // What the registered pools take now: checked against, never stored as the day's limit.
+    if m.has_pools {
+        let live = live_exit_e6(program_id, &accounts[7..], market.key(), &m, price)?;
+        if m.rolling.used(t).saturating_add(amount) > live {
+            return Err(err(ERR_OVER_LIVE));
+        }
+    }
     m.rolling.spend(amount, day_cap, DAY, t).map_err(|_| err(ERR_OVER_DAILY))?;
 
     let bump_seed = [m.bump];
@@ -485,6 +622,56 @@ fn borrow(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Program
     d[M_ROLLING..M_LIQ_THRESHOLD].copy_from_slice(&m.rolling.to_bytes());
     drop(d);
     store_liq_terms(market, &lim)
+}
+
+fn set_pools(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
+    if data.len() < 2 {
+        return Err(ProgramError::InvalidInstructionData);
+    }
+    let n = data[1] as usize;
+    if n == 0 || n > MAX_POOLS || data.len() != 2 + 32 * n {
+        return Err(ProgramError::InvalidInstructionData);
+    }
+    let [authority, market, pools, _system, ..] = accounts else {
+        return Err(ProgramError::NotEnoughAccountKeys);
+    };
+    let m = load_market(program_id, market)?;
+    if !authority.is_signer() || !authority.is_writable() || *authority.key() != m.authority || !market.is_writable() || !pools.is_writable() {
+        return Err(ProgramError::MissingRequiredSignature);
+    }
+    if m.feed_mint != m.collateral_mint {
+        return Err(err(ERR_BAD_ACCOUNT));
+    }
+    let keys = &data[2..];
+    for i in 0..n {
+        for j in 0..i {
+            if keys[32 * i..32 * i + 32] == keys[32 * j..32 * j + 32] {
+                return Err(ProgramError::InvalidInstructionData); // a pool counted twice
+            }
+        }
+    }
+    let (expected, bump) = find_program_address(&[POOLS_SEED, market.key()], program_id);
+    if expected != *pools.key() {
+        return Err(ProgramError::InvalidSeeds);
+    }
+    if pools.data_len() == 0 {
+        let bump_seed = [bump];
+        let seeds = [Seed::from(POOLS_SEED), Seed::from(market.key()), Seed::from(&bump_seed)];
+        create_pda(authority, pools, POOLS_LEN, program_id, &seeds)?;
+    } else if !pools.is_owned_by(program_id) || pools.data_len() != POOLS_LEN {
+        return Err(err(ERR_BAD_ACCOUNT));
+    }
+    let mut d = pools.try_borrow_mut_data()?;
+    d.fill(0);
+    d[..8].copy_from_slice(&POOLS_MAGIC);
+    d[8] = 1;
+    d[L_BUMP] = bump;
+    d[L_COUNT] = n as u8;
+    d[L_MARKET..L_MARKET + 32].copy_from_slice(market.key());
+    d[L_POOLS..L_POOLS + 32 * n].copy_from_slice(keys);
+    drop(d);
+    market.try_borrow_mut_data()?[M_POOLS] = 1;
+    Ok(())
 }
 
 fn repay(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
@@ -597,5 +784,23 @@ mod tests {
         // 9 decimals, and no overflow on a large holding
         assert_eq!(value_e6(2_000_000_000, 1_500_000, 9), 3_000_000);
         assert_eq!(value_e6(u64::MAX, u64::MAX, 0), u64::MAX);
+    }
+
+    #[test]
+    fn sellable_tokens_is_the_models_reserve_rule_and_loses_at_most_l() {
+        // x·L/(1−L), engine/model.ts exitWidthFromReserves.
+        assert_eq!(sellable_tokens(19_000_000, 500), 1_000_000);
+        // Selling that many into a constant-product pool averages at least 1−L of a small sale's
+        // price, x/(x + dx) (the fee cancels); one more atom per thousand averages less.
+        for x in [26_638_118_962_556u64, 44_572_164_640_977, 1_000_000_000, 7] {
+            let dx = sellable_tokens(x, 500) as f64;
+            let avg = |dx: f64| x as f64 / (x as f64 + dx);
+            assert!(avg(dx) >= 0.95 - 1e-12);
+            if dx > 1000.0 {
+                assert!(avg(dx * 1.001) < 0.95);
+            }
+        }
+        assert_eq!(sellable_tokens(u64::MAX, 500), u64::MAX / 19);
+        assert_eq!(sellable_tokens(1_000, 10_000), 0);
     }
 }

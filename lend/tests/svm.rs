@@ -2,7 +2,8 @@
 //! program's (../feed/target/deploy/sellable_feed.so) at its devnet address and the real SPL token
 //! program: a loan within the feed's LTV goes through and one past it does not; no feed entry, a
 //! forged or stale one, or a token that lost its market stops lending; a jumped or stale price
-//! stops it; the collateral cap and the daily limit hold; repaying and withdrawing.
+//! stops it; the collateral cap and the daily limit hold; repaying and withdrawing; and the live
+//! exit counted from real pump AMM pools (tests/fixtures/, read from mainnet) in the borrow itself.
 
 use litesvm::LiteSVM;
 use sellable_feed::{verdict, Entry};
@@ -98,6 +99,11 @@ fn write_feed(e: &mut Env, mint: &Pubkey, entry: &Entry) {
 }
 
 fn setup(entry: Entry) -> Env {
+    setup_at(entry, None)
+}
+
+/// `coll_mint`: put the collateral's (classic SPL) mint at this address, for a real pool's token.
+fn setup_at(entry: Entry, coll_mint: Option<Pubkey>) -> Env {
     let mut svm = LiteSVM::new();
     let lend = Pubkey::new_unique();
     let feed_program = Pubkey::new_from_array(FEED_PROGRAM);
@@ -108,7 +114,15 @@ fn setup(entry: Entry) -> Env {
     let keeper = Keypair::new();
     svm.airdrop(&authority.pubkey(), 10_000_000_000).unwrap();
     svm.airdrop(&keeper.pubkey(), 10_000_000_000).unwrap();
-    let coll_mint = put_mint(&mut svm, 6);
+    let coll_mint = match coll_mint {
+        Some(k) => {
+            let mut data = vec![0u8; Mint::LEN];
+            Mint { mint_authority: None.into(), supply: u64::MAX / 2, decimals: 6, is_initialized: true, freeze_authority: None.into() }.pack_into_slice(&mut data);
+            svm.set_account(k, Account { lamports: 1_000_000_000, data, owner: TOKEN, executable: false, rent_epoch: 0 }).unwrap();
+            k
+        }
+        None => put_mint(&mut svm, 6),
+    };
     let loan_mint = put_mint(&mut svm, 6);
     let market = Pubkey::find_program_address(&[MARKET_SEED, authority.pubkey().as_ref(), coll_mint.as_ref()], &lend).0;
     let coll_vault = put_token(&mut svm, &coll_mint, &market, 0);
@@ -764,4 +778,312 @@ fn a_riskier_entry_today_brings_liquidation_sooner() {
     write_feed(&mut e, &mint, &riskier);
     liquidate(&mut e, &l, &u.kp.pubkey(), &u.position, 80 * USD).unwrap();
     assert_eq!(balance(&e.svm, &l.coll), 420 * TOK); // $80 x 1.05 at $0.20
+}
+
+// ---- the live exit, from real pump AMM pools ----
+
+const TOKEN_2022: Pubkey = solana_pubkey::pubkey!("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
+const PUMP: Pubkey = Pubkey::new_from_array(PUMP_AMM);
+
+/// A mainnet pump AMM pool and its token vault, as read at slot 486132493 (tests/fixtures/).
+struct RealPool {
+    pool: Pubkey,
+    vault: Pubkey,
+    mint: Pubkey,
+    pool_bytes: &'static [u8],
+    vault_bytes: &'static [u8],
+}
+
+const CLAUDIA: RealPool = RealPool {
+    pool: solana_pubkey::pubkey!("Fe7bpDYCs74GqiCUF14HwgUMToPKV1d9mDYVX5BTohFr"),
+    vault: solana_pubkey::pubkey!("BrJJqWdyXtHHocPZuVwRdNSwJraNEc3VmGjguTpSGy5A"),
+    mint: solana_pubkey::pubkey!("2j5SaS7xy776qCBpyPQbZjyQSAtKiFgrwjfErthnW2ZM"),
+    pool_bytes: include_bytes!("fixtures/claudia_pool.bin"),
+    vault_bytes: include_bytes!("fixtures/claudia_base_vault.bin"),
+};
+const TWO: RealPool = RealPool {
+    pool: solana_pubkey::pubkey!("HdngvFTYVLFETcmv5ND3G3upH4yNR5r6NLyFUJtYD5mo"),
+    vault: solana_pubkey::pubkey!("D7Q3y7gKbQd2F5wtbTLaGVRsUHprgiydGVZumkY83URt"),
+    mint: solana_pubkey::pubkey!("7jHGjfwer6d7eMjvPuHJdxpRxsQk7TDZ7BxVyHEFpump"),
+    pool_bytes: include_bytes!("fixtures/two_pool.bin"),
+    vault_bytes: include_bytes!("fixtures/two_base_vault.bin"),
+};
+// CLAUDIA's base vault at that slot: 26,638,118.962556 tokens.
+const CLAUDIA_X: u64 = 26_638_118_962_556;
+// CLAUDIA on Sellable's board at 2026-12-22 23:50 UTC: $0.009579, exit $32,210, LTV 57.82%.
+const CLAUDIA_PRICE: u64 = 9_579;
+
+fn put_real(svm: &mut LiteSVM, p: &RealPool) {
+    svm.set_account(p.pool, Account { lamports: 2_989_548, data: p.pool_bytes.to_vec(), owner: PUMP, executable: false, rent_epoch: 0 }).unwrap();
+    svm.set_account(p.vault, Account { lamports: 2_074_080, data: p.vault_bytes.to_vec(), owner: TOKEN_2022, executable: false, rent_epoch: 0 }).unwrap();
+}
+
+fn pools_address(e: &Env) -> Pubkey {
+    Pubkey::find_program_address(&[POOLS_SEED, e.market.as_ref()], &e.lend).0
+}
+
+fn set_pools_as(e: &mut Env, signer: &Keypair, pools: &[Pubkey]) -> Result<(), TransactionError> {
+    let mut data = vec![8u8, pools.len() as u8];
+    for p in pools {
+        data.extend_from_slice(p.as_ref());
+    }
+    let i = Instruction::new_with_bytes(e.lend, &data, vec![
+        AccountMeta::new(signer.pubkey(), true),
+        AccountMeta::new(e.market, false),
+        AccountMeta::new(pools_address(e), false),
+        AccountMeta::new_readonly(SYSTEM, false),
+    ]);
+    send(&mut e.svm, i, signer)
+}
+
+fn set_pools(e: &mut Env, pools: &[Pubkey]) -> Result<(), TransactionError> {
+    let a = e.authority.insecure_clone();
+    set_pools_as(e, &a, pools)
+}
+
+/// Borrow with the pools account and (pool, vault) pairs after the usual seven accounts.
+fn borrow_live(e: &mut Env, u: &User, atoms: u64, pools_acc: Pubkey, pairs: &[(Pubkey, Pubkey)]) -> Result<(), TransactionError> {
+    let feed = feed_address(e, &e.coll_mint);
+    let mut metas = vec![
+        AccountMeta::new(u.kp.pubkey(), true),
+        AccountMeta::new(e.market, false),
+        AccountMeta::new(u.position, false),
+        AccountMeta::new_readonly(feed, false),
+        AccountMeta::new(e.loan_vault, false),
+        AccountMeta::new(u.loan, false),
+        AccountMeta::new_readonly(TOKEN, false),
+        AccountMeta::new_readonly(pools_acc, false),
+    ];
+    for (p, v) in pairs {
+        metas.push(AccountMeta::new_readonly(*p, false));
+        metas.push(AccountMeta::new_readonly(*v, false));
+    }
+    let i = ix(e, 4, atoms, metas);
+    send(&mut e.svm, i, &u.kp)
+}
+
+/// A CLAUDIA market whose feed allows more than the pool takes: a $1M cap, a $100K exit and
+/// CLAUDIA's 57.82% LTV, with 20M tokens ($191,580) deposited and the board's price.
+fn claudia_market() -> (Env, User) {
+    let mut e = setup_at(market_entry(1_000_000, 100_000, 5782), Some(CLAUDIA.mint));
+    put_real(&mut e.svm, &CLAUDIA);
+    post_price(&mut e, CLAUDIA_PRICE, true).unwrap();
+    let u = user(&mut e, 20_000_000);
+    deposit(&mut e, &u, 20_000_000).unwrap();
+    (e, u)
+}
+
+/// What the real CLAUDIA pool takes at 5% loss against a small sale, valued at the board's price.
+fn claudia_live() -> u64 {
+    value_e6(sellable_tokens(CLAUDIA_X, LIVE_LOSS_BPS), CLAUDIA_PRICE, 6)
+}
+
+#[test]
+fn a_real_pool_caps_the_days_lending_below_the_feeds_exit() {
+    let (mut e, u) = claudia_market();
+    let live = claudia_live();
+    // 26,638,118.962556 tokens · 5/95 = 1,402,006.261187 tokens; at $0.009579, $13,429.817975.
+    assert_eq!(live, 13_429_817_975);
+    set_pools(&mut e, &[CLAUDIA.pool]).unwrap();
+    let pools = pools_address(&e);
+    let pair = [(CLAUDIA.pool, CLAUDIA.vault)];
+    assert_eq!(custom(borrow_live(&mut e, &u, live + 1, pools, &pair)), ERR_OVER_LIVE);
+    borrow_live(&mut e, &u, live - 1_000 * USD, pools, &pair).unwrap();
+    // The day's lending so far counts: another $1,000 fits, a cent more does not.
+    assert_eq!(custom(borrow_live(&mut e, &u, 1_000 * USD + 10_000, pools, &pair)), ERR_OVER_LIVE);
+    borrow_live(&mut e, &u, 1_000 * USD, pools, &pair).unwrap();
+    assert_eq!(debt(&e, &u), live);
+}
+
+#[test]
+fn a_registered_market_needs_the_pools_in_every_borrow() {
+    let (mut e, u) = claudia_market();
+    set_pools(&mut e, &[CLAUDIA.pool]).unwrap();
+    let pools = pools_address(&e);
+    // The seven accounts alone, as before pools were registered.
+    assert_eq!(borrow(&mut e, &u, USD), Err(TransactionError::InstructionError(0, InstructionError::NotEnoughAccountKeys)));
+    // The pools account without its pools.
+    assert_eq!(borrow_live(&mut e, &u, USD, pools, &[]), Err(TransactionError::InstructionError(0, InstructionError::NotEnoughAccountKeys)));
+    // Another real pool (TWO's, a genuine pump AMM pool of another token) in place of CLAUDIA's.
+    put_real(&mut e.svm, &TWO);
+    assert_eq!(custom(borrow_live(&mut e, &u, USD, pools, &[(TWO.pool, TWO.vault)])), ERR_BAD_ACCOUNT);
+    // CLAUDIA's pool with another vault: TWO's, or the market's own collateral vault.
+    assert_eq!(custom(borrow_live(&mut e, &u, USD, pools, &[(CLAUDIA.pool, TWO.vault)])), ERR_BAD_ACCOUNT);
+    let cv = e.coll_vault;
+    assert_eq!(custom(borrow_live(&mut e, &u, USD, pools, &[(CLAUDIA.pool, cv)])), ERR_BAD_ACCOUNT);
+    // A pools account copied to another address, or one owned by another program.
+    let real = e.svm.get_account(&pools).unwrap();
+    let copy = Pubkey::new_unique();
+    e.svm.set_account(copy, real.clone()).unwrap();
+    assert_eq!(borrow_live(&mut e, &u, USD, copy, &[(CLAUDIA.pool, CLAUDIA.vault)]), Err(TransactionError::InstructionError(0, InstructionError::InvalidSeeds)));
+    let mut foreign = real.clone();
+    foreign.owner = Pubkey::new_unique();
+    let f = Pubkey::new_unique();
+    e.svm.set_account(f, foreign).unwrap();
+    assert_eq!(custom(borrow_live(&mut e, &u, USD, f, &[(CLAUDIA.pool, CLAUDIA.vault)])), ERR_BAD_ACCOUNT);
+    // The genuine accounts go through.
+    borrow_live(&mut e, &u, USD, pools, &[(CLAUDIA.pool, CLAUDIA.vault)]).unwrap();
+}
+
+#[test]
+fn each_check_on_the_pool_and_its_vault_refuses_on_its_own() {
+    let (mut e, u) = claudia_market();
+    set_pools(&mut e, &[CLAUDIA.pool]).unwrap();
+    let pools = pools_address(&e);
+    let pair = [(CLAUDIA.pool, CLAUDIA.vault)];
+    let pool0 = e.svm.get_account(&CLAUDIA.pool).unwrap();
+    let vault0 = e.svm.get_account(&CLAUDIA.vault).unwrap();
+    let pool_with = |f: &dyn Fn(&mut Account)| { let mut a = pool0.clone(); f(&mut a); a };
+    let vault_with = |f: &dyn Fn(&mut Account)| { let mut a = vault0.clone(); f(&mut a); a };
+    let bad_pools = [
+        pool_with(&|a| a.owner = Pubkey::new_unique()),            // not the pump AMM's
+        pool_with(&|a| a.data[0] ^= 1),                           // not a Pool
+        pool_with(&|a| a.data[50] ^= 1),                          // another base mint
+        pool_with(&|a| a.data[80] ^= 1),                          // a quote that is not SOL/USDC/USDT
+        pool_with(&|a| a.data[145] ^= 1),                         // another base vault
+        pool_with(&|a| a.data.truncate(200)),                     // short
+    ];
+    for (i, p) in bad_pools.into_iter().enumerate() {
+        e.svm.set_account(CLAUDIA.pool, p).unwrap();
+        assert_eq!(custom(borrow_live(&mut e, &u, USD, pools, &pair)), ERR_BAD_ACCOUNT, "pool case {i}");
+    }
+    e.svm.set_account(CLAUDIA.pool, pool0.clone()).unwrap();
+    let bad_vaults = [
+        vault_with(&|a| a.owner = Pubkey::new_unique()),           // not a token program's
+        vault_with(&|a| a.data[3] ^= 1),                          // another mint
+        vault_with(&|a| a.data[40] ^= 1),                         // not owned by the pool
+        vault_with(&|a| a.data[108] = 0),                         // uninitialized
+        vault_with(&|a| a.data.truncate(160)),                    // short
+    ];
+    for (i, v) in bad_vaults.into_iter().enumerate() {
+        e.svm.set_account(CLAUDIA.vault, v).unwrap();
+        assert_eq!(custom(borrow_live(&mut e, &u, USD, pools, &pair)), ERR_BAD_ACCOUNT, "vault case {i}");
+    }
+    // A frozen vault sells nothing: no new loan, but it is the pool's real vault.
+    e.svm.set_account(CLAUDIA.vault, vault_with(&|a| a.data[108] = 2)).unwrap();
+    assert_eq!(custom(borrow_live(&mut e, &u, USD, pools, &pair)), ERR_OVER_LIVE);
+    e.svm.set_account(CLAUDIA.vault, vault0).unwrap();
+    borrow_live(&mut e, &u, USD, pools, &pair).unwrap();
+}
+
+#[test]
+fn liquidity_pulled_between_the_keepers_writes_stops_lending_at_once_and_only_while_it_lasts() {
+    let (mut e, u) = claudia_market();
+    set_pools(&mut e, &[CLAUDIA.pool]).unwrap();
+    let pools = pools_address(&e);
+    let pair = [(CLAUDIA.pool, CLAUDIA.vault)];
+    borrow_live(&mut e, &u, 1_000 * USD, pools, &pair).unwrap();
+    // The pool loses 95% of its tokens (an LP pulls out): the feed, written an hour ago, still
+    // allows $100K a day, but the pool now takes $671; with $1,000 lent today, nothing more.
+    let mut v = e.svm.get_account(&CLAUDIA.vault).unwrap();
+    let full = v.clone();
+    v.data[64..72].copy_from_slice(&(CLAUDIA_X / 20).to_le_bytes());
+    e.svm.set_account(CLAUDIA.vault, v).unwrap();
+    assert_eq!(custom(borrow_live(&mut e, &u, USD, pools, &pair)), ERR_OVER_LIVE);
+    // Liquidity back: lending resumes at once, the day's limit stored in the market untouched.
+    e.svm.set_account(CLAUDIA.vault, full).unwrap();
+    borrow_live(&mut e, &u, 1_000 * USD, pools, &pair).unwrap();
+    // Repaying never reads the pools.
+    repay(&mut e, &u, 2_000 * USD).unwrap();
+}
+
+#[test]
+fn a_deeper_pool_than_the_feed_lends_no_more_than_the_feed() {
+    // The feed's exit ($5,000) under the pool's $13,429: the feed's daily limit holds.
+    let mut e = setup_at(market_entry(1_000_000, 5_000, 5782), Some(CLAUDIA.mint));
+    put_real(&mut e.svm, &CLAUDIA);
+    post_price(&mut e, CLAUDIA_PRICE, true).unwrap();
+    let u = user(&mut e, 20_000_000);
+    deposit(&mut e, &u, 20_000_000).unwrap();
+    set_pools(&mut e, &[CLAUDIA.pool]).unwrap();
+    let pools = pools_address(&e);
+    let pair = [(CLAUDIA.pool, CLAUDIA.vault)];
+    assert_eq!(custom(borrow_live(&mut e, &u, 5_000 * USD + 1, pools, &pair)), ERR_OVER_DAILY);
+    borrow_live(&mut e, &u, 5_000 * USD, pools, &pair).unwrap();
+}
+
+#[test]
+fn two_pools_add_up_in_their_registered_order() {
+    let (mut e, u) = claudia_market();
+    // A second CLAUDIA pool: the real pool's bytes at another address, pointing at its own vault
+    // holding half as many tokens.
+    let (p2, v2) = (Pubkey::new_unique(), Pubkey::new_unique());
+    let mut pool = e.svm.get_account(&CLAUDIA.pool).unwrap();
+    pool.data[139..171].copy_from_slice(v2.as_ref());
+    e.svm.set_account(p2, pool).unwrap();
+    let mut vault = e.svm.get_account(&CLAUDIA.vault).unwrap();
+    vault.data[32..64].copy_from_slice(p2.as_ref());
+    vault.data[64..72].copy_from_slice(&(CLAUDIA_X / 2).to_le_bytes());
+    e.svm.set_account(v2, vault).unwrap();
+    set_pools(&mut e, &[CLAUDIA.pool, p2]).unwrap();
+    let pools = pools_address(&e);
+    let both = [(CLAUDIA.pool, CLAUDIA.vault), (p2, v2)];
+    let live = value_e6(sellable_tokens(CLAUDIA_X, LIVE_LOSS_BPS) + sellable_tokens(CLAUDIA_X / 2, LIVE_LOSS_BPS), CLAUDIA_PRICE, 6);
+    assert_eq!(custom(borrow_live(&mut e, &u, live + 1, pools, &both)), ERR_OVER_LIVE);
+    // Out of order, or the first pool given twice: refused.
+    assert_eq!(custom(borrow_live(&mut e, &u, USD, pools, &[(p2, v2), (CLAUDIA.pool, CLAUDIA.vault)])), ERR_BAD_ACCOUNT);
+    assert_eq!(custom(borrow_live(&mut e, &u, USD, pools, &[(CLAUDIA.pool, CLAUDIA.vault), (CLAUDIA.pool, CLAUDIA.vault)])), ERR_BAD_ACCOUNT);
+    borrow_live(&mut e, &u, live, pools, &both).unwrap();
+}
+
+#[test]
+fn only_the_authority_registers_distinct_pools() {
+    let (mut e, _u) = claudia_market();
+    let s = Keypair::new();
+    e.svm.airdrop(&s.pubkey(), 1_000_000_000).unwrap();
+    assert_eq!(set_pools_as(&mut e, &s, &[CLAUDIA.pool]), Err(TransactionError::InstructionError(0, InstructionError::MissingRequiredSignature)));
+    assert_eq!(set_pools(&mut e, &[CLAUDIA.pool, CLAUDIA.pool]), Err(TransactionError::InstructionError(0, InstructionError::InvalidInstructionData)));
+    assert_eq!(set_pools(&mut e, &[]), Err(TransactionError::InstructionError(0, InstructionError::InvalidInstructionData)));
+    let five: Vec<Pubkey> = (0..5).map(|_| Pubkey::new_unique()).collect();
+    assert_eq!(set_pools(&mut e, &five), Err(TransactionError::InstructionError(0, InstructionError::InvalidInstructionData)));
+    set_pools(&mut e, &[CLAUDIA.pool]).unwrap();
+    // Registering again replaces the list.
+    set_pools(&mut e, &[TWO.pool]).unwrap();
+    let d = e.svm.get_account(&pools_address(&e)).unwrap().data;
+    assert_eq!(&d[48..80], TWO.pool.as_ref());
+    assert_eq!(d[10], 1);
+}
+
+#[test]
+fn a_market_reading_another_tokens_entry_cannot_register_pools() {
+    // The devnet set-up: a test mint reading a mainnet token's entry. Its pools would trade the
+    // entry's token, not the collateral, so they are refused.
+    let mut e = setup(market_entry(50_000, 126_000, 5460));
+    let other = Pubkey::new_unique();
+    let mut d = e.svm.get_account(&e.market).unwrap();
+    d.data[144..176].copy_from_slice(other.as_ref()); // feed mint
+    e.svm.set_account(e.market, d).unwrap();
+    assert_eq!(custom(set_pools(&mut e, &[CLAUDIA.pool])), ERR_BAD_ACCOUNT);
+}
+
+#[test]
+fn counting_the_pools_costs_a_few_thousand_compute_units() {
+    let (mut e, u) = claudia_market();
+    let cu = |e: &mut Env, i: Instruction, kp: &Keypair| {
+        e.svm.expire_blockhash();
+        let tx = Transaction::new(&[kp], Message::new(&[i], Some(&kp.pubkey())), e.svm.latest_blockhash());
+        e.svm.send_transaction(tx).unwrap().compute_units_consumed
+    };
+    let feed = feed_address(&e, &e.coll_mint);
+    let base = vec![
+        AccountMeta::new(u.kp.pubkey(), true),
+        AccountMeta::new(e.market, false),
+        AccountMeta::new(u.position, false),
+        AccountMeta::new_readonly(feed, false),
+        AccountMeta::new(e.loan_vault, false),
+        AccountMeta::new(u.loan, false),
+        AccountMeta::new_readonly(TOKEN, false),
+    ];
+    let i = ix(&e, 4, USD, base.clone());
+    let kp = u.kp.insecure_clone();
+    let without = cu(&mut e, i, &kp);
+    set_pools(&mut e, &[CLAUDIA.pool]).unwrap();
+    let mut metas = base;
+    metas.push(AccountMeta::new_readonly(pools_address(&e), false));
+    metas.push(AccountMeta::new_readonly(CLAUDIA.pool, false));
+    metas.push(AccountMeta::new_readonly(CLAUDIA.vault, false));
+    let i = ix(&e, 4, USD, metas);
+    let with = cu(&mut e, i, &kp);
+    println!("borrow: {without} CU without pools, {with} CU with one pool");
+    assert!(with < without + 10_000, "{without} -> {with}");
 }

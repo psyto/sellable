@@ -1,0 +1,3 @@
+{"token": "CLAUDIA", "slot": 486134162, "vault_x": 26675226538798, "onchain_tokens": 1403959291515, "jupiter_routed_tokens": 4787427114689, "onchain_over_routed": 0.293, "routes_at_exit": ["Meteora DLMM", "Pump.fun Amm", "Raydium CLMM"]}
+{"token": "MIHAO", "slot": 486134221, "vault_x": 34100633609052, "onchain_tokens": 1794770189950, "jupiter_routed_tokens": 5090909945454, "onchain_over_routed": 0.353, "routes_at_exit": ["Meteora DLMM", "Pump.fun Amm"]}
+{"token": "TWO", "slot": 486134278, "vault_x": 44571227204764, "onchain_tokens": 2345854063408, "jupiter_routed_tokens": 7743510110249, "onchain_over_routed": 0.303, "routes_at_exit": ["Meteora DLMM", "Pump.fun Amm"]}

@@ -13,6 +13,22 @@ No entry, one that is not genuine (owner, address for the keeper and mint), a to
 its market, or an entry not rewritten for 2 hours: no lending (`0x5e31`). Repaying always works;
 withdrawing with a debt must leave the debt within the LTV.
 
+**Live exit, counted in the borrow (2026-12-26, LiteSVM only, not on devnet yet).** The feed is
+written hourly. A market's authority may also register up to four pump AMM pools of the token
+(`set pools`, tag 8). From then on, every borrow reads those pools' token vaults in the same
+transaction and refuses (`0x5e3a`) once the day's lending plus the loan passes what they take now
+at 5% loss against a small sale. That is the feed's own measure, x·L/(1−L) of each vault. It only
+ever lowers the feed's limit: liquidity added for the borrow lifts nothing past the feed's exit,
+and the day's limit stored in the market is never set from it, so a pool thinned for a moment
+stops lending only while it stays thin. What it catches is a pool emptied between the keeper's
+writes. Reading one pool costs 3,766 compute units (11,776 to 15,542 for a borrow).
+
+Checked on three real pools (CLAUDIA, MIHAO, TWO; [`tests/fixtures`](tests/fixtures/README.md)):
+the count matches Jupiter's quote through each pool to 0.00002. But it is limited: **one pump AMM
+pool is 29-35% of what Jupiter sells over all routes**, and the rest goes through Meteora DLMM.
+Two more gaps before mainnet: the pools' tokens are Token-2022 and this program moves only classic
+SPL tokens, and the tokens are valued at the authority's posted price, not the pool's own.
+
 **Liquidation.** Once a position owes more than its collateral's value times the liquidation
 threshold, anyone may repay part or all of its debt and take collateral worth what they repaid plus
 the bonus (`0x5e39` while it is within the threshold). Both come from the same entry:
