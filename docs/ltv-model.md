@@ -158,6 +158,12 @@ program checks the signature, that the update is at most about 15 minutes old (S
 day, which is too long here), and that `ltv_bps` is under a hard ceiling. `LTV_vol` can be
 recomputed on chain from `σ_d`, `E` and `D` in fixed point as a cross-check.
 
+What is built (feed/, lend/): the keeper writes the LTV and, beside it, the same model's LTV at
+95% down to 20% of the measured exit (a thinner exit means longer to sell the cap: a deeper crash
+and a wider volatility bound). Sellable lend counts its registered pools in each borrow; where
+they take less than the feed's exit, the loan gets the table's LTV at that share. It only ever
+lowers the LTV, and only for new loans: liquidation keeps the feed's terms.
+
 ## Known weaknesses
 
 - **Concentrated liquidity is not reserve.** Liquidity outside the current range sits in one

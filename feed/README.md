@@ -22,7 +22,8 @@ sold at 5% loss. Written every hour, from the live board, by a keeper.
   entry as no growth, not as permission.
 - `read_account` in `src/lib.rs` does those checks for a Rust program.
 
-Layout (128 bytes, little-endian):
+Layout (152 bytes, little-endian; an entry written before the LTV table is 128 bytes and is
+lengthened the first time the keeper writes a table to it):
 
 | Offset | Field |
 |---|---|
@@ -41,6 +42,12 @@ Layout (128 bytes, little-endian):
 | 116 | maintenance margin, bps |
 | 118 | liquidation fee, bps |
 | 120 | max price move per slot, bps |
+| 122 | 1 when the LTV table holds the keeper's numbers (u8) |
+| 128 | LTV table: the max LTV, bps, if the exit were 95, 90, 85, 80, 70, 60, 50, 40, 30 and 20% of what was measured (10 × u16; never rising as the share falls, none above the max LTV) |
+
+The table is for a lender that measures the exit itself (Sellable lend counts its pools in each
+borrow): it takes the row of the largest share at or below the one it measures, and 0 under 20%
+(`ltv_at_share` in `src/lib.rs`). The keeper writes it once `FEED_LTV_TABLE=1`.
 
 ## Read by
 

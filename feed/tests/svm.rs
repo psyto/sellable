@@ -261,3 +261,69 @@ fn accounts_the_program_never_writes_are_refused_by_each_check() {
     send(&mut svm, write_ix(&program, &keeper.pubkey(), &feed, &mint, &market(7)), &keeper).unwrap();
     send(&mut svm, close(feed), &keeper).unwrap();
 }
+
+fn write_table_ix(program: &Pubkey, keeper: &Pubkey, feed: &Pubkey, mint: &Pubkey, e: &Entry, t: &[u16; 10]) -> Instruction {
+    let mut ix = write_ix(program, keeper, feed, mint, e);
+    for v in t {
+        ix.data.extend_from_slice(&v.to_le_bytes());
+    }
+    ix
+}
+
+const TABLE: [u16; 10] = [7_700, 7_500, 7_300, 7_100, 6_700, 6_200, 5_600, 4_900, 4_000, 2_800];
+
+#[test]
+fn the_ltv_table_is_written_read_back_and_dropped_by_a_write_without_it() {
+    let (mut svm, program, keeper) = setup();
+    let mint = Pubkey::new_unique();
+    let feed = feed_address(&program, &keeper.pubkey(), &mint);
+    send(&mut svm, write_table_ix(&program, &keeper.pubkey(), &feed, &mint, &market(50_000_000_000), &TABLE), &keeper).unwrap();
+    assert_eq!(sellable_feed::read(&svm.get_account(&feed).unwrap().data).unwrap().ltv_by_exit, Some(TABLE));
+    send(&mut svm, write_ix(&program, &keeper.pubkey(), &feed, &mint, &market(40_000_000_000)), &keeper).unwrap();
+    assert_eq!(sellable_feed::read(&svm.get_account(&feed).unwrap().data).unwrap().ltv_by_exit, None);
+}
+
+#[test]
+fn a_table_that_rises_or_passes_the_max_ltv_or_comes_with_no_market_is_refused() {
+    let (mut svm, program, keeper) = setup();
+    let mint = Pubkey::new_unique();
+    let feed = feed_address(&program, &keeper.pubkey(), &mint);
+    let bad = Err(TransactionError::InstructionError(0, InstructionError::Custom(ERR_BAD_SETTINGS)));
+    let mut rising = TABLE;
+    rising[3] = 7_400;
+    let mut over = TABLE;
+    over[0] = 7_856;
+    for t in [rising, over] {
+        assert_eq!(send(&mut svm, write_table_ix(&program, &keeper.pubkey(), &feed, &mint, &market(50_000_000_000), &t), &keeper), bad);
+    }
+    let none = Entry { verdict: verdict::THIN, oi_cap_usd_e6: 0, exit_usd_e6: 7_000_000_000, max_ltv_bps: 0, initial_margin_bps: 0, maintenance_margin_bps: 0, liquidation_fee_bps: 0, max_price_move_bps_per_slot: 0 };
+    assert_eq!(send(&mut svm, write_table_ix(&program, &keeper.pubkey(), &feed, &mint, &none, &[0; 10]), &keeper), bad);
+    // A length that is neither form.
+    let mut ix = write_table_ix(&program, &keeper.pubkey(), &feed, &mint, &market(50_000_000_000), &TABLE);
+    ix.data.pop();
+    assert_eq!(send(&mut svm, ix, &keeper), Err(TransactionError::InstructionError(0, InstructionError::InvalidInstructionData)));
+}
+
+#[test]
+fn an_entry_written_before_the_table_is_lengthened_by_its_keeper_only() {
+    let (mut svm, program, keeper) = setup();
+    let mint = Pubkey::new_unique();
+    let feed = feed_address(&program, &keeper.pubkey(), &mint);
+    send(&mut svm, write_ix(&program, &keeper.pubkey(), &feed, &mint, &market(50_000_000_000)), &keeper).unwrap();
+    // As the old program left it: 128 bytes, rent for 128.
+    let mut acc = svm.get_account(&feed).unwrap();
+    acc.data.truncate(sellable_feed::MIN_LEN);
+    acc.lamports = svm.minimum_balance_for_rent_exemption(sellable_feed::MIN_LEN);
+    svm.set_account(feed, acc).unwrap();
+    assert_eq!(sellable_feed::read(&svm.get_account(&feed).unwrap().data).unwrap().ltv_by_exit, None);
+    // Another signer's table at that address: refused (the address is the keeper's).
+    let other = Keypair::new();
+    svm.airdrop(&other.pubkey(), 1_000_000_000).unwrap();
+    assert!(send(&mut svm, write_table_ix(&program, &other.pubkey(), &feed, &mint, &market(50_000_000_000), &TABLE), &other).is_err());
+    // Its keeper's: lengthened, rent topped up.
+    send(&mut svm, write_table_ix(&program, &keeper.pubkey(), &feed, &mint, &market(50_000_000_000), &TABLE), &keeper).unwrap();
+    let acc = svm.get_account(&feed).unwrap();
+    assert_eq!(acc.data.len(), LEN);
+    assert!(acc.lamports >= svm.minimum_balance_for_rent_exemption(LEN));
+    assert_eq!(sellable_feed::read(&acc.data).unwrap().ltv_by_exit, Some(TABLE));
+}

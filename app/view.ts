@@ -2,7 +2,7 @@
 // crank interval Percolator's envelope allows. Used by app/server.ts, and by engine/export-site.ts
 // for the static copy of the screen.
 
-import { perpSettings, lendingLtv, type Inputs, type Perp, type Lending } from "../engine/model.ts";
+import { perpSettings, lendingLtv, ltvByExitShare, LTV_EXIT_SHARES_BPS, type Inputs, type Perp, type Lending } from "../engine/model.ts";
 import type { TokenMeta } from "../engine/live.ts";
 
 export const OI_CAPS = [50_000, 100_000, 250_000, 1_000_000];
@@ -17,6 +17,7 @@ export type View = {
   perp: Perp;
   // The same token as collateral in a lending market that accepts up to the cap of it.
   lending: Lending;
+  ltvByExit: number[]; // max LTV at each of LTV_EXIT_SHARES_BPS of the exit
   dt: number; // crank interval the envelope allows, capped at MAX_DT
   priceE6: number;
   // Maintenance margin = crash quantile over the liquidation time + fee; initial adds the crash
@@ -29,6 +30,7 @@ export type View = {
 export function makeView(q: string, { meta, inputs, at }: Source, oiCap: number): View {
   const perp = perpSettings(inputs, oiCap);
   const lending = lendingLtv(inputs, oiCap);
+  const ltvByExit = ltvByExitShare(inputs, oiCap);
   // Percolator's envelope: cap × dt + liquidation fee must stay inside the maintenance margin.
   const room = perp.maintenanceMarginBps - perp.liquidationFeeBps - 1;
   const dt = perp.stop ? 0 : Math.max(0, Math.min(MAX_DT, Math.floor(room / perp.maxPriceMoveBpsPerSlot)));
@@ -39,6 +41,7 @@ export function makeView(q: string, { meta, inputs, at }: Source, oiCap: number)
     at,
     perp,
     lending,
+    ltvByExit,
     dt,
     priceE6: Math.max(1, Math.round(meta.priceUsd * 1e6)),
     why: {
@@ -110,6 +113,9 @@ export function settingsJson(v: View) {
           days_to_sell_the_cap: Math.round(v.lending.days * 100) / 100,
           crash_over_that_time: Math.round(v.lending.crash * 10_000) / 10_000,
           daily_volatility: Math.round(v.lending.sigmaDaily * 10_000) / 10_000,
+          // For a lender that measures the exit itself: the LTV if only this share of the exit
+          // were there (the largest share at or below the one measured applies; 0 under the last).
+          max_ltv_when_exit_is: LTV_EXIT_SHARES_BPS.map((bps, i) => ({ exit_share: bps / 10_000, max_ltv: Math.floor(v.ltvByExit[i] * 10_000) / 10_000 })),
         },
     // How the numbers are estimated, so that nobody reads them as measured guarantees.
     method: {

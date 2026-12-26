@@ -1434,3 +1434,51 @@ fn initialized_ticks_without_a_liquidity_change_still_end_a_step() {
     assert_eq!(custom(borrow_live(&mut e, &u, CLAUDIA_ALL_LIVE + 1, pools, &acc)), ERR_OVER_LIVE);
     borrow_live(&mut e, &u, CLAUDIA_ALL_LIVE, pools, &acc).unwrap();
 }
+
+fn write_feed_table(e: &mut Env, mint: &Pubkey, entry: &Entry, table: &[u16; 10]) {
+    let feed = feed_address(e, mint);
+    let mut data = vec![0u8];
+    data.extend_from_slice(mint.as_ref());
+    data.extend_from_slice(&entry.encode());
+    for v in table {
+        data.extend_from_slice(&v.to_le_bytes());
+    }
+    let ix = Instruction::new_with_bytes(e.feed_program, &data, vec![AccountMeta::new(e.keeper.pubkey(), true), AccountMeta::new(feed, false), AccountMeta::new_readonly(SYSTEM, false)]);
+    let keeper = e.keeper.insecure_clone();
+    send(&mut e.svm, ix, &keeper).unwrap();
+}
+
+/// The feed's max LTV at 95%, 90%, ... 20% of its exit (made up, never rising as the share falls).
+const LTV_TABLE: [u16; 10] = [5_600, 5_400, 5_200, 5_000, 4_500, 4_000, 3_400, 2_000, 1_200, 600];
+
+#[test]
+fn where_the_pools_take_less_than_the_feeds_exit_the_ltv_is_the_tables_at_that_share() {
+    let (mut e, u, snap) = claudia_all_market();
+    let pools = pools_address(&e);
+    // The feed's exit is $100,000; the five pools take $41,792.823992 now, 41.79% of it: the 40%
+    // row, 20% LTV (the feed's own is 57.82%).
+    write_feed_table(&mut e, &CLAUDIA.mint, &market_entry(1_000_000, 100_000, 5782), &LTV_TABLE);
+    let value = value_e6(20_000_000 * TOK, CLAUDIA_PRICE, 6);
+    let max = max_debt(value, 2_000);
+    assert!(max < CLAUDIA_ALL_LIVE); // so the LTV binds before the pools' limit
+    let acc = snap.accounts();
+    assert_eq!(custom(borrow_live(&mut e, &u, max + 1, pools, &acc)), ERR_OVER_LTV);
+    borrow_live(&mut e, &u, max, pools, &acc).unwrap();
+}
+
+#[test]
+fn without_the_table_or_without_pools_the_feeds_ltv_stands() {
+    // No table: the feed's 57.82% (here the pools' $41,792 binds first).
+    let (mut e, u, snap) = claudia_all_market();
+    let pools = pools_address(&e);
+    borrow_live(&mut e, &u, CLAUDIA_ALL_LIVE, pools, &snap.accounts()).unwrap();
+    // A table but no pools registered: nothing measures the exit, so the feed's LTV.
+    let mut e = setup_at(market_entry(1_000_000, 100_000, 5782), Some(CLAUDIA.mint));
+    put_snapshot(&mut e.svm);
+    write_feed_table(&mut e, &CLAUDIA.mint, &market_entry(1_000_000, 100_000, 5782), &LTV_TABLE);
+    post_price(&mut e, CLAUDIA_PRICE, true).unwrap();
+    let u = user(&mut e, 20_000_000);
+    deposit(&mut e, &u, 20_000_000).unwrap();
+    let max = max_debt(value_e6(20_000_000 * TOK, CLAUDIA_PRICE, 6), 5_782);
+    assert_eq!(custom(borrow(&mut e, &u, max + 1)), ERR_OVER_LTV);
+}

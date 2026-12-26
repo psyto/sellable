@@ -16,7 +16,10 @@
 //! - 0 write: [keeper (signer, writable: pays the account's rent), feed (writable), system program]
 //!   data: mint (32), verdict (u8), open-interest cap in USD e6 (u64), exit in USD e6 (u64), then
 //!   max LTV, initial margin, maintenance margin, liquidation fee and max price move per slot, each
-//!   u16 in bps. Creates the account on the first write.
+//!   u16 in bps; then, optionally, the max LTV at each of `LTV_EXIT_SHARES_BPS` of the exit (10
+//!   u16 in bps, never rising as the share falls, none above the max LTV). Creates the account on
+//!   the first write, and lengthens an entry written before the table (128 bytes) the first time
+//!   a table is written to it.
 //! - 1 close: [keeper (signer, writable: gets the rent back), feed (writable)]
 
 #![allow(unexpected_cfgs)]
@@ -41,7 +44,14 @@ mod entry {
 
 pub const MAGIC: [u8; 8] = *b"SELLFEED";
 pub const VERSION: u8 = 1;
-pub const LEN: usize = 128;
+/// An entry's length; one written before the LTV table has only the first `MIN_LEN` bytes.
+pub const LEN: usize = 152;
+pub const MIN_LEN: usize = 128;
+/// The exit shares the LTV table is given at, in bps of the exit (engine/model.ts
+/// `LTV_EXIT_SHARES_BPS`). A reader measuring the exit itself takes the largest share at or below
+/// the one it finds, and an LTV of 0 under the last.
+pub const LTV_EXIT_SHARES_BPS: [u16; TABLE] = [9500, 9000, 8500, 8000, 7000, 6000, 5000, 4000, 3000, 2000];
+pub const TABLE: usize = 10;
 pub const SEED: &[u8] = b"feed";
 const SYSTEM_PROGRAM: Pubkey = [0u8; 32];
 
@@ -72,6 +82,8 @@ const O_IM: usize = 114;
 const O_MM: usize = 116;
 const O_FEE: usize = 118;
 const O_MOVE: usize = 120;
+const O_HAS_TABLE: usize = 122; // u8, 1 when the table below holds the keeper's numbers
+const O_TABLE: usize = 128; // [u16; TABLE]
 
 /// Custom errors.
 pub const ERR_BAD_SETTINGS: u32 = 0x5e21;
@@ -98,6 +110,33 @@ pub struct Feed {
     pub updated_slot: u64,
     pub updated_unix: i64,
     pub entry: Entry,
+    /// The max LTV at each of `LTV_EXIT_SHARES_BPS` of the exit, when the keeper wrote it.
+    pub ltv_by_exit: Option<[u16; TABLE]>,
+}
+
+/// The LTV table must never rise as the exit share falls, nor pass the max LTV; with no market
+/// there is none.
+pub fn check_table(e: &Entry, t: &[u16; TABLE]) -> Result<(), u32> {
+    if e.verdict != verdict::MARKET {
+        return Err(ERR_BAD_SETTINGS);
+    }
+    let mut prev = e.max_ltv_bps;
+    for v in t {
+        if *v > prev {
+            return Err(ERR_BAD_SETTINGS);
+        }
+        prev = *v;
+    }
+    Ok(())
+}
+
+/// The LTV the table gives where the exit measured is `share_bps` of the entry's: the max LTV at a
+/// full exit or more, the largest listed share at or below it, 0 under the last.
+pub fn ltv_at_share(max_ltv_bps: u16, t: &[u16; TABLE], share_bps: u64) -> u16 {
+    if share_bps >= 10_000 {
+        return max_ltv_bps;
+    }
+    LTV_EXIT_SHARES_BPS.iter().position(|s| share_bps >= *s as u64).map_or(0, |i| t[i])
 }
 
 fn u16_at(d: &[u8], o: usize) -> u16 {
@@ -171,10 +210,12 @@ impl Entry {
 /// Reads an account's data as a feed entry; `None` if it is not one (wrong length, magic or
 /// version). Owner and address are the caller's to check.
 pub fn read(d: &[u8]) -> Option<Feed> {
-    if d.len() < LEN || d[O_MAGIC..O_MAGIC + 8] != MAGIC || d[O_VERSION] != VERSION {
+    if d.len() < MIN_LEN || d[O_MAGIC..O_MAGIC + 8] != MAGIC || d[O_VERSION] != VERSION {
         return None;
     }
+    let ltv_by_exit = (d.len() >= O_TABLE + 2 * TABLE && d[O_HAS_TABLE] == 1).then(|| core::array::from_fn(|i| u16_at(d, O_TABLE + 2 * i)));
     Some(Feed {
+        ltv_by_exit,
         keeper: key_at(d, O_KEEPER),
         mint: key_at(d, O_MINT),
         updated_slot: u64_at(d, O_SLOT),
@@ -212,7 +253,14 @@ pub fn read_account(account: &AccountInfo, feed_program: &Pubkey, keeper: &Pubke
     Some(f)
 }
 
-fn write_entry(d: &mut [u8], e: &Entry, slot: u64, unix: i64) {
+fn write_entry(d: &mut [u8], e: &Entry, table: Option<&[u16; TABLE]>, slot: u64, unix: i64) {
+    if d.len() >= O_TABLE + 2 * TABLE {
+        d[O_HAS_TABLE] = table.is_some() as u8;
+        for i in 0..TABLE {
+            let v = table.map_or(0, |t| t[i]);
+            d[O_TABLE + 2 * i..O_TABLE + 2 * i + 2].copy_from_slice(&v.to_le_bytes());
+        }
+    }
     d[O_VERDICT] = e.verdict;
     d[O_SLOT..O_SLOT + 8].copy_from_slice(&slot.to_le_bytes());
     d[O_UNIX..O_UNIX + 8].copy_from_slice(&unix.to_le_bytes());
@@ -234,9 +282,11 @@ pub fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Pr
 }
 
 fn process_write(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
-    if data.len() != 1 + 32 + 27 {
-        return Err(ProgramError::InvalidInstructionData);
-    }
+    let table: Option<[u16; TABLE]> = match data.len() {
+        60 => None,
+        80 => Some(core::array::from_fn(|i| u16_at(data, 60 + 2 * i))),
+        _ => return Err(ProgramError::InvalidInstructionData),
+    };
     let [keeper, feed, system, ..] = accounts else {
         return Err(ProgramError::NotEnoughAccountKeys);
     };
@@ -249,6 +299,9 @@ fn process_write(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> 
     let mint = key_at(data, 1);
     let entry = Entry::decode(&data[33..]);
     entry.check().map_err(ProgramError::Custom)?;
+    if let Some(t) = &table {
+        check_table(&entry, t).map_err(ProgramError::Custom)?;
+    }
     let (expected, bump) = find_program_address(&[SEED, keeper.key(), &mint], program_id);
     if expected != *feed.key() {
         return Err(ProgramError::InvalidSeeds);
@@ -279,6 +332,16 @@ fn process_write(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> 
         d[O_MINT..O_MINT + 32].copy_from_slice(&mint);
     } else if !feed.is_owned_by(program_id) {
         return Err(ProgramError::IllegalOwner);
+    } else if feed.data_len() < LEN && table.is_some() {
+        // Written before the table: lengthen it (rent for the new length topped up by the keeper).
+        if read(&feed.try_borrow_data()?).is_none_or(|f| f.keeper != *keeper.key() || f.mint != mint) {
+            return Err(ProgramError::Custom(ERR_NOT_KEEPER));
+        }
+        let short = Rent::get()?.minimum_balance(LEN).saturating_sub(feed.lamports());
+        if short > 0 {
+            Transfer { from: keeper, to: feed, lamports: short }.invoke()?;
+        }
+        feed.resize(LEN)?;
     }
 
     let mut d = feed.try_borrow_mut_data()?;
@@ -289,7 +352,7 @@ fn process_write(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> 
         None => return Err(ProgramError::InvalidAccountData),
     }
     let clock = Clock::get()?;
-    write_entry(&mut d, &entry, clock.slot, clock.unix_timestamp);
+    write_entry(&mut d, &entry, table.as_ref(), clock.slot, clock.unix_timestamp);
     Ok(())
 }
 
@@ -371,6 +434,24 @@ mod tests {
     }
 
     #[test]
+    fn the_ltv_table_never_rises_and_is_read_by_the_share_below() {
+        let e = market();
+        let t = [e.max_ltv_bps, 100, 100, 90, 80, 70, 60, 50, 40, 0];
+        assert!(check_table(&e, &t).is_ok());
+        assert!(check_table(&e, &[e.max_ltv_bps + 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]).is_err());
+        assert!(check_table(&e, &[10, 20, 0, 0, 0, 0, 0, 0, 0, 0]).is_err());
+        let none = Entry { verdict: verdict::THIN, oi_cap_usd_e6: 0, max_ltv_bps: 0, initial_margin_bps: 0, maintenance_margin_bps: 0, liquidation_fee_bps: 0, max_price_move_bps_per_slot: 0, ..e };
+        assert!(check_table(&none, &[0; TABLE]).is_err());
+        let t = [9_000, 8_000, 7_000, 6_000, 5_000, 4_000, 3_000, 2_000, 1_000, 500];
+        assert_eq!(ltv_at_share(9_500, &t, 12_000), 9_500);
+        assert_eq!(ltv_at_share(9_500, &t, 10_000), 9_500);
+        assert_eq!(ltv_at_share(9_500, &t, 9_999), 9_000); // 95% listed: its LTV
+        assert_eq!(ltv_at_share(9_500, &t, 9_300), 8_000); // between 95% and 90%: the 90% one
+        assert_eq!(ltv_at_share(9_500, &t, 2_000), 500);
+        assert_eq!(ltv_at_share(9_500, &t, 1_999), 0);
+    }
+
+    #[test]
     fn read_checks_magic_version_and_length() {
         let mut d = [0u8; LEN];
         assert!(read(&d).is_none());
@@ -380,10 +461,17 @@ mod tests {
         let m: Pubkey = [9u8; 32];
         d[O_KEEPER..O_KEEPER + 32].copy_from_slice(&k);
         d[O_MINT..O_MINT + 32].copy_from_slice(&m);
-        write_entry(&mut d, &market(), 42, 1_800_000_000);
+        write_entry(&mut d, &market(), None, 42, 1_800_000_000);
         let f = read(&d).unwrap();
-        assert_eq!((f.keeper, f.mint, f.updated_slot, f.updated_unix, f.entry), (k, m, 42, 1_800_000_000, market()));
-        assert!(read(&d[..LEN - 1]).is_none());
+        assert_eq!((f.keeper, f.mint, f.updated_slot, f.updated_unix, f.entry, f.ltv_by_exit), (k, m, 42, 1_800_000_000, market(), None));
+        // An entry written before the table (128 bytes) still reads, with none.
+        assert_eq!(read(&d[..MIN_LEN]).unwrap().ltv_by_exit, None);
+        assert!(read(&d[..MIN_LEN - 1]).is_none());
+        let t = [5_000, 4_900, 4_800, 4_700, 4_500, 4_200, 3_800, 3_300, 2_500, 1_000];
+        write_entry(&mut d, &market(), Some(&t), 43, 1_800_000_001);
+        assert_eq!(read(&d).unwrap().ltv_by_exit, Some(t));
+        write_entry(&mut d, &market(), None, 44, 1_800_000_002);
+        assert_eq!(read(&d).unwrap().ltv_by_exit, None);
         let mut other = d;
         other[0] ^= 0xff;
         assert!(read(&other).is_none());

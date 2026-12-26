@@ -29,6 +29,14 @@ revoked stays frozen), or a pool that is disabled or not yet open, counts nothin
 own sale averages at least 95% of P*, so the total can only be less than what a router splitting
 across them would sell.
 
+**The LTV, too.** Where the feed entry carries its LTV table (the max LTV if the exit were 95%
+down to 20% of what the keeper measured), a borrow over registered pools takes the table's LTV at
+the share of the feed's exit the pools take now: the row of the largest share at or below it, 0
+under 20% (`0x5e33` past it). The pools count 7-16% under Jupiter's exit even when nothing has
+moved, so the table's 90% or 80% row usually applies; for CLAUDIA's board numbers (12-06, daily
+volatility 0.41 if the volatility bound is the one that binds) the rows give 0.233 at 95%, 0.224
+at 90%, 0.126 at 50%, 0.056 at 30% and 0.014 at 20%, against the feed's 0.243. Liquidation keeps the feed's terms: a pool thinned for a moment liquidates nobody.
+
 It only ever lowers the feed's limit: liquidity added for the borrow lifts nothing past the
 feed's exit, and the day's limit stored in the market is never set from it, so a pool thinned for
 a moment stops lending only while it stays thin. What it catches is a pool emptied between the

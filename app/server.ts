@@ -349,7 +349,8 @@ async function readFeed(mint: string): Promise<unknown> {
   if (a && a.owner === b58encode(FEED_PROGRAM)) {
     const d = Buffer.from(a.data[0], "base64");
     // The same checks as feed/src/lib.rs's reader: magic, version 1, the keeper and the mint.
-    if (d.length === 128 && d.subarray(0, 8).toString() === "SELLFEED" && d[8] === 1 && Buffer.compare(d.subarray(16, 48), Buffer.from(FEED_KEEPER)) === 0 && Buffer.compare(d.subarray(48, 80), Buffer.from(m)) === 0) {
+    // 128 bytes before the LTV table, 152 with room for it.
+    if ((d.length === 128 || d.length === 152) && d.subarray(0, 8).toString() === "SELLFEED" && d[8] === 1 && Buffer.compare(d.subarray(16, 48), Buffer.from(FEED_KEEPER)) === 0 && Buffer.compare(d.subarray(48, 80), Buffer.from(m)) === 0) {
       body = {
         ...body,
         exists: true,
@@ -363,6 +364,8 @@ async function readFeed(mint: string): Promise<unknown> {
         maintenance_margin_bps: d.readUInt16LE(116),
         liquidation_fee_bps: d.readUInt16LE(118),
         max_price_move_bps_per_slot: d.readUInt16LE(120),
+        // The max LTV at each exit share, for a lender that measures the exit itself (lend/).
+        max_ltv_bps_when_exit_is: d.length === 152 && d[122] === 1 ? [9500, 9000, 8500, 8000, 7000, 6000, 5000, 4000, 3000, 2000].map((bps, i) => ({ exit_share_bps: bps, max_ltv_bps: d.readUInt16LE(128 + 2 * i) })) : null,
       };
     }
   }

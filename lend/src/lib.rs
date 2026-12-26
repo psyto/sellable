@@ -395,6 +395,8 @@ struct Limits {
     liq_threshold: u16,
     /// Liquidation bonus: the feed's liquidation fee.
     liq_bonus: u16,
+    /// The max LTV at each exit share (sellable_feed::LTV_EXIT_SHARES_BPS), when the keeper wrote it.
+    ltv_by_exit: Option<[u16; sellable_feed::TABLE]>,
 }
 
 fn feed_limits(feed: &AccountInfo, m: &Market, now: u64) -> Result<Limits, ProgramError> {
@@ -410,6 +412,7 @@ fn feed_limits(feed: &AccountInfo, m: &Market, now: u64) -> Result<Limits, Progr
         exit_e6: e.exit_usd_e6,
         liq_threshold: e.max_ltv_bps.max(10_000u16.saturating_sub(e.maintenance_margin_bps)).min(10_000),
         liq_bonus: e.liquidation_fee_bps.min(5_000),
+        ltv_by_exit: f.ltv_by_exit,
     })
 }
 
@@ -1182,8 +1185,21 @@ fn borrow(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Program
     let (coll, debt) = load_position(program_id, position, market.key(), owner.key())?;
     let t = now()?;
     let lim = feed_limits(feed, &m, t)?;
-    let (ltv, cap_e6, exit_e6) = (lim.ltv, lim.cap_e6, lim.exit_e6);
+    let (cap_e6, exit_e6) = (lim.cap_e6, lim.exit_e6);
     let price = fresh_price(&m, t)?;
+    // What the registered pools take now: checked against, never stored as the day's limit.
+    let live = if m.has_pools { Some(live_exit_e6(program_id, &accounts[7..], market.key(), &m, price)?) } else { None };
+    // The LTV for this loan: the feed's, or, where the pools take less than the feed's exit, what
+    // the feed's table gives at the share they take (a thinner exit means longer to sell the cap).
+    // Only new lending: liquidation keeps the feed's terms, so a pool thinned for a moment
+    // liquidates nobody.
+    let ltv = match (live, &lim.ltv_by_exit) {
+        (Some(l), Some(table)) if exit_e6 > 0 => {
+            let share = (l as u128 * 10_000 / exit_e6 as u128).min(u64::MAX as u128) as u64;
+            lim.ltv.min(sellable_feed::ltv_at_share(lim.ltv, table, share))
+        }
+        _ => lim.ltv,
+    };
 
     // The LTV is priced for a market holding up to the feed's cap of the token.
     if value_e6(m.total_collateral, price, m.decimals) > cap_e6 {
@@ -1199,9 +1215,7 @@ fn borrow(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Program
         let _ = m.rolling.reconfigure(exit_e6, DAY, t);
     }
     let day_cap = if m.rolling.window_secs == 0 { exit_e6 } else { m.rolling.cap };
-    // What the registered pools take now: checked against, never stored as the day's limit.
-    if m.has_pools {
-        let live = live_exit_e6(program_id, &accounts[7..], market.key(), &m, price)?;
+    if let Some(live) = live {
         if m.rolling.used(t).saturating_add(amount) > live {
             return Err(err(ERR_OVER_LIVE));
         }

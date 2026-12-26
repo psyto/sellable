@@ -229,6 +229,28 @@ export function lendingLtv(inp: Inputs, capUsd: number, p: Params = DEFAULT_PARA
   return { stop, exit, sigmaDaily, days, crash, ltvVol, ltvCrash, ltv };
 }
 
+/**
+ * Exit shares the LTV is also given at, in bps of the exit: a lending program that measures the
+ * exit itself (lend/: the pools counted in the borrow) looks up the LTV at the share it finds,
+ * taking the largest listed share at or below it, and 0 under the last.
+ */
+export const LTV_EXIT_SHARES_BPS = [9500, 9000, 8500, 8000, 7000, 6000, 5000, 4000, 3000, 2000] as const;
+
+/**
+ * The max LTV if the exit were only each share of what was measured: the same model with a
+ * thinner exit (more days to sell the cap, so a deeper crash and a wider volatility bound). Never
+ * rising as the share falls, never above the LTV at the full exit.
+ */
+export function ltvByExitShare(inp: Inputs, capUsd: number, p: Params = DEFAULT_PARAMS): number[] {
+  const full = lendingLtv(inp, capUsd, p);
+  let prev = full.ltv;
+  return LTV_EXIT_SHARES_BPS.map((bps) => {
+    const ltv = full.stop ? 0 : lendingLtv({ ...inp, routerExitUsd: (full.exit.width * bps) / 10_000 }, capUsd, p).ltv;
+    prev = Math.min(prev, ltv);
+    return prev;
+  });
+}
+
 export const SLOTS_PER_SECOND = 2.5; // ~400 ms slots
 
 export type Perp = {

@@ -9,6 +9,8 @@ import {
   drawdowns,
   crashQuantile,
   lendingLtv,
+  ltvByExitShare,
+  LTV_EXIT_SHARES_BPS,
   perpSettings,
   DEFAULT_PARAMS,
   SOL,
@@ -116,6 +118,21 @@ test("LTV is the smaller limit and never negative", () => {
   assert.equal(r.stop, null);
   assert.equal(r.ltv, Math.max(0, Math.min(r.ltvVol, r.ltvCrash)));
   assert.ok(r.ltv >= 0 && r.ltv < 1);
+});
+
+test("a thinner exit never gets a higher LTV, and a share of it gets what that exit would", () => {
+  const full = lendingLtv(inputs(), 50_000);
+  const t = ltvByExitShare(inputs(), 50_000);
+  assert.equal(t.length, LTV_EXIT_SHARES_BPS.length);
+  let prev = full.ltv;
+  for (const v of t) {
+    assert.ok(v <= prev && v >= 0);
+    prev = v;
+  }
+  const half = LTV_EXIT_SHARES_BPS.indexOf(5000);
+  assert.ok(t[half] <= lendingLtv(inputs({ routerExitUsd: full.exit.width / 2 }), 50_000).ltv + 1e-12);
+  assert.ok(t[half] < full.ltv);
+  assert.deepEqual(ltvByExitShare(inputs({ mintAuthority: true }), 50_000), LTV_EXIT_SHARES_BPS.map(() => 0));
 });
 
 test("a bigger position gets a lower LTV and less leverage", () => {

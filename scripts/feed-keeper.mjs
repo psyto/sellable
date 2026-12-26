@@ -5,9 +5,12 @@
 //
 // Usage: FEED_KEEPER="$(cat keeper.json)" node scripts/feed-keeper.mjs
 // Env: FEED_KEEPER (a Solana CLI key file's contents), FEED_PROGRAM [8FGT4Ae8…], SOLANA_RPC
-// [devnet], SELLABLE_SITE [https://sellable-perps.fly.dev].
+// [devnet], SELLABLE_SITE [https://sellable-perps.fly.dev], FEED_LTV_TABLE [off]: "1" also writes the
+// max LTV at each exit share (the screen's lending.max_ltv_when_exit_is), which a feed program from
+// before the table refuses: turn it on once the program is upgraded.
 
 import { b58encode, findProgramAddress, key, keypair, rpc, sendAndConfirm } from "./solana-lite.mjs";
+import { ltvTable } from "./feed-table.mjs";
 
 const PROGRAM = key(process.env.FEED_PROGRAM ?? "8FGT4Ae8V1VMjwXYdTpDiGAuqbBJdnxsYZtqC7DU6Yox");
 const RPC = process.env.SOLANA_RPC ?? "https://api.devnet.solana.com";
@@ -15,7 +18,7 @@ const SITE = process.env.SELLABLE_SITE ?? "https://sellable-perps.fly.dev";
 const SYSTEM = new Uint8Array(32);
 const OI = 50_000;
 const VERDICTS = { "no-pool": 1, thin: 2, "mint-authority": 3, "freeze-authority": 4, holders: 5 };
-const LEN = 128;
+const LTV_TABLE = process.env.FEED_LTV_TABLE === "1";
 
 if (!process.env.FEED_KEEPER) throw new Error("FEED_KEEPER is not set");
 const keeper = keypair(process.env.FEED_KEEPER);
@@ -47,7 +50,7 @@ const usdE6 = (usd) => {
 
 function writeIx(mint, e) {
   const feed = findProgramAddress([Buffer.from("feed"), keeper.publicKey, mint], PROGRAM)[0];
-  const data = Uint8Array.from([0, ...mint, e.verdict, ...u64(e.oiCapUsdE6), ...u64(e.exitUsdE6), ...u16(e.ltvBps), ...u16(e.imBps), ...u16(e.mmBps), ...u16(e.feeBps), ...u16(e.moveBps)]);
+  const data = Uint8Array.from([0, ...mint, ...entryBytes(e)]);
   return {
     programId: PROGRAM,
     keys: [
@@ -59,14 +62,21 @@ function writeIx(mint, e) {
   };
 }
 
+// The write's entry part, and the LTV table after it when there is one.
+function entryBytes(e) {
+  return [e.verdict, ...u64(e.oiCapUsdE6), ...u64(e.exitUsdE6), ...u16(e.ltvBps), ...u16(e.imBps), ...u16(e.mmBps), ...u16(e.feeBps), ...u16(e.moveBps), ...(e.table ?? []).flatMap(u16)];
+}
+
 // What the keeper has written so far: mint -> { verdict, updatedUnix, entry bytes }.
 async function existing() {
-  const accounts = await call("getProgramAccounts", [b58encode(PROGRAM), { encoding: "base64", filters: [{ dataSize: LEN }, { memcmp: { offset: 16, bytes: b58encode(keeper.publicKey) } }] }]);
+  const accounts = await call("getProgramAccounts", [b58encode(PROGRAM), { encoding: "base64", filters: [{ memcmp: { offset: 0, bytes: b58encode(Buffer.from("SELLFEED")) } }, { memcmp: { offset: 16, bytes: b58encode(keeper.publicKey) } }] }]);
   const out = new Map();
   for (const a of accounts) {
     const d = Buffer.from(a.account.data[0], "base64");
     if (d.subarray(0, 8).toString() !== "SELLFEED") continue;
-    out.set(b58encode(d.subarray(48, 80)), { verdict: d[10], updatedUnix: Number(d.readBigInt64LE(88)), fields: Buffer.concat([d.subarray(10, 11), d.subarray(96, 122)]).toString("hex") });
+    // An entry from before the table is 128 bytes; one with it carries a flag at 122 and the table at 128.
+    const table = d.length >= 148 && d[122] === 1 ? d.subarray(128, 148) : Buffer.alloc(0);
+    out.set(b58encode(d.subarray(48, 80)), { verdict: d[10], updatedUnix: Number(d.readBigInt64LE(88)), fields: Buffer.concat([d.subarray(10, 11), d.subarray(96, 122), table]).toString("hex") });
   }
   return out;
 }
@@ -114,6 +124,8 @@ for (const r of board.rows) {
           feeBps: m.liquidation_fee_bps,
           moveBps: m.max_price_move_bps_per_slot,
         };
+        // In table mode a missing table fails this token (caught below): no write, the stored one stays.
+        if (LTV_TABLE && e.ltvBps > 0) e.table = ltvTable(s.lending, e.ltvBps);
       }
     } catch (err) {
       console.error(`${r.symbol}: ${err.message}`);
@@ -127,7 +139,7 @@ for (const r of board.rows) {
   if (!e) continue;
   e = { oiCapUsdE6: 0n, ltvBps: 0, imBps: 0, mmBps: 0, feeBps: 0, moveBps: 0, ...e };
   // Unchanged and written recently: nothing to do.
-  const fields = Buffer.from([e.verdict, ...u64(e.oiCapUsdE6), ...u64(e.exitUsdE6), ...u16(e.ltvBps), ...u16(e.imBps), ...u16(e.mmBps), ...u16(e.feeBps), ...u16(e.moveBps)]).toString("hex");
+  const fields = Buffer.from(entryBytes(e)).toString("hex");
   if (prev && prev.fields === fields && now - prev.updatedUnix < REFRESH) continue;
   if (prev && prev.verdict !== 0 && e.verdict !== 0 && prev.fields === fields) continue; // no market, still none
   try {
