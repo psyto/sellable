@@ -103,8 +103,13 @@ mistaken posted price, not a pool pushed in the same transaction: P* is the high
 so pushing one up can only let through a posted price that is too high by as much, and the live
 count still holds the loan to what the pools take.
 
-Still missing before mainnet: Raydium CLMM tick arrays outside
-its default bitmap (the count stops at its edge).
+A Raydium CLMM pool's tick arrays outside its default bitmap (in its bitmap extension) are not
+counted: the count stops at the bitmap's edge, and a pool whose price is already outside counts
+nothing. On 27 Dec 2026, across the ten tokens with a market that day, one pool against SOL, USDC or
+USDT had its price outside (ME/USDC `82pU8g`, tick spacing 1: about $2,050 of USDC within a 5% move);
+in every other pool with arrays in the extension, those arrays lie far past a 5% sale, and the three
+tokens with a market at the end of the day (CLAUDIA, USELESS, CATE) have none in reach
+(`tests/fixtures/clmm_bitmap.py`). Counting the extension waits until it holds more.
 
 Liquidation here hands the collateral to the liquidator and sells nothing, so there is no
 minimum to enforce yet. A liquidation that sells through a pool by CPI will revert the whole
