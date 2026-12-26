@@ -14,16 +14,18 @@ its market, or an entry not rewritten for 2 hours: no lending (`0x5e31`). Repayi
 withdrawing with a debt must leave the debt within the LTV.
 
 **Live exit, counted in the borrow (2026-12-26, LiteSVM only, not on devnet yet).** The feed is
-written hourly. A market's authority may also register up to four pools of the token: pump AMM
-pools and Meteora DLMM pairs, all against one quote (SOL, USDC or USDT) (`set pools`, tag 8, with
-an upper bound on a pump AMM sale's fee). From then on every borrow reads them in the same
+written hourly. A market's authority may also register up to six pools of the token: pump AMM
+pools, Meteora DLMM pairs and Raydium CLMM pools, all against one quote (SOL, USDC or USDT)
+(`set pools`, tag 8, with an upper bound on a pump AMM sale's fee). From then on every borrow reads them in the same
 transaction and refuses (`0x5e3a`) once the day's lending plus the loan passes what they take now
 at 5% average loss against the best small sale among them, P*, the feed's measure. A pump AMM
 pool is read from its two vaults and its virtual quote reserves; a DLMM pair (fee taken off the
 tokens in; a pair taking it off y is refused) from its two reserves and bin by bin from the
-active one down, with the fee its swap would charge in each bin. A frozen vault or reserve (one
-frozen before its mint's freeze authority was revoked stays frozen), or a pair that is disabled or
-not yet active, counts nothing. Each pool counts only while its
+active one down, with the fee its swap would charge in each bin; a Raydium CLMM pool (its fee
+fixed by its config; a pool whose fee moves is refused) from its two vaults and range by range
+between initialized ticks, in its tick arrays from the one holding the price, the last range cut
+at a whole tick. A frozen vault or reserve (one frozen before its mint's freeze authority was
+revoked stays frozen), or a pool that is disabled or not yet open, counts nothing. Each pool counts only while its
 own sale averages at least 95% of P*, so the total can only be less than what a router splitting
 across them would sell.
 
@@ -32,22 +34,25 @@ feed's exit, and the day's limit stored in the market is never set from it, so a
 a moment stops lending only while it stays thin. What it catches is a pool emptied between the
 keeper's writes.
 
-![The live count against Jupiter's all-route exit at 5% loss, 2026-12-26: CLAUDIA 0.29 with its pump AMM pool alone and 0.86 with its three DLMM pairs added, MIHAO 0.35 and 0.78, TWO 0.30 and 0.90](../docs/img/live-exit.svg)
+![The live count against Jupiter's all-route exit at 5% loss, 2026-12-26: CLAUDIA 0.29 with its pump AMM pool alone, 0.86 with its three DLMM pairs added and 0.93 with its Raydium CLMM pool too, MIHAO 0.35 and 0.78, TWO 0.30 and 0.90](../docs/img/live-exit.svg)
 
-<sub>Drawn from `lend/` by `python3 -I tests/fixtures/plot_live_exit.py tests/fixtures/routed-20261226.jsonl tests/fixtures/ref-vs-routed-20261226.jsonl ../docs/img/live-exit.svg`; method and both runs in [`tests/fixtures`](tests/fixtures/README.md).</sub>
+<sub>Drawn from `lend/` by `python3 -I tests/fixtures/plot_live_exit.py tests/fixtures/routed-20261226.jsonl tests/fixtures/ref-vs-routed-20261226.jsonl tests/fixtures/five-vs-routed-20261226.jsonl ../docs/img/live-exit.svg`; each bar is its own run (CLAUDIA's 0.93 was read 4 hours after its 0.86; in that run the four pools without the CLMM pool came to 0.84). Method and runs in [`tests/fixtures`](tests/fixtures/README.md).</sub>
 
 Checked on three real tokens (CLAUDIA, MIHAO, TWO; [`tests/fixtures`](tests/fixtures/README.md)):
-the DLMM swap reproduction matches Jupiter's quotes through one pair to the lamport; the program's
-count on a one-slot snapshot of CLAUDIA's four pools equals an integer reference to the atom; and
-the count is 78-90% of what Jupiter sells over all routes. A borrow over CLAUDIA's four pools costs about
-150,000 compute units. With each pair's first bin array it fits a legacy transaction (23
-accounts, 905 bytes) and counts the same as with all of them here, since against P* every pair
-reaches 5% within its first array; with all 14 arrays (34 accounts, 1,268 bytes) it needs a v0
-transaction with a lookup table.
+the DLMM and Raydium CLMM swap reproductions match Jupiter's quotes through one pool to the
+lamport; the program's count on a one-slot snapshot of CLAUDIA's five pools equals an integer
+reference to the atom; and the count is 78-93% of what Jupiter sells over all routes. A borrow
+over CLAUDIA's five pools costs about 216,000 compute units, past the default 200,000: the
+borrower asks for more with a compute budget instruction. With each pair's first bin array and
+the CLMM pool's one tick array it fits a legacy transaction (28 accounts, 1,110 bytes, the compute
+budget instruction included) and counts the same as with all of them here, since against P* every
+pair reaches 5% within its first array; with all 14 bin arrays (39 accounts, 1,473 bytes) it
+needs a v0 transaction with a lookup table.
 
-Still missing before mainnet: Raydium CLMM (35% of CLAUDIA's route), a DLMM pair whose x is the
-quote, the pools' tokens being Token-2022 while this program moves only classic SPL tokens, and
-the tokens being valued at the authority's posted price rather than the pools' own.
+Still missing before mainnet: a DLMM pair whose x is the quote, Raydium CLMM tick arrays outside
+its default bitmap (the count stops at its edge), the pools' tokens being Token-2022 while this
+program moves only classic SPL tokens, and the tokens being valued at the authority's posted price
+rather than the pools' own.
 
 Liquidation here hands the collateral to the liquidator and sells nothing, so there is no
 minimum to enforce yet. A liquidation that sells through a pool by CPI will revert the whole

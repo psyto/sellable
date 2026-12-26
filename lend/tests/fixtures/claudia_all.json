@@ -1,5 +1,5 @@
 {
- "slot": 486141941,
+ "slot": 486153849,
  "accounts": {
   "Fe7bpDYCs74GqiCUF14HwgUMToPKV1d9mDYVX5BTohFr": {
    "owner": "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA",
@@ -13,13 +13,23 @@
   },
   "9z96dHZQS2UYNxfdFTfcgL9C5K33JSPB7F8VYAgqeiTN": {
    "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
-   "lamports": 3681554036132,
+   "lamports": 3678524237568,
    "len": 165
   },
   "4XtavTkbwQpoTiQWswbyvBF3z4Cj5CjjfGGiDMZFk116": {
    "owner": "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo",
    "lamports": 5258391,
    "len": 904
+  },
+  "9pftc4BgA3sGp7B6RMZX8PXqhbG7b7fFEwoV4zUCY52s": {
+   "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+   "lamports": 1488440,
+   "len": 165
+  },
+  "F9GhaHpcCTTXVBWrkAB14AA4DxtU6MturL4sZCbdM2Xk": {
+   "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+   "lamports": 2842247487140,
+   "len": 165
   },
   "3dnpvXcNXNzeixvZz8HBywApo7zYgkMb24BAEXw9kFwp": {
    "owner": "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo",
@@ -56,6 +66,16 @@
    "lamports": 5255565,
    "len": 904
   },
+  "2pr34g1xTeQhfkd7955kMjYGMNFqaZ5mqw66jW2kTnxu": {
+   "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+   "lamports": 1488440,
+   "len": 165
+  },
+  "AiiTyzbNSSSHzLidtzUcFCu549KuLAS2rNfHAnmxWbnH": {
+   "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+   "lamports": 904267165904,
+   "len": 165
+  },
   "FadRFePGxuRebfTQRhWAZyz5NgwV8ERotBzpfzGgyY6a": {
    "owner": "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo",
    "lamports": 52141120,
@@ -91,6 +111,16 @@
    "lamports": 5242560,
    "len": 904
   },
+  "DmaVxcufsWGjNHCWecqsk2uLd1UYakSTMEzXeLbRm7nG": {
+   "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+   "lamports": 1488440,
+   "len": 165
+  },
+  "ACPcWbscdosn48o5dXUHX7vSrPFXZh4W8SbFSyoq4YGm": {
+   "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+   "lamports": 258694183083,
+   "len": 165
+  },
   "Ar1TpwFeLTuTnAZWcHD7bydqNbSj8NC3gk8WwKQTopGE": {
    "owner": "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo",
    "lamports": 52141120,
@@ -100,6 +130,36 @@
    "owner": "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo",
    "lamports": 52141120,
    "len": 10136
+  },
+  "Cn3A8CjrTqbAZ9drYkE2KBkCdnorSNdCg4rrmjtWqF4j": {
+   "owner": "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK",
+   "lamports": 8493760,
+   "len": 1544
+  },
+  "A1BBtTYJd4i3xU8D6Tc2FzU6ZN4oXZWXKZnCxwbHXr8x": {
+   "owner": "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK",
+   "lamports": 1754219,
+   "len": 117
+  },
+  "HE9GY7zLypxXCPPdqe9ULtKnUQG4oVQTXsHciDNNZEt4": {
+   "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+   "lamports": 276663131205,
+   "len": 165
+  },
+  "37SARvNg7EJpjVW442ajW1eYVZP4MfWYWiDmCc7JD1P5": {
+   "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+   "lamports": 1513840,
+   "len": 170
+  },
+  "9hdZkj232GRUbuJBPm9H8tHrNELzMigMHF1dChhNdA9F": {
+   "owner": "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK",
+   "lamports": 26697600,
+   "len": 10240
+  },
+  "Bpii3A1prg5AcWxBMkpS213RHuHCG1ktgEbRtoEoV2KM": {
+   "owner": "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK",
+   "lamports": 52669440,
+   "len": 10240
   }
  },
  "pairs": {
@@ -123,6 +183,32 @@
    "Ar1TpwFeLTuTnAZWcHD7bydqNbSj8NC3gk8WwKQTopGE",
    "29FNsL9ZnwY7faPAYXdWhyi6X8xkrGzpS166jCkdE6P7"
   ]
+ },
+ "reserves": {
+  "4XtavTkbwQpoTiQWswbyvBF3z4Cj5CjjfGGiDMZFk116": [
+   "9pftc4BgA3sGp7B6RMZX8PXqhbG7b7fFEwoV4zUCY52s",
+   "F9GhaHpcCTTXVBWrkAB14AA4DxtU6MturL4sZCbdM2Xk"
+  ],
+  "GvR6ZGhxFrh2MDdzX2wLtEhCwaFKZPCRE1e2Hn4gFhtr": [
+   "2pr34g1xTeQhfkd7955kMjYGMNFqaZ5mqw66jW2kTnxu",
+   "AiiTyzbNSSSHzLidtzUcFCu549KuLAS2rNfHAnmxWbnH"
+  ],
+  "7zEvbdNAVVCok2o37XGzo49Ub2rZfyaGy1xYV9F5rt47": [
+   "DmaVxcufsWGjNHCWecqsk2uLd1UYakSTMEzXeLbRm7nG",
+   "ACPcWbscdosn48o5dXUHX7vSrPFXZh4W8SbFSyoq4YGm"
+  ]
+ },
+ "clmm": {
+  "pool": "Cn3A8CjrTqbAZ9drYkE2KBkCdnorSNdCg4rrmjtWqF4j",
+  "config": "A1BBtTYJd4i3xU8D6Tc2FzU6ZN4oXZWXKZnCxwbHXr8x",
+  "vaults": [
+   "HE9GY7zLypxXCPPdqe9ULtKnUQG4oVQTXsHciDNNZEt4",
+   "37SARvNg7EJpjVW442ajW1eYVZP4MfWYWiDmCc7JD1P5"
+  ],
+  "arrays": {
+   "7200": "9hdZkj232GRUbuJBPm9H8tHrNELzMigMHF1dChhNdA9F",
+   "14400": "Bpii3A1prg5AcWxBMkpS213RHuHCG1ktgEbRtoEoV2KM"
+  }
  },
  "pump": {
   "pool": "Fe7bpDYCs74GqiCUF14HwgUMToPKV1d9mDYVX5BTohFr",

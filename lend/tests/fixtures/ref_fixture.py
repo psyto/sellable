@@ -3,8 +3,10 @@ import sys, struct, json
 sys.path.insert(0, '.')
 from dlmm_sim import fee_rate, refs, FEE_PRECISION
 from ref_count import pump_tokens, Q, cdiv
+import clmm_sim
 fx = sys.argv[1]; now = int(sys.argv[2]); fee_bps = int(sys.argv[3]); pools = sys.argv[4:]
 rec = json.load(open(f"{fx}/claudia_all.json"))
+import os; arrays_limit = int(os.environ.get("CLMM_ARRAYS", "99"))
 raw = lambda k: open(f"{fx}/claudia_all/{k}.bin", "rb").read()
 def pair(k, arrays):
     d = raw(k)
@@ -28,6 +30,19 @@ for k in pools:
         d = raw(k); x = int.from_bytes(raw(rec["pump"]["base_vault"])[64:72], 'little'); y = int.from_bytes(raw(rec["pump"]["quote_vault"])[64:72], 'little')
         v = int.from_bytes(d[245:261], 'little', signed=True); s = {"x": x, "y_eff": y + v}
         refs_.append((s["y_eff"] << 64) // x); items.append(("pump", s))
+    elif k == rec.get("clmm", {}).get("pool"):
+        c = rec["clmm"]; cp = clmm_sim.Pool(raw(k), raw(c["config"]), [])
+        cp.bitmap = int.from_bytes(raw(k)[904:1032], 'little'); coll0 = raw(k)[73:105] == raw(rec["pump"]["pool"])[43:75]
+        given = []
+        for st, a in sorted(c["arrays"].items(), key=lambda x: int(x[0]), reverse=coll0):
+            st = int(st); d = raw(a); nets = {}
+            for i in range(60):
+                o = 44 + 168 * i; n = int.from_bytes(d[o + 4:o + 20], 'little', signed=True)
+                if any(d[o + 20:o + 36]) or any(d[o + 124:o + 140]): nets[st + i * cp.spacing] = n
+            given.append((st, nets))
+        span = 60 * cp.spacing; cur = (cp.tick // span) * span
+        given = [g for g in given if (g[0] <= cur if coll0 else g[0] >= cur)][:arrays_limit]
+        refs_.append(clmm_sim.small_price(cp, coll0)); items.append(("clmm", (cp, given, coll0)))
     else:
         p, bins = pair(k, rec["pairs"][k])
         b, ay, price, f = next(walk(p, bins))
@@ -37,6 +52,7 @@ P = max(refs_); K = cdiv(P * 9_500, 10_000)
 parts = []
 for kind, it in items:
     if kind == "pump": parts.append(pump_tokens(it, fee_bps, K))
+    elif kind == "clmm": parts.append(clmm_sim.count(it[0], K, it[1], it[2]))
     else:
         p, bins = it; G = V = 0
         for b, ay, price, f in walk(p, bins):

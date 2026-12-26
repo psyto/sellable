@@ -153,6 +153,40 @@ const DLMM_FEE_PRECISION: u128 = 1_000_000_000;
 const DLMM_MAX_FEE: u128 = 100_000_000;
 
 /// Quote tokens deep enough that the token side is what limits a sale (the model's DEEP_QUOTES).
+/// Raydium CLMM: its pool, its config (the trade fee) and its tick arrays.
+pub const CLMM: Pubkey = pinocchio_pubkey::pubkey!("CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK");
+pub const CLMM_POOL_DISC: [u8; 8] = [0xf7, 0xed, 0xe3, 0xf5, 0xd7, 0xc3, 0xde, 0x46];
+pub const CLMM_CONFIG_DISC: [u8; 8] = [0xda, 0xf4, 0x21, 0x68, 0xcb, 0xcb, 0x2b, 0x6f];
+pub const CLMM_ARRAY_DISC: [u8; 8] = [0xc0, 0x9b, 0x55, 0xcd, 0x31, 0xf9, 0x81, 0x2a];
+const CP_LEN: usize = 1544;
+const CP_CONFIG: usize = 9;
+const CP_MINT0: usize = 73;
+const CP_MINT1: usize = 105;
+const CP_VAULT0: usize = 137;
+const CP_VAULT1: usize = 169;
+const CP_SPACING: usize = 235; // u16
+const CP_LIQUIDITY: usize = 237; // u128
+const CP_SQRT_PRICE: usize = 253; // u128 Q64.64, sqrt(token1 / token0)
+const CP_TICK: usize = 269; // i32
+const CP_STATUS: usize = 389; // u8, bit 4 set: swaps disabled
+const CP_FEE_ON: usize = 390; // u8: 0 the input, 1 token0, 2 token1
+const CP_BITMAP: usize = 904; // [u64; 16]: which tick arrays hold initialized ticks, array index + 512
+const CP_OPEN_TIME: usize = 1080; // u64: swaps from after it
+const CP_DYNAMIC_FEE: usize = 1096; // 80 bytes, all zero when the fee does not move
+const CC_LEN: usize = 117;
+const CC_TRADE_FEE: usize = 47; // u32, per 1e6
+const CT_LEN: usize = 10_240;
+const CT_POOL: usize = 8;
+const CT_START: usize = 40; // i32
+const CT_TICKS: usize = 44;
+const TICK_LEN: usize = 168; // i32 tick, i128 liquidity_net at 4, u128 liquidity_gross at 20
+const TICK_GROSS: usize = 20;
+const TICK_ORDERS: usize = 124; // u64 limit orders never matched, then u64 part-filled remaining
+const TICKS_PER_ARRAY: i32 = 60;
+const CLMM_FEE_PRECISION: u128 = 1_000_000;
+const MIN_TICK: i32 = -443_636;
+const MAX_TICK: i32 = 443_636;
+
 pub const DEEP_QUOTES: [Pubkey; 3] = [
     pinocchio_pubkey::pubkey!("So11111111111111111111111111111111111111112"),
     pinocchio_pubkey::pubkey!("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"),
@@ -164,9 +198,11 @@ pub const TOKEN_PROGRAMS: [Pubkey; 2] = [
 ];
 /// The live exit is what sells at no more than this average loss, as the feed's exit (5%).
 pub const LIVE_LOSS_BPS: u16 = 500;
-pub const MAX_POOLS: usize = 4;
+pub const MAX_POOLS: usize = 6;
 /// The most bin arrays read from one DLMM pair (70 bins each).
 pub const MAX_BIN_ARRAYS: usize = 8;
+/// The most tick arrays read per Raydium CLMM pool.
+pub const MAX_TICK_ARRAYS: usize = 8;
 
 /// Sellable's feed program (feed/), devnet.
 pub const FEED_PROGRAM: Pubkey = pinocchio_pubkey::pubkey!("8FGT4Ae8V1VMjwXYdTpDiGAuqbBJdnxsYZtqC7DU6Yox");
@@ -507,6 +543,10 @@ enum Pool {
     /// The pair's account, its x and y reserves and its bin arrays: `rest[at]`,
     /// `rest[at + 1 ..= at + 2]`, `rest[at + 3 .. at + 3 + n]`.
     Dlmm { at: usize, n: usize },
+    /// The pool's account, its config, its two vaults and its tick arrays: `rest[at]`,
+    /// `rest[at + 1 ..= at + 3]`, `rest[at + 4 .. at + 4 + n]`; `up` when the collateral is
+    /// token1 (selling it raises the price).
+    Clmm { at: usize, n: usize, up: bool, fee: u32, fee_in: bool },
     /// Cannot be sold into now (frozen, disabled, not yet active, empty): counts nothing.
     Closed,
 }
@@ -580,14 +620,276 @@ fn dlmm_pool(rest: &[AccountInfo], at: usize, mint: &Pubkey, clock: &Clock) -> R
     Ok((if open { Pool::Dlmm { at, n } } else { Pool::Closed }, quote, 3 + n))
 }
 
+/// floor or ceil(a · b / 2^64), None past u128.
+fn mul_shr64(a: u128, b: u128, up: bool) -> Option<u128> {
+    let (a1, a0) = (a >> 64, a & (Q64 - 1));
+    let (b1, b0) = (b >> 64, b & (Q64 - 1));
+    let (lo, mid1, mid2, hi) = (a0 * b0, a0 * b1, a1 * b0, a1 * b1);
+    // a·b = hi·2^128 + (mid1 + mid2)·2^64 + lo; shifted right 64: hi·2^64 + mid1 + mid2 + lo >> 64.
+    let frac = lo & (Q64 - 1) != 0;
+    let r = (hi.checked_mul(Q64)?).checked_add(mid1)?.checked_add(mid2)?.checked_add(lo >> 64)?;
+    if up && frac { r.checked_add(1) } else { Some(r) }
+}
+
+/// floor or ceil(l · 2^64 / s) for a sqrt price s (between 2^32 and 2^96), None past u128: long
+/// division in two 32-bit steps, each remainder staying below s · 2^32 < 2^128.
+fn div_sqrt(l: u128, s: u128, up: bool) -> Option<u128> {
+    if s < 1 << 32 || s >= 1 << 96 {
+        return None;
+    }
+    let (q1, r) = (l / s, l % s);
+    let (q2, r) = ((r << 32) / s, (r << 32) % s);
+    let (q3, r) = ((r << 32) / s, (r << 32) % s);
+    let q = q1.checked_mul(Q64)?.checked_add(q2 << 32)?.checked_add(q3)?;
+    if up && r != 0 { q.checked_add(1) } else { Some(q) }
+}
+
+/// Raydium's (Uniswap's) sqrt price at a tick, Q64.64, bit for bit.
+fn sqrt_at_tick(tick: i32) -> u128 {
+    const F: [u128; 19] = [
+        0xfffcb933bd6fb800, 0xfff97272373d4000, 0xfff2e50f5f657000, 0xffe5caca7e10f000, 0xffcb9843d60f7000, 0xff973b41fa98e800, 0xff2ea16466c9b000,
+        0xfe5dee046a9a3800, 0xfcbe86c7900bb000, 0xf987a7253ac65800, 0xf3392b0822bb6000, 0xe7159475a2caf000, 0xd097f3bdfd2f2000, 0xa9f746462d9f8000,
+        0x70d869a156f31c00, 0x31be135f97ed3200, 0x9aa508b5b85a500, 0x5d6af8dedc582c, 0x2216e584f5fa,
+    ];
+    let a = tick.clamp(MIN_TICK, MAX_TICK).unsigned_abs();
+    let mut r: u128 = if a & 1 != 0 { F[0] } else { Q64 };
+    for (i, f) in F.iter().enumerate().skip(1) {
+        if a >> i & 1 != 0 {
+            r = (r * f) >> 64;
+        }
+    }
+    if tick > 0 { u128::MAX / r } else { r }
+}
+
+/// Tokens in (rounded up, the fee on top when the pool takes it from them) and quote out (rounded
+/// down, less the fee when the pool takes it from them) moving a CLMM pool's price from sqrt `sa`
+/// to `s` at liquidity `l`. `up`: the collateral is token1, so `s > sa`. Each bound is the safe
+/// side of the swap's own rounding: these tokens move the price at least to `s`, and pay at least
+/// this much.
+/// `base` is floor(l · 2^64 / sa), the same for every `s` from one `sa`.
+fn clmm_step(sa: u128, base: u128, s: u128, l: u128, up: bool, fee: u32, fee_in: bool) -> Option<(u128, u128)> {
+    let (t, o) = if up {
+        (mul_shr64(l, s.checked_sub(sa)?, true)?, base.saturating_sub(div_sqrt(l, s, true)?))
+    } else {
+        (div_sqrt(l, s, true)?.checked_sub(base)?, mul_shr64(l, sa.checked_sub(s)?, false)?)
+    };
+    let f = fee as u128;
+    Some(if fee_in {
+        (t.checked_add(t.checked_mul(f)?.div_ceil(CLMM_FEE_PRECISION - f))?, o)
+    } else {
+        (t, o - o.checked_mul(f)?.div_ceil(CLMM_FEE_PRECISION))
+    })
+}
+
+/// The running count over one pool: tokens `g` that pay `v`, kept while v ≥ g·k.
+struct Tally {
+    g: u64,
+    v: u128,
+    k: u128,
+}
+
+impl Tally {
+    fn fits(&self, dg: u128, dv: u128) -> bool {
+        let Some(g) = (self.g as u128).checked_add(dg).filter(|g| *g < u64::MAX as u128) else { return false };
+        matches!(mul_q64_ceil(g as u64, self.k), Some(need) if self.v.saturating_add(dv) >= need)
+    }
+    /// Takes the CLMM range from sqrt `sa` to tick `tb`'s price at liquidity `l` whole if it fits,
+    /// else up to the last tick that does, and then says stop. `ta` is the tick at or below `sa`
+    /// (sqrt_at_tick(ta) ≤ sa < sqrt_at_tick(ta + 1)); the search is over whole ticks between.
+    #[allow(clippy::too_many_arguments)]
+    fn clmm_range(&mut self, sa: u128, ta: i32, tb: i32, l: u128, up: bool, fee: u32, fee_in: bool) -> bool {
+        let sb = sqrt_at_tick(tb);
+        if l == 0 || sa == sb {
+            return true;
+        }
+        let Some(base) = div_sqrt(l, sa, false) else { return false };
+        if let Some((dg, dv)) = clmm_step(sa, base, sb, l, up, fee, fee_in) {
+            if self.fits(dg, dv) {
+                self.g += dg as u64;
+                self.v += dv;
+                return true;
+            }
+        }
+        // `lo` fits (taking nothing at first), `hi` does not; ticks step toward `tb`.
+        let (mut lo, mut hi, mut best) = (if up { ta } else { ta + 1 }, tb, (0u128, 0u128));
+        while lo.abs_diff(hi) > 1 {
+            let mid = lo + (hi - lo) / 2;
+            match clmm_step(sa, base, sqrt_at_tick(mid), l, up, fee, fee_in) {
+                Some((dg, dv)) if self.fits(dg, dv) => {
+                    lo = mid;
+                    best = (dg, dv);
+                }
+                _ => hi = mid,
+            }
+        }
+        self.g += best.0 as u64;
+        self.v += best.1;
+        false
+    }
+}
+
+/// The Raydium CLMM pool at `rest[at]`, its config, its two vaults and the tick arrays after them:
+/// checked, and counted as `Pool`. A pool whose fee moves (dynamic fee) is refused: the count
+/// reads one fee for the whole sale.
+#[inline(never)]
+fn clmm_pool(rest: &[AccountInfo], at: usize, mint: &Pubkey, now: i64) -> Result<(Pool, Pubkey, usize), ProgramError> {
+    let pool_acc = &rest[at];
+    let d = pool_acc.try_borrow_data()?;
+    if d.len() != CP_LEN || d[..8] != CLMM_POOL_DISC || d[CP_DYNAMIC_FEE..CP_DYNAMIC_FEE + 80].iter().any(|b| *b != 0) {
+        return Err(err(ERR_BAD_ACCOUNT));
+    }
+    let up = if key_at(&d, CP_MINT1) == *mint {
+        true
+    } else if key_at(&d, CP_MINT0) == *mint {
+        false
+    } else {
+        return Err(err(ERR_BAD_ACCOUNT));
+    };
+    let quote = key_at(&d, if up { CP_MINT0 } else { CP_MINT1 });
+    let fee_in = match d[CP_FEE_ON] {
+        0 => true,
+        1 => !up,
+        2 => up,
+        _ => return Err(err(ERR_BAD_ACCOUNT)),
+    };
+    let [config, vault0, vault1] = [1, 2, 3].map(|i| rest.get(at + i));
+    let (Some(config), Some(vault0), Some(vault1)) = (config, vault0, vault1) else {
+        return Err(ProgramError::NotEnoughAccountKeys);
+    };
+    if *config.key() != key_at(&d, CP_CONFIG) || !config.is_owned_by(&CLMM) || *vault0.key() != key_at(&d, CP_VAULT0) || *vault1.key() != key_at(&d, CP_VAULT1) {
+        return Err(err(ERR_BAD_ACCOUNT));
+    }
+    let cd = config.try_borrow_data()?;
+    if cd.len() != CC_LEN || cd[..8] != CLMM_CONFIG_DISC {
+        return Err(err(ERR_BAD_ACCOUNT));
+    }
+    let fee = u32::from_le_bytes(cd[CC_TRADE_FEE..CC_TRADE_FEE + 4].try_into().unwrap());
+    if fee as u128 >= CLMM_FEE_PRECISION {
+        return Err(err(ERR_BAD_ACCOUNT));
+    }
+    let (m0, m1) = (key_at(&d, CP_MINT0), key_at(&d, CP_MINT1));
+    let vaults_open = vault_amount(vault0, &m0, pool_acc.key())?.is_some() && vault_amount(vault1, &m1, pool_acc.key())?.is_some();
+    // The tick arrays of this pool that follow; their order is checked as they are walked.
+    let mut n = 0;
+    while at + 4 + n < rest.len() && n < MAX_TICK_ARRAYS {
+        let a = &rest[at + 4 + n];
+        if !a.is_owned_by(&CLMM) {
+            break;
+        }
+        let ad = a.try_borrow_data()?;
+        if ad.len() != CT_LEN || ad[..8] != CLMM_ARRAY_DISC || key_at(&ad, CT_POOL) != *pool_acc.key() {
+            break;
+        }
+        n += 1;
+    }
+    let open = d[CP_STATUS] & 0x10 == 0 && (now.max(0) as u64) > u64_at(&d, CP_OPEN_TIME) && vaults_open;
+    Ok((if open { Pool::Clmm { at, n, up, fee, fee_in } } else { Pool::Closed }, quote, 4 + n))
+}
+
+/// A CLMM pool's small sale, Q64.64 quote atoms per collateral atom: the price now after the fee,
+/// rounded up (never below what a small sale gets).
+fn clmm_small(d: &[u8], up: bool, fee: u32) -> Option<u128> {
+    let s = u128::from_le_bytes(d[CP_SQRT_PRICE..CP_SQRT_PRICE + 16].try_into().unwrap());
+    if s < 1 << 32 || s >= 1 << 96 {
+        return None;
+    }
+    // token1 per token0 is s²/2^128; selling token1 the price is its inverse, (2^128 / s)² / 2^128.
+    let p = if up {
+        let u = u128::MAX / s + 1;
+        mul_shr64(u, u, true)?
+    } else {
+        mul_shr64(s, s, true)?
+    };
+    let f = CLMM_FEE_PRECISION - fee as u128;
+    Some((p / CLMM_FEE_PRECISION * f) + (p % CLMM_FEE_PRECISION * f).div_ceil(CLMM_FEE_PRECISION) + 1)
+}
+
+/// Tokens a CLMM pool takes while its sale averages at least `k`: from the price now, range by
+/// range between initialized ticks, the liquidity changing as each is crossed, in the tick arrays
+/// given (which must be the pool's initialized arrays in the sale's order, from the one holding
+/// the price). Where they end, or the default bitmap ends, the count stops at the last price it
+/// knows the liquidity to.
+#[inline(never)]
+fn clmm_tokens(pool: &AccountInfo, arrays: &[AccountInfo], up: bool, fee: u32, fee_in: bool, k: u128) -> Result<u64, ProgramError> {
+    let d = pool.try_borrow_data()?;
+    let spacing = u16::from_le_bytes([d[CP_SPACING], d[CP_SPACING + 1]]) as i32;
+    if spacing == 0 {
+        return Err(err(ERR_BAD_ACCOUNT));
+    }
+    let span = TICKS_PER_ARRAY * spacing;
+    let tick = i32::from_le_bytes(d[CP_TICK..CP_TICK + 4].try_into().unwrap());
+    let mut l = u128::from_le_bytes(d[CP_LIQUIDITY..CP_LIQUIDITY + 16].try_into().unwrap());
+    let mut s = u128::from_le_bytes(d[CP_SQRT_PRICE..CP_SQRT_PRICE + 16].try_into().unwrap());
+    // The tick must be the price's: s(tick) ≤ s ≤ s(tick + 1), the upper end after a crossing down.
+    if !(MIN_TICK..MAX_TICK).contains(&tick) || sqrt_at_tick(tick) > s || s > sqrt_at_tick(tick + 1) {
+        return Err(err(ERR_BAD_ACCOUNT));
+    }
+    // The tick at or below the price; after a crossing, the tick crossed (its price exactly).
+    let mut ta = tick;
+    let mut t = Tally { g: 0, v: 0, k };
+    let mut given = arrays.iter();
+    let mut idx = tick.div_euclid(span);
+    if !(-512..512).contains(&idx) {
+        return Ok(0); // the price sits in an extension array: not read, so nothing is counted
+    }
+    while (-512..512).contains(&idx) {
+        let bit = (idx + 512) as usize;
+        if u64_at(&d, CP_BITMAP + 8 * (bit / 64)) >> (bit % 64) & 1 != 0 {
+            let Some(a) = given.next() else {
+                // The next array with initialized ticks is not given: up to its edge only.
+                let edge = if up { idx * span } else { (idx + 1) * span };
+                if (up && edge > ta) || (!up && edge <= ta) {
+                    t.clmm_range(s, ta, edge.clamp(MIN_TICK, MAX_TICK), l, up, fee, fee_in);
+                }
+                return Ok(t.g);
+            };
+            let ad = a.try_borrow_data()?;
+            let start = i32::from_le_bytes(ad[CT_START..CT_START + 4].try_into().unwrap());
+            if start != idx * span {
+                return Err(err(ERR_BAD_ACCOUNT));
+            }
+            for j in 0..TICKS_PER_ARRAY {
+                let i = if up { j } else { TICKS_PER_ARRAY - 1 - j };
+                let at_tick = start + i * spacing;
+                if (up && at_tick <= tick) || (!up && at_tick > tick) {
+                    continue;
+                }
+                // Every initialized tick (liquidity on it, or limit orders) ends one of the swap's
+                // steps, each rounded on its own, so the count stops at each too, even where
+                // the liquidity does not change.
+                let o = CT_TICKS + TICK_LEN * i as usize;
+                let net = i128::from_le_bytes(ad[o + 4..o + 20].try_into().unwrap());
+                let initialized = ad[o + TICK_GROSS..o + TICK_GROSS + 16].iter().any(|b| *b != 0) || ad[o + TICK_ORDERS..o + TICK_ORDERS + 16].iter().any(|b| *b != 0);
+                if !initialized {
+                    continue;
+                }
+                if !t.clmm_range(s, ta, at_tick, l, up, fee, fee_in) {
+                    return Ok(t.g);
+                }
+                // Crossing up adds the tick's net liquidity, crossing down takes it away.
+                let net = if up { net } else { -net };
+                l = l.checked_add_signed(net).ok_or(err(ERR_BAD_ACCOUNT))?;
+                s = sqrt_at_tick(at_tick);
+                // Past a tick crossed down the price sits just below it: its tick is one lower.
+                ta = if up { at_tick } else { at_tick - 1 };
+            }
+        }
+        idx += if up { 1 } else { -1 };
+    }
+    let edge = if up { (512 * span).min(MAX_TICK) } else { (-512 * span).max(MIN_TICK) };
+    t.clmm_range(s, ta, edge, l, up, fee, fee_in);
+    Ok(t.g)
+}
+
 /// USD e6 the market's registered pools take now, valued at `price_e6`: tokens sold at no more
 /// than `LIVE_LOSS_BPS` average loss against the best small sale among them (P*, the feed's
 /// measure). Each pool is counted on its own against P*, so their total also averages at least
 /// (1 − L)·P*: it can only be less than what a router splitting across them would sell.
 /// `rest` is the borrow's accounts after its seven: the pools account, then for each registered
-/// pool in order, a pump AMM pool with its base and quote vaults, or a DLMM pair with its x
+/// pool in order, a pump AMM pool with its base and quote vaults, a DLMM pair with its x
 /// and y reserves and its bin arrays from the active bin's down (at least that one, at most
-/// `MAX_BIN_ARRAYS`). All pools
+/// `MAX_BIN_ARRAYS`), or a Raydium CLMM pool with its config, its two vaults and its initialized
+/// tick arrays in the sale's order (at most `MAX_TICK_ARRAYS`). All pools
 /// must share one quote token, SOL, USDC or USDT.
 #[inline(never)]
 fn live_exit_e6(program_id: &Pubkey, rest: &[AccountInfo], market: &Pubkey, m: &Market, price_e6: u64) -> Result<u64, ProgramError> {
@@ -630,6 +932,8 @@ fn live_exit_e6(program_id: &Pubkey, rest: &[AccountInfo], market: &Pubkey, m: &
             (r.map_or(Pool::Closed, |(x, y_eff)| Pool::Pump { x, y_eff }), q, 3)
         } else if acc.is_owned_by(&DLMM) {
             dlmm_pool(accs, j, &m.collateral_mint, &clock)?
+        } else if acc.is_owned_by(&CLMM) {
+            clmm_pool(accs, j, &m.collateral_mint, now)?
         } else {
             return Err(err(ERR_BAD_ACCOUNT));
         };
@@ -650,6 +954,7 @@ fn live_exit_e6(program_id: &Pubkey, rest: &[AccountInfo], market: &Pubkey, m: &
                 })?;
                 p
             }
+            Pool::Clmm { at, up, fee, .. } => clmm_small(&accs[at].try_borrow_data()?, up, fee).ok_or(err(ERR_BAD_ACCOUNT))?,
             Pool::Closed => 0,
         };
         best = best.max(small);
@@ -691,6 +996,7 @@ fn live_exit_e6(program_id: &Pubkey, rest: &[AccountInfo], market: &Pubkey, m: &
                 })?;
                 g
             }
+            Pool::Clmm { at, n, up, fee, fee_in } => clmm_tokens(&accs[at], &accs[at + 4..at + 4 + n], up, fee, fee_in, k)?,
             Pool::Closed => 0,
         };
         tokens = tokens.saturating_add(t);
@@ -1087,6 +1393,34 @@ mod tests {
         // A pool whose own price is already below k takes nothing.
         assert_eq!(pump_tokens(x, y / 2, 0, k), 0);
         assert_eq!(pump_tokens(x, y, 0, 0), 0);
+    }
+
+    #[test]
+    fn sqrt_at_tick_matches_raydium_at_the_ends_and_the_middle() {
+        assert_eq!(sqrt_at_tick(0), 1 << 64);
+        assert_eq!(sqrt_at_tick(MIN_TICK), 4_295_048_016);
+        assert_eq!(sqrt_at_tick(MAX_TICK), 79_226_673_521_066_979_257_578_248_091);
+        // CLAUDIA's CLMM position edges (tests/fixtures/clmm_sim.py, Jupiter-checked).
+        assert!(sqrt_at_tick(20_160) < sqrt_at_tick(20_640));
+    }
+
+    #[test]
+    fn mul_shr64_and_div_sqrt_are_exact_where_u128_would_do() {
+        for (a, b) in [(3u128, 5u128), (u64::MAX as u128, u64::MAX as u128), (1 << 100, 1 << 90), ((1 << 127) + 12345, 3)] {
+            let wide = a.checked_mul(b);
+            if let Some(p) = wide {
+                assert_eq!(mul_shr64(a, b, false), Some(p >> 64));
+                assert_eq!(mul_shr64(a, b, true), Some(p.div_ceil(1 << 64)));
+            }
+        }
+        assert_eq!(mul_shr64(1 << 100, 1 << 90, false), Some(1 << 126));
+        assert_eq!(mul_shr64(u128::MAX, u128::MAX, false), None);
+        for (l, s) in [(31_967_393_316_464u128, 50_543_658_386_577_421_266u128), (12_345, 1 << 32), (u64::MAX as u128, (1u128 << 96) - 1)] {
+            let exact = (l << 64) / s; // l < 2^64 here, so it fits
+            assert_eq!(div_sqrt(l, s, false), Some(exact));
+            assert_eq!(div_sqrt(l, s, true), Some((l << 64).div_ceil(s)));
+        }
+        assert_eq!(div_sqrt(1, 1 << 31, false), None);
     }
 
     #[test]

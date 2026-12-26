@@ -1,33 +1,36 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 350" width="760" height="350" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
-<rect width="760" height="350" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 380" width="760" height="380" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="760" height="380" fill="#ffffff"/>
 <text x="110" y="24" font-size="15" font-weight="600" fill="#191919">Counted in the borrow, as a share of what Jupiter sells over all routes at 5% loss</text>
 <text x="110" y="44" font-size="12" fill="#666666">Mainnet, 2026-12-26 UTC. Never above what a router splitting across the same pools sells.</text>
-<line x1="110.0" y1="74" x2="110.0" y2="302" stroke="#e7e7e7" stroke-width="1"/>
-<text x="110.0" y="318" font-size="11" fill="#666666" text-anchor="middle">0.00</text>
-<line x1="262.5" y1="74" x2="262.5" y2="302" stroke="#e7e7e7" stroke-width="1"/>
-<text x="262.5" y="318" font-size="11" fill="#666666" text-anchor="middle">0.25</text>
-<line x1="415.0" y1="74" x2="415.0" y2="302" stroke="#e7e7e7" stroke-width="1"/>
-<text x="415.0" y="318" font-size="11" fill="#666666" text-anchor="middle">0.50</text>
-<line x1="567.5" y1="74" x2="567.5" y2="302" stroke="#e7e7e7" stroke-width="1"/>
-<text x="567.5" y="318" font-size="11" fill="#666666" text-anchor="middle">0.75</text>
-<line x1="720.0" y1="74" x2="720.0" y2="302" stroke="#c2c2c2" stroke-width="1"/>
-<text x="720.0" y="318" font-size="11" fill="#666666" text-anchor="middle">1.00</text>
+<line x1="110.0" y1="74" x2="110.0" y2="326" stroke="#e7e7e7" stroke-width="1"/>
+<text x="110.0" y="342" font-size="11" fill="#666666" text-anchor="middle">0.00</text>
+<line x1="262.5" y1="74" x2="262.5" y2="326" stroke="#e7e7e7" stroke-width="1"/>
+<text x="262.5" y="342" font-size="11" fill="#666666" text-anchor="middle">0.25</text>
+<line x1="415.0" y1="74" x2="415.0" y2="326" stroke="#e7e7e7" stroke-width="1"/>
+<text x="415.0" y="342" font-size="11" fill="#666666" text-anchor="middle">0.50</text>
+<line x1="567.5" y1="74" x2="567.5" y2="326" stroke="#e7e7e7" stroke-width="1"/>
+<text x="567.5" y="342" font-size="11" fill="#666666" text-anchor="middle">0.75</text>
+<line x1="720.0" y1="74" x2="720.0" y2="326" stroke="#c2c2c2" stroke-width="1"/>
+<text x="720.0" y="342" font-size="11" fill="#666666" text-anchor="middle">1.00</text>
 <text x="716.0" y="68" font-size="11" fill="#666666" text-anchor="end">all routes = 1.00</text>
 <text x="98" y="110" font-size="13" fill="#191919" text-anchor="end">CLAUDIA</text>
 <path d="M110,88 h174.7 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-174.7 z" fill="#257de0"/>
 <text x="294.7" y="101" font-size="12" fill="#191919">0.29</text>
 <path d="M110,108 h522.4 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-522.4 z" fill="#f47230"/>
 <text x="642.4" y="121" font-size="12" fill="#191919">0.86</text>
-<text x="98" y="186" font-size="13" fill="#191919" text-anchor="end">MIHAO</text>
-<path d="M110,164 h211.3 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-211.3 z" fill="#257de0"/>
-<text x="331.3" y="177" font-size="12" fill="#191919">0.35</text>
-<path d="M110,184 h474.2 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-474.2 z" fill="#f47230"/>
-<text x="594.2" y="197" font-size="12" fill="#191919">0.78</text>
-<text x="98" y="262" font-size="13" fill="#191919" text-anchor="end">TWO</text>
-<path d="M110,240 h180.8 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-180.8 z" fill="#257de0"/>
-<text x="300.8" y="253" font-size="12" fill="#191919">0.30</text>
-<path d="M110,260 h546.2 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-546.2 z" fill="#f47230"/>
-<text x="666.2" y="273" font-size="12" fill="#191919">0.90</text>
-<rect x="110" y="332" width="12" height="12" rx="2" fill="#257de0"/><text x="128" y="342" font-size="12" fill="#666666">pump AMM pool alone</text>
-<rect x="280" y="332" width="12" height="12" rx="2" fill="#f47230"/><text x="298" y="342" font-size="12" fill="#666666">with its Meteora DLMM pairs, one reference price P*</text>
+<path d="M110,128 h563.9 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-563.9 z" fill="#00b894"/>
+<text x="683.9" y="141" font-size="12" fill="#191919">0.93</text>
+<text x="98" y="194" font-size="13" fill="#191919" text-anchor="end">MIHAO</text>
+<path d="M110,172 h211.3 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-211.3 z" fill="#257de0"/>
+<text x="331.3" y="185" font-size="12" fill="#191919">0.35</text>
+<path d="M110,192 h474.2 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-474.2 z" fill="#f47230"/>
+<text x="594.2" y="205" font-size="12" fill="#191919">0.78</text>
+<text x="98" y="278" font-size="13" fill="#191919" text-anchor="end">TWO</text>
+<path d="M110,256 h180.8 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-180.8 z" fill="#257de0"/>
+<text x="300.8" y="269" font-size="12" fill="#191919">0.30</text>
+<path d="M110,276 h546.2 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-546.2 z" fill="#f47230"/>
+<text x="666.2" y="289" font-size="12" fill="#191919">0.90</text>
+<rect x="110" y="362" width="12" height="12" rx="2" fill="#257de0"/><text x="128" y="372" font-size="12" fill="#666666">pump AMM pool alone</text>
+<rect x="270" y="362" width="12" height="12" rx="2" fill="#f47230"/><text x="288" y="372" font-size="12" fill="#666666">+ its Meteora DLMM pairs (one P*)</text>
+<rect x="490" y="362" width="12" height="12" rx="2" fill="#00b894"/><text x="508" y="372" font-size="12" fill="#666666">+ its Raydium CLMM pool</text>
 </svg>

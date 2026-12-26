@@ -56,8 +56,10 @@ off this field, so the raw vault is not liquidity.
 
 ## Meteora DLMM
 
-`claudia_all/` holds CLAUDIA's pump AMM pool with both vaults and its three DLMM pairs with their bin
-arrays, read at one slot (486141941, 2026-12-26 09:10 UTC) by `fetch_claudia_all.py`. Layout:
+`claudia_all/` holds CLAUDIA's pump AMM pool with both vaults, its three DLMM pairs with both
+reserves and their bin arrays, and its Raydium CLMM pool (below), read at one slot (486153849,
+2026-12-26 10:30 UTC) by `fetch_claudia_all.py`. (The DLMM runs below were on an earlier read,
+slot 486141941.) Layout:
 `LbPair` is 904 bytes (base factor 8, filter 10, decay 12, reduction 14, variable fee control 16,
 max accumulator 20, base fee power 34, accumulator 40, reference 44, index reference 48, last
 update 56, active bin 76, bin step 80, status 82, activation type 86, x mint 88, y mint 120,
@@ -84,5 +86,40 @@ pump fee bound 1%):
 | MIHAO (pump + 3 DLMM) | 3,377,251 | 4,310,166 | 0.784 |
 | TWO (pump + 3 DLMM) | 7,105,132 | 7,874,743 | 0.902 |
 
+## Raydium CLMM
+
+CLAUDIA has one, `Cn3A8C`: SOL is token0, CLAUDIA token1, so selling CLAUDIA raises the price.
+The program is a newer version than most write-ups (dynamic fee, a fee side, limit orders); the
+layout and swap here are from [raydium-clmm](https://github.com/raydium-io/raydium-clmm) `master`
+and checked on mainnet. `PoolState` is 1,544 bytes (config 9, mints 73 and 105, vaults 137 and 169,
+tick spacing 235, liquidity 237, sqrt price Q64.64 253, tick 269, status 389 (bit 4: swaps off),
+fee side 390 (0 the input, 1 token0, 2 token1), tick array bitmap 904, open time 1080, dynamic fee
+1096 for 80 bytes, zero when off). The fee is the config's `trade_fee_rate` (offset 47, per 1e6;
+1% here). A `TickArrayState` is 10,240 bytes: pool 8, start tick 40, then 60 ticks of 168 bytes
+(tick, then liquidity net as i128). This pool: fee side token1 (the input when selling CLAUDIA),
+no dynamic fee, one position from tick 20,160 to 20,640 (4.9% of price), tick arrays at 7,200 and
+14,400.
+
+**The swap, against Jupiter through this pool** (`clmm_sim.py`, slot 486153171): Raydium's
+`compute_swap` loop, integer for integer, gave Jupiter's proceeds to the lamport at 10,000,
+100,000, 500,000 and 1,000,000 tokens.
+
+**The count** (`clmm_sim.count`, the program's own steps): range by range between initialized
+ticks, tokens rounded up and proceeds rounded down at each step (the fee taken from whichever
+side the pool takes it), each whole range kept while the running total averages at least 95% of
+P*, the last one cut at the last whole tick that still does. Where the given tick arrays end, it
+stops at the edge of the first one missing. Against this pool's own price alone it takes the whole
+position (276.66 SOL), and a real sale of that many tokens averages 2.8% above the bar.
+
+**All five pools against Jupiter** (`five_vs_routed.py`, `five-vs-routed-20261226.jsonl`, slot
+486155517, 10:40 UTC): the CLMM pool's small sale is 4.8% under P* (its 1% fee and a lower
+price), so it adds less than its share of Jupiter's route:
+
+| CLAUDIA | counted | Jupiter, all routes | counted / all |
+|---|---|---|---|
+| pump + 3 DLMM | 4,308,992 | 5,118,008 | 0.842 |
+| + Raydium CLMM | 4,765,789 | 5,118,008 | 0.931 |
+
 `ref_fixture.py` computes the same count on `claudia_all/` offline, at the tests' unix time
-1,800,000,000: 4,128,343.456530 tokens, which `tests/svm.rs` requires of the program to the atom.
+1,800,000,000: 4,362,963.147763 tokens over the five pools (4,185,845.593096 without the CLMM
+pool), which `tests/svm.rs` requires of the program to the atom.

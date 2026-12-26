@@ -785,6 +785,7 @@ fn a_riskier_entry_today_brings_liquidation_sooner() {
 const TOKEN_2022: Pubkey = solana_pubkey::pubkey!("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
 const PUMP: Pubkey = Pubkey::new_from_array(PUMP_AMM);
 const METEORA: Pubkey = Pubkey::new_from_array(DLMM);
+const RAYDIUM: Pubkey = Pubkey::new_from_array(CLMM);
 
 /// A mainnet pump AMM pool with its vaults, as read at slot 486132493 (tests/fixtures/).
 struct RealPool {
@@ -874,7 +875,22 @@ fn borrow_metas(e: &Env, u: &User, pools_acc: Pubkey, extra: &[Pubkey]) -> Vec<A
 /// Borrow with the pools account and each pool's accounts after the usual seven.
 fn borrow_live(e: &mut Env, u: &User, atoms: u64, pools_acc: Pubkey, extra: &[Pubkey]) -> Result<(), TransactionError> {
     let i = ix(e, 4, atoms, borrow_metas(e, u, pools_acc, extra));
-    send(&mut e.svm, i, &u.kp)
+    e.svm.expire_blockhash();
+    let tx = Transaction::new(&[&u.kp], Message::new(&[cu_limit(LIVE_CU), i], Some(&u.kp.pubkey())), e.svm.latest_blockhash());
+    e.svm.send_transaction(tx).map(|m| { if std::env::var("LEND_CU").is_ok() { eprintln!("borrow: {} CU", m.compute_units_consumed); } }).map_err(|e| {
+        if std::env::var("LEND_LOGS").is_ok() { eprintln!("{:#?}", e.meta.logs); }
+        // The compute budget instruction comes first: the borrow is the second.
+        match e.err { TransactionError::InstructionError(1, x) => TransactionError::InstructionError(0, x), x => x }
+    })
+}
+
+/// The compute units a borrow over registered pools asks for.
+const LIVE_CU: u32 = 1_400_000;
+
+fn cu_limit(units: u32) -> Instruction {
+    let mut data = vec![2u8];
+    data.extend(units.to_le_bytes());
+    Instruction { program_id: solana_pubkey::pubkey!("ComputeBudget111111111111111111111111111111"), accounts: vec![], data }
 }
 
 /// A CLAUDIA market whose feed allows more than the pools take: a $1M cap, a $100K exit and
@@ -1048,8 +1064,8 @@ fn only_the_authority_registers_distinct_pools() {
     assert_eq!(set_pools(&mut e, 0, &[CLAUDIA.pool, CLAUDIA.pool]), bad);
     assert_eq!(set_pools(&mut e, 0, &[]), bad);
     assert_eq!(set_pools(&mut e, 10_000, &[CLAUDIA.pool]), bad);
-    let five: Vec<Pubkey> = (0..5).map(|_| Pubkey::new_unique()).collect();
-    assert_eq!(set_pools(&mut e, 0, &five), bad);
+    let seven: Vec<Pubkey> = (0..7).map(|_| Pubkey::new_unique()).collect();
+    assert_eq!(set_pools(&mut e, 0, &seven), bad);
     set_pools(&mut e, 0, &[CLAUDIA.pool]).unwrap();
     // Registering again replaces the list.
     set_pools(&mut e, 25, &[TWO.pool]).unwrap();
@@ -1077,6 +1093,10 @@ struct Snapshot {
     pump: [Pubkey; 3],
     /// (pair, its x and y reserves, its bin arrays)
     pairs: Vec<(Pubkey, [Pubkey; 2], Vec<Pubkey>)>,
+    /// The Raydium CLMM pool, its config and two vaults, and its tick arrays: the one holding the
+    /// price (start 14400), then the one below it (7200, behind the sale: never read).
+    clmm: [Pubkey; 4],
+    ticks: [Pubkey; 2],
 }
 
 fn key(s: &str) -> Pubkey {
@@ -1094,8 +1114,6 @@ fn put_snapshot(svm: &mut LiteSVM) -> Snapshot {
     put(svm, pump[0], PUMP);
     put(svm, pump[1], TOKEN_2022);
     put(svm, pump[2], TOKEN);
-    // The reserves were read later (slots 486148036 and 486147518): only their mint, owner and
-    // state are used.
     let pairs: [(&str, [&str; 2], &[&str]); 3] = [
         ("4XtavTkbwQpoTiQWswbyvBF3z4Cj5CjjfGGiDMZFk116", ["9pftc4BgA3sGp7B6RMZX8PXqhbG7b7fFEwoV4zUCY52s", "F9GhaHpcCTTXVBWrkAB14AA4DxtU6MturL4sZCbdM2Xk"], &["3dnpvXcNXNzeixvZz8HBywApo7zYgkMb24BAEXw9kFwp", "3tJQ4oGY8ngtsvKydUgZQSbKobfTt2NsezmNFTttTWeR", "24NdCaZiXHkvU3oQqX19m4Sr4PhDTwqy4phUGtYw6wg6", "79GFoRtjL4WHif3vPdr7hfBZVyQUpv8LTGvVXpE8ceyH", "2RfKkQvVH5f55E8yDs1PbJwvq1QCJyQFfjmR7j3J3W5L", "As3xGnVQGi8qgjpFxTeCHeB8JmwWrTCKHrzpZ1iDSYsv"]),
         ("GvR6ZGhxFrh2MDdzX2wLtEhCwaFKZPCRE1e2Hn4gFhtr", ["2pr34g1xTeQhfkd7955kMjYGMNFqaZ5mqw66jW2kTnxu", "AiiTyzbNSSSHzLidtzUcFCu549KuLAS2rNfHAnmxWbnH"], &["FadRFePGxuRebfTQRhWAZyz5NgwV8ERotBzpfzGgyY6a", "35HnCytHyijHU69PtPxXpHyFTfPM6pwSCMoHqw9362B6", "DtVrwAs65ZCQw8aF2vXVjx3T65EaKLrt8XTMZzojz1mB", "6QnHGWcZBsVoohqMBPKpKigh7GVMHhj2Autv2uYYH8cC", "2yRFvUQgG1N7XrR9KZxoYYQR1dKuJD15X4XWWhSY5gaS", "8gSazocaznx5tyhV5RFESkmbCZxccda3c1ioC3LbRFeY"]),
@@ -1111,12 +1129,27 @@ fn put_snapshot(svm: &mut LiteSVM) -> Snapshot {
         }
         out.push((key(p), r.map(key), arrays.iter().map(|a| key(a)).collect()));
     }
-    Snapshot { pump: pump.map(key), pairs: out }
+    let clmm = ["Cn3A8CjrTqbAZ9drYkE2KBkCdnorSNdCg4rrmjtWqF4j", "A1BBtTYJd4i3xU8D6Tc2FzU6ZN4oXZWXKZnCxwbHXr8x", "HE9GY7zLypxXCPPdqe9ULtKnUQG4oVQTXsHciDNNZEt4", "37SARvNg7EJpjVW442ajW1eYVZP4MfWYWiDmCc7JD1P5"];
+    let ticks = ["Bpii3A1prg5AcWxBMkpS213RHuHCG1ktgEbRtoEoV2KM", "9hdZkj232GRUbuJBPm9H8tHrNELzMigMHF1dChhNdA9F"];
+    put(svm, clmm[0], RAYDIUM);
+    put(svm, clmm[1], RAYDIUM);
+    put(svm, clmm[2], TOKEN);
+    put(svm, clmm[3], TOKEN_2022);
+    for t in ticks {
+        put(svm, t, RAYDIUM);
+    }
+    Snapshot { pump: pump.map(key), pairs: out, clmm: clmm.map(key), ticks: ticks.map(key) }
 }
 
 impl Snapshot {
     fn pool_keys(&self) -> Vec<Pubkey> {
-        std::iter::once(self.pump[0]).chain(self.pairs.iter().map(|p| p.0)).collect()
+        std::iter::once(self.pump[0]).chain(self.pairs.iter().map(|p| p.0)).chain([self.clmm[0]]).collect()
+    }
+    /// The CLMM pool's accounts, with the tick array the sale needs.
+    fn clmm_accounts(&self) -> Vec<Pubkey> {
+        let mut v = self.clmm.to_vec();
+        v.push(self.ticks[0]);
+        v
     }
     fn accounts(&self) -> Vec<Pubkey> {
         let mut v = self.pump.to_vec();
@@ -1125,14 +1158,18 @@ impl Snapshot {
             v.extend(r);
             v.extend(arrays);
         }
+        v.extend(self.clmm_accounts());
         v
     }
 }
 
-/// What the four pools take at T0 with a 1% pump AMM fee, by the integer reference in
-/// tests/fixtures/ref_fixture.py: 4,128,343.456530 tokens (pump 1,122,416.190745, the DLMM pairs
-/// 2,086,307.663521, 667,040.220570 and 252,579.381694), at $0.009579.
-const CLAUDIA_ALL_LIVE: u64 = 39_545_401_970;
+/// What the five pools take at T0 with a 1% pump AMM fee, by the integer reference in
+/// tests/fixtures/ref_fixture.py: 4,362,963.147763 tokens (pump 1,123,389.918274, the DLMM pairs
+/// 2,144,461.999671, 665,414.293457 and 252,579.381694, the CLMM pool 177,117.554667), at
+/// $0.009579.
+const CLAUDIA_ALL_LIVE: u64 = 41_792_823_992;
+/// The same without the CLMM pool's tokens (4,185,845.593096): P* is the pump AMM pool's either way.
+const CLAUDIA_NO_CLMM_LIVE: u64 = 40_096_214_936;
 
 fn claudia_all_market() -> (Env, User, Snapshot) {
     let mut e = setup_at(market_entry(1_000_000, 100_000, 5782), Some(CLAUDIA.mint));
@@ -1146,7 +1183,7 @@ fn claudia_all_market() -> (Env, User, Snapshot) {
 }
 
 #[test]
-fn a_pump_pool_and_three_dlmm_pairs_count_to_the_reference() {
+fn a_pump_pool_three_dlmm_pairs_and_a_clmm_pool_count_to_the_reference() {
     let (mut e, u, snap) = claudia_all_market();
     let pools = pools_address(&e);
     let acc = snap.accounts();
@@ -1166,6 +1203,7 @@ fn fewer_bin_arrays_never_count_more() {
     for (p, r, arrays) in &snap.pairs {
         acc.extend([*p, r[0], r[1], arrays[0]]);
     }
+    acc.extend(snap.clmm_accounts());
     assert_eq!(custom(borrow_live(&mut e, &u, CLAUDIA_ALL_LIVE + 1, pools, &acc)), ERR_OVER_LIVE);
     borrow_live(&mut e, &u, CLAUDIA_ALL_LIVE, pools, &acc).unwrap();
 }
@@ -1184,6 +1222,7 @@ fn a_pair_without_its_active_bins_array_is_refused() {
         acc.extend(r);
         acc.extend(arrays);
     }
+    acc.extend(snap.clmm_accounts());
     assert_eq!(custom(borrow_live(&mut e, &u, USD, pools, &acc)), ERR_BAD_ACCOUNT);
 }
 
@@ -1245,7 +1284,7 @@ fn each_check_on_a_dlmm_pair_and_its_bin_arrays_refuses_on_its_own() {
 }
 
 #[test]
-fn counting_four_pools_fits_one_transaction() {
+fn counting_five_pools_fits_one_transaction() {
     let (mut e, u, snap) = claudia_all_market();
     let pools = pools_address(&e);
     // Each pair's first bin array only (here the same count): a legacy transaction.
@@ -1253,13 +1292,14 @@ fn counting_four_pools_fits_one_transaction() {
     for (p, r, arrays) in &snap.pairs {
         first.extend([*p, r[0], r[1], arrays[0]]);
     }
+    first.extend(snap.clmm_accounts());
     for (name, acc) in [("first arrays", first), ("all arrays", snap.accounts())] {
         let i = ix(&e, 4, USD, borrow_metas(&e, &u, pools, &acc));
         e.svm.expire_blockhash();
-        let tx = Transaction::new(&[&u.kp], Message::new(&[i], Some(&u.kp.pubkey())), e.svm.latest_blockhash());
+        let tx = Transaction::new(&[&u.kp], Message::new(&[cu_limit(LIVE_CU), i], Some(&u.kp.pubkey())), e.svm.latest_blockhash());
         let size = bincode_len(&tx);
         let cu = e.svm.send_transaction(tx).unwrap().compute_units_consumed;
-        println!("borrow over four pools, {name}: {cu} CU, {} accounts, {size} bytes as a legacy transaction", 8 + acc.len());
+        println!("borrow over five pools, {name}: {cu} CU, {} accounts, {size} bytes as a legacy transaction", 8 + acc.len());
         assert!(cu < 400_000);
         if name == "first arrays" {
             assert!(size <= 1232, "{size}");
@@ -1270,4 +1310,127 @@ fn counting_four_pools_fits_one_transaction() {
 fn bincode_len(tx: &Transaction) -> usize {
     // signatures (shortvec + 64 each) and the message's serialized bytes
     1 + 64 * tx.signatures.len() + tx.message.serialize().len()
+}
+
+/// Accounts with each pair's first bin array and the CLMM pool's accounts as given.
+fn with_clmm(snap: &Snapshot, clmm: &[Pubkey]) -> Vec<Pubkey> {
+    let mut acc = snap.pump.to_vec();
+    for (p, r, arrays) in &snap.pairs {
+        acc.extend([*p, r[0], r[1], arrays[0]]);
+    }
+    acc.extend(clmm);
+    acc
+}
+
+#[test]
+fn a_clmm_pool_without_its_tick_array_counts_nothing_more() {
+    let (mut e, u, snap) = claudia_all_market();
+    let pools = pools_address(&e);
+    // No tick array: the price's own array is unknown, so the pool counts nothing; its price
+    // still enters P* (here below the pump AMM pool's, so P* is the same).
+    let acc = with_clmm(&snap, &snap.clmm);
+    assert_eq!(custom(borrow_live(&mut e, &u, CLAUDIA_NO_CLMM_LIVE + 1, pools, &acc)), ERR_OVER_LIVE);
+    borrow_live(&mut e, &u, CLAUDIA_NO_CLMM_LIVE, pools, &acc).unwrap();
+}
+
+#[test]
+fn a_clmm_pool_with_another_tick_array_first_is_refused() {
+    let (mut e, u, snap) = claudia_all_market();
+    let pools = pools_address(&e);
+    // The array below the price (7200) where the one holding it (14400) must come first.
+    let mut clmm = snap.clmm.to_vec();
+    clmm.push(snap.ticks[1]);
+    assert_eq!(custom(borrow_live(&mut e, &u, USD, pools, &with_clmm(&snap, &clmm))), ERR_BAD_ACCOUNT);
+    // Both, in the wrong order.
+    clmm.push(snap.ticks[0]);
+    assert_eq!(custom(borrow_live(&mut e, &u, USD, pools, &with_clmm(&snap, &clmm))), ERR_BAD_ACCOUNT);
+}
+
+#[test]
+fn each_check_on_a_clmm_pool_refuses_on_its_own() {
+    let (mut e, u, snap) = claudia_all_market();
+    let pools = pools_address(&e);
+    let acc = snap.accounts();
+    let [pool, config, vault0, vault1] = snap.clmm;
+    let p0 = e.svm.get_account(&pool).unwrap();
+    let c0 = e.svm.get_account(&config).unwrap();
+    let with = |a0: &Account, f: &dyn Fn(&mut Account)| { let mut a = a0.clone(); f(&mut a); a };
+    for (i, p) in [
+        with(&p0, &|a| a.data[0] ^= 1),        // not a PoolState
+        with(&p0, &|a| a.data.truncate(1500)), // short
+        with(&p0, &|a| a.data[1100] = 1),      // a fee that moves
+        with(&p0, &|a| a.data[110] ^= 1),      // the collateral is neither token
+        with(&p0, &|a| a.data[390] = 3),       // no such fee side
+        with(&p0, &|a| a.data[12] ^= 1),       // another config
+        with(&p0, &|a| a.data[140] ^= 1),      // another vault
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        e.svm.set_account(pool, p).unwrap();
+        assert_eq!(custom(borrow_live(&mut e, &u, USD, pools, &acc)), ERR_BAD_ACCOUNT, "pool case {i}");
+    }
+    e.svm.set_account(pool, p0.clone()).unwrap();
+    for (i, c) in [
+        with(&c0, &|a| a.data[0] ^= 1),                                         // not an AmmConfig
+        with(&c0, &|a| a.data[47..51].copy_from_slice(&1_000_000u32.to_le_bytes())), // a fee of all of it
+        with(&c0, &|a| a.owner = TOKEN),                                        // not Raydium's
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        e.svm.set_account(config, c).unwrap();
+        assert_eq!(custom(borrow_live(&mut e, &u, USD, pools, &acc)), ERR_BAD_ACCOUNT, "config case {i}");
+    }
+    e.svm.set_account(config, c0).unwrap();
+    // Swaps disabled, not yet open, or a frozen vault: the pool counts nothing; the rest still count.
+    for (k, a) in [
+        (pool, with(&p0, &|a| a.data[389] |= 0x10)),
+        (pool, with(&p0, &|a| a.data[1080..1088].copy_from_slice(&(T0 as u64).to_le_bytes()))),
+        (vault0, with(&e.svm.get_account(&vault0).unwrap(), &|a| a.data[108] = 2)),
+        (vault1, with(&e.svm.get_account(&vault1).unwrap(), &|a| a.data[108] = 2)),
+    ] {
+        let before = e.svm.get_account(&k).unwrap();
+        e.svm.set_account(k, a).unwrap();
+        assert_eq!(custom(borrow_live(&mut e, &u, CLAUDIA_NO_CLMM_LIVE + 1, pools, &acc)), ERR_OVER_LIVE);
+        e.svm.set_account(k, before).unwrap();
+    }
+    borrow_live(&mut e, &u, CLAUDIA_ALL_LIVE, pools, &acc).unwrap();
+}
+
+#[test]
+fn a_clmm_price_outside_the_default_bitmap_counts_nothing() {
+    let (mut e, u, snap) = claudia_all_market();
+    let pools = pools_address(&e);
+    // Tick spacing 1: the default bitmap covers ticks -30,720 to 30,719. At tick 40,000 the price
+    // sits in an extension array, which is not read: no tokens from this pool.
+    let pool = snap.clmm[0];
+    let mut p = e.svm.get_account(&pool).unwrap();
+    p.data[235..237].copy_from_slice(&1u16.to_le_bytes());
+    p.data[253..269].copy_from_slice(&136_290_397_990_520_901_999u128.to_le_bytes()); // sqrt price at tick 40,000
+    p.data[269..273].copy_from_slice(&40_000i32.to_le_bytes());
+    e.svm.set_account(pool, p).unwrap();
+    let acc = with_clmm(&snap, &snap.clmm);
+    assert_eq!(custom(borrow_live(&mut e, &u, CLAUDIA_NO_CLMM_LIVE + 1, pools, &acc)), ERR_OVER_LIVE);
+    borrow_live(&mut e, &u, CLAUDIA_NO_CLMM_LIVE, pools, &acc).unwrap();
+}
+
+#[test]
+fn initialized_ticks_without_a_liquidity_change_still_end_a_step() {
+    let (mut e, u, snap) = claudia_all_market();
+    let pools = pools_address(&e);
+    // Ticks 20,280 and 20,520 with liquidity on them but no net change, 20,400 with limit orders
+    // only: each ends a swap step. The reference (tests/fixtures/clmm_sim.py) counts the same here,
+    // the sale stopping before the first of them.
+    let arr = snap.ticks[0];
+    let mut a = e.svm.get_account(&arr).unwrap();
+    for (t, field) in [(20_280i32, 20usize), (20_400, 124), (20_520, 20)] {
+        let o = 44 + 168 * ((t - 14_400) / 120) as usize;
+        a.data[o..o + 4].copy_from_slice(&t.to_le_bytes());
+        a.data[o + field] = 1;
+    }
+    e.svm.set_account(arr, a).unwrap();
+    let acc = snap.accounts();
+    assert_eq!(custom(borrow_live(&mut e, &u, CLAUDIA_ALL_LIVE + 1, pools, &acc)), ERR_OVER_LIVE);
+    borrow_live(&mut e, &u, CLAUDIA_ALL_LIVE, pools, &acc).unwrap();
 }
