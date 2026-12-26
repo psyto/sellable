@@ -79,6 +79,12 @@ when it is created, so the check at init holds. The collateral then moves throug
 LiteSVM tests run CLAUDIA's real mint (`tests/fixtures/claudia_mint.bin`) through deposit,
 borrow, withdraw and liquidation.
 
+On devnet (27 Dec 2026, `scripts/lend-t22-devnet.mjs`, record in
+[`devnet/t22_lend_record.json`](devnet/t22_lend_record.json)): a Token-2022 mint shaped like pump's
+(MetadataPointer, TokenMetadata, no freeze authority) with a Token-2022 vault deposits $10,000,
+borrows $8,515 at USELESS's 85.16% (refused at $8,517), repays and withdraws every atom back
+through Token-2022; a mint with a permanent delegate is refused at init (`0x5e37`).
+
 For every market, classic or Token-2022: the collateral mint may have no freeze authority (one
 could freeze the vault and stop withdrawals and liquidation), and neither vault may have a close
 authority or a delegate (a close authority kept from before the vault was handed to the market

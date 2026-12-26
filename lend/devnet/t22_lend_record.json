@@ -1,0 +1,112 @@
+{
+  "run_utc": "2026-12-26T22:39:37.528Z",
+  "program": "2pDLPAnEJ8bME2j3hT2KanDyNN75qh2Nw6num1woWk7h",
+  "program_url": "https://explorer.solana.com/address/2pDLPAnEJ8bME2j3hT2KanDyNN75qh2Nw6num1woWk7h?cluster=devnet",
+  "market": "3WwX8F6Ttd6v46PkCo9V5MrZybnQK7rojsu2daGNTkAU",
+  "market_url": "https://explorer.solana.com/address/3WwX8F6Ttd6v46PkCo9V5MrZybnQK7rojsu2daGNTkAU?cluster=devnet",
+  "collateral_mint": {
+    "address": "Dfyevgd7TF2WJ3cru8LUbnxNpndpYbAdmCdQ6RnPMu6V",
+    "url": "https://explorer.solana.com/address/Dfyevgd7TF2WJ3cru8LUbnxNpndpYbAdmCdQ6RnPMu6V?cluster=devnet",
+    "program": "Token-2022",
+    "extensions": [
+      "MetadataPointer",
+      "TokenMetadata"
+    ]
+  },
+  "refused_mint": {
+    "address": "8kxBN9yhSdr5zyhCsHixfCno4gejDrxSzd3vw2ApquNW",
+    "url": "https://explorer.solana.com/address/8kxBN9yhSdr5zyhCsHixfCno4gejDrxSzd3vw2ApquNW?cluster=devnet",
+    "extensions": [
+      "PermanentDelegate"
+    ]
+  },
+  "feed_entry": {
+    "address": "J8Vu13yGtc4ovaQFsGGH4x4MPgQY1J9U3Xkb4Q22kTLy",
+    "url": "https://explorer.solana.com/address/J8Vu13yGtc4ovaQFsGGH4x4MPgQY1J9U3Xkb4Q22kTLy?cluster=devnet",
+    "copied_from": "USELESS",
+    "max_ltv_bps": 8516
+  },
+  "price_usd": 0.12368417770843317,
+  "collateral_usd": 9999.999999,
+  "max_usd": 8515.999999,
+  "steps": [
+    {
+      "step": "Token-2022 collateral mint (MetadataPointer, TokenMetadata, no freeze authority) and a classic loan mint",
+      "ok": true,
+      "signature": "516FF65oR42zcRXEMThda49hBJ8pdXNcSKgU7DPPV5YuK5NCL2XQubF16fbHoafQQMWdoXLBrqtKhXUwBE2qRB9w",
+      "url": "https://explorer.solana.com/tx/516FF65oR42zcRXEMThda49hBJ8pdXNcSKgU7DPPV5YuK5NCL2XQubF16fbHoafQQMWdoXLBrqtKhXUwBE2qRB9w?cluster=devnet"
+    },
+    {
+      "step": "collateral vault (Token-2022, ImmutableOwner, owned by the market), the key's accounts, $100K to lend",
+      "ok": true,
+      "signature": "3tAUhgBtMcLK895hL4NRiRsnun4Q5ry3MHTnqBZ35xGtCD1ALtDLEG8hJ6azND2S6UVyCZCCgNgSDGys9wjFDKPB",
+      "url": "https://explorer.solana.com/tx/3tAUhgBtMcLK895hL4NRiRsnun4Q5ry3MHTnqBZ35xGtCD1ALtDLEG8hJ6azND2S6UVyCZCCgNgSDGys9wjFDKPB?cluster=devnet"
+    },
+    {
+      "step": "mint $10K of collateral to the key (through Token-2022)",
+      "ok": true,
+      "signature": "4MhuibwNMopFYR5XUcLvMAfnoDqm38kwZbzG6BC51U5f2fcfJaRDKZnnhnEKsspqn9tC4zRBoXbcGCiC9s3isAje",
+      "url": "https://explorer.solana.com/tx/4MhuibwNMopFYR5XUcLvMAfnoDqm38kwZbzG6BC51U5f2fcfJaRDKZnnhnEKsspqn9tC4zRBoXbcGCiC9s3isAje?cluster=devnet"
+    },
+    {
+      "step": "feed entry for the test mint (this key as keeper): USELESS's entry",
+      "ok": true,
+      "signature": "rFaczBUUxzPAdWvnz22zZ3j8J1byKeLJmpPPdwfQtCGVHUqmeJye6hBqZQMVFcymFipz4RDhJ2xvxJM7fRsCpTh",
+      "url": "https://explorer.solana.com/tx/rFaczBUUxzPAdWvnz22zZ3j8J1byKeLJmpPPdwfQtCGVHUqmeJye6hBqZQMVFcymFipz4RDhJ2xvxJM7fRsCpTh?cluster=devnet"
+    },
+    {
+      "step": "a Token-2022 mint with a permanent delegate, and a vault for it",
+      "ok": true,
+      "signature": "48X3w1qVmqNWpi5eQW8zpG2dTTiYASgDZGPgm3a3yKDmmHqnWNpV7Zebad8Xj3zDwfa99DfwxaJny9UWQYzuVwuc",
+      "url": "https://explorer.solana.com/tx/48X3w1qVmqNWpi5eQW8zpG2dTTiYASgDZGPgm3a3yKDmmHqnWNpV7Zebad8Xj3zDwfa99DfwxaJny9UWQYzuVwuc?cluster=devnet"
+    },
+    {
+      "step": "init a market on the mint with a permanent delegate",
+      "ok": false,
+      "error": "0x5e37",
+      "note": "rejected when simulated against the program, so never sent"
+    },
+    {
+      "step": "init market on the pump-shaped Token-2022 mint",
+      "ok": true,
+      "signature": "5SyPX2xkhN8RkKN3zcfw1u9ZjKNP2ubUQbzvqBBSYBgcVfLFWBVX5eX5qb4fmnj9qT3hcNVUjPba28PLeMYDqd94",
+      "url": "https://explorer.solana.com/tx/5SyPX2xkhN8RkKN3zcfw1u9ZjKNP2ubUQbzvqBBSYBgcVfLFWBVX5eX5qb4fmnj9qT3hcNVUjPba28PLeMYDqd94?cluster=devnet"
+    },
+    {
+      "step": "post price $0.124 (USELESS today)",
+      "ok": true,
+      "signature": "32KKu8fyCCwi3nRhJ1Bm7QRdw9dW49z51EmJLnHRprS2sLuwjLdCE92wMaaK5gCNy6TENQp1oKYQ2Csbujq2ys8a",
+      "url": "https://explorer.solana.com/tx/32KKu8fyCCwi3nRhJ1Bm7QRdw9dW49z51EmJLnHRprS2sLuwjLdCE92wMaaK5gCNy6TENQp1oKYQ2Csbujq2ys8a?cluster=devnet"
+    },
+    {
+      "step": "deposit $10,000 of collateral (Token-2022 transfer)",
+      "ok": true,
+      "signature": "43mCQwak5QTxxQiFjugFoimv5Cb215emRDBiVTcSkDu1Nh8RRWfYLSydKcdDaUmEkBjAJfFVdKSRzN1Npo8Xgc8t",
+      "url": "https://explorer.solana.com/tx/43mCQwak5QTxxQiFjugFoimv5Cb215emRDBiVTcSkDu1Nh8RRWfYLSydKcdDaUmEkBjAJfFVdKSRzN1Npo8Xgc8t?cluster=devnet"
+    },
+    {
+      "step": "borrow $8,517: past the entry's LTV",
+      "ok": false,
+      "error": "0x5e33",
+      "note": "rejected when simulated against the program, so never sent"
+    },
+    {
+      "step": "borrow $8,515",
+      "ok": true,
+      "signature": "4SqTf9QCeoz18rgEXzcUxJ65tysiKooX4x9VQi5uPSEUxu3tPcQ7uVSgrRZxuC3QULrjoEL4HJJxtf4Lpss9JYUa",
+      "url": "https://explorer.solana.com/tx/4SqTf9QCeoz18rgEXzcUxJ65tysiKooX4x9VQi5uPSEUxu3tPcQ7uVSgrRZxuC3QULrjoEL4HJJxtf4Lpss9JYUa?cluster=devnet"
+    },
+    {
+      "step": "repay $8,515",
+      "ok": true,
+      "signature": "3goBqL67p5fV4adZxvSdfVy6mUv8JFGeSKTtiK4ESA9SuZeCsDjDnZWpxffHZ9b8LnjSwhkB1g4jyDUrbG8hjdts",
+      "url": "https://explorer.solana.com/tx/3goBqL67p5fV4adZxvSdfVy6mUv8JFGeSKTtiK4ESA9SuZeCsDjDnZWpxffHZ9b8LnjSwhkB1g4jyDUrbG8hjdts?cluster=devnet"
+    },
+    {
+      "step": "withdraw all the collateral (Token-2022 transfer from the vault)",
+      "ok": true,
+      "signature": "4XsfdsBvaNRwzUboqqGd778G1C5npuBbWRDiiXrKR5H6SVHZYNJ9231EMcXmhcJB51iFBsenvi7AfZQWUVesvzXj",
+      "url": "https://explorer.solana.com/tx/4XsfdsBvaNRwzUboqqGd778G1C5npuBbWRDiiXrKR5H6SVHZYNJ9231EMcXmhcJB51iFBsenvi7AfZQWUVesvzXj?cluster=devnet"
+    }
+  ]
+}
