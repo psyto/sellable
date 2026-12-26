@@ -1,0 +1,139 @@
+{
+  "run_utc": "2026-12-26T12:29:25.973Z",
+  "program": "2pDLPAnEJ8bME2j3hT2KanDyNN75qh2Nw6num1woWk7h",
+  "program_url": "https://explorer.solana.com/address/2pDLPAnEJ8bME2j3hT2KanDyNN75qh2Nw6num1woWk7h?cluster=devnet",
+  "market": "2SJawFEeKH8TUed68iKfUEPq6shvTwt746FHDwARRDHp",
+  "market_url": "https://explorer.solana.com/address/2SJawFEeKH8TUed68iKfUEPq6shvTwt746FHDwARRDHp?cluster=devnet",
+  "pool": {
+    "address": "9YiVnVwxKV9rakTdChtCZmjm7GzAsoS6CJjruqLK9guP",
+    "url": "https://explorer.solana.com/address/9YiVnVwxKV9rakTdChtCZmjm7GzAsoS6CJjruqLK9guP?cluster=devnet",
+    "tokens": 18939428.249876,
+    "sol": 1,
+    "registered_fee_bps": 100,
+    "counted_tokens_approx": 805505
+  },
+  "feed_entry": {
+    "address": "4ZX7NmUron43Y3nSdh2LWWc3kfqAHEZ4SvZJDEXbPTkh",
+    "url": "https://explorer.solana.com/address/4ZX7NmUron43Y3nSdh2LWWc3kfqAHEZ4SvZJDEXbPTkh?cluster=devnet",
+    "copied_from": "USELESS",
+    "max_ltv_bps": 8516,
+    "exit_usd": 226274,
+    "ltv_by_exit_share": [
+      {
+        "exit_share_bps": 9500,
+        "max_ltv_bps": 8492
+      },
+      {
+        "exit_share_bps": 9000,
+        "max_ltv_bps": 8466
+      },
+      {
+        "exit_share_bps": 8500,
+        "max_ltv_bps": 8437
+      },
+      {
+        "exit_share_bps": 8000,
+        "max_ltv_bps": 8406
+      },
+      {
+        "exit_share_bps": 7000,
+        "max_ltv_bps": 8336
+      },
+      {
+        "exit_share_bps": 6000,
+        "max_ltv_bps": 8248
+      },
+      {
+        "exit_share_bps": 5000,
+        "max_ltv_bps": 8137
+      },
+      {
+        "exit_share_bps": 4000,
+        "max_ltv_bps": 7989
+      },
+      {
+        "exit_share_bps": 3000,
+        "max_ltv_bps": 7761
+      },
+      {
+        "exit_share_bps": 2000,
+        "max_ltv_bps": 7405
+      }
+    ]
+  },
+  "price_usd": 0.1264093250156993,
+  "share_of_exit": 0.4500000000000187,
+  "row_share_bps": 4000,
+  "ltv_bps": 7989,
+  "collateral_usd": 19999.999999,
+  "max_at_entry_ltv_usd": 17031.999999,
+  "max_at_table_usd": 15977.999999,
+  "steps": [
+    {
+      "step": "test token (6 decimals) and loan mint; the key's token account and 1 SOL wrapped",
+      "ok": true,
+      "signature": "4abPGNAC6ujzX4jkYLiMECiGeBBXiGT3YRQbhAqTT568GvAykVyYUumbw5G7jXKCdhvDo34c57vV9S9N2RxDYMpS",
+      "url": "https://explorer.solana.com/tx/4abPGNAC6ujzX4jkYLiMECiGeBBXiGT3YRQbhAqTT568GvAykVyYUumbw5G7jXKCdhvDo34c57vV9S9N2RxDYMpS?cluster=devnet"
+    },
+    {
+      "step": "mint the pool's tokens and $20K of collateral to the key",
+      "ok": true,
+      "signature": "4tBgji5AvHjtUpcL2QdKEZD8X1AzqtuVzfWhTfFuALJ5Hu28pBokpyerYkgHUt5qqg67jrRdoQuGhbkRc8CkGtCx",
+      "url": "https://explorer.solana.com/tx/4tBgji5AvHjtUpcL2QdKEZD8X1AzqtuVzfWhTfFuALJ5Hu28pBokpyerYkgHUt5qqg67jrRdoQuGhbkRc8CkGtCx?cluster=devnet"
+    },
+    {
+      "step": "pump AMM pool on devnet: 18939428.249876 tokens against 1 SOL",
+      "ok": true,
+      "signature": "R5F7gjWnBDAPyzNKFZnJWwphDyYCykqN3bPzqUwiyfzQYJQJbwMAwhgvoRLGbMjur3Wx6jq76uCiX6WEYFT4brF",
+      "url": "https://explorer.solana.com/tx/R5F7gjWnBDAPyzNKFZnJWwphDyYCykqN3bPzqUwiyfzQYJQJbwMAwhgvoRLGbMjur3Wx6jq76uCiX6WEYFT4brF?cluster=devnet"
+    },
+    {
+      "step": "feed entry for the test token (this key as keeper): USELESS's entry and LTV table",
+      "ok": true,
+      "signature": "4wMfCfGgLLheW6CATyD6jRJgdGrMVWGo8DS3ro2dDGdZjZ6rRBHcpCoB5WjhWuaFy5rrQYff6pNaizoVPAULPgyQ",
+      "url": "https://explorer.solana.com/tx/4wMfCfGgLLheW6CATyD6jRJgdGrMVWGo8DS3ro2dDGdZjZ6rRBHcpCoB5WjhWuaFy5rrQYff6pNaizoVPAULPgyQ?cluster=devnet"
+    },
+    {
+      "step": "vaults (owned by the market) and the borrower's loan account; $100K to lend",
+      "ok": true,
+      "signature": "8gCZfFgdzCcs3CFXVYrNZ6Qpweq1W48e6rVy9TFAtjmxWkB94iCGRSZbGbMEpVVAuboadPQGMRZEZqowgyJj9Gf",
+      "url": "https://explorer.solana.com/tx/8gCZfFgdzCcs3CFXVYrNZ6Qpweq1W48e6rVy9TFAtjmxWkB94iCGRSZbGbMEpVVAuboadPQGMRZEZqowgyJj9Gf?cluster=devnet"
+    },
+    {
+      "step": "init market on the test token's entry; a price lasts 1 h",
+      "ok": true,
+      "signature": "5y9DpzST5d6r6W8MnmhTJnnZ9TYZz69N3iYuDbUgTyJXfLEr2tPPDjJApRLbYXRzEiou9oHWCC7TaKRpyc2dN1co",
+      "url": "https://explorer.solana.com/tx/5y9DpzST5d6r6W8MnmhTJnnZ9TYZz69N3iYuDbUgTyJXfLEr2tPPDjJApRLbYXRzEiou9oHWCC7TaKRpyc2dN1co?cluster=devnet"
+    },
+    {
+      "step": "register the pool (pump fee 100 bps)",
+      "ok": true,
+      "signature": "2LjCQf64iBYnwi82hVSZ56QEFQtDEvQwfjidk85CaQ8CL5NEq3FNe6FxpHDsrxMQL44LeQwfBFA1PVyxFWkjaN1h",
+      "url": "https://explorer.solana.com/tx/2LjCQf64iBYnwi82hVSZ56QEFQtDEvQwfjidk85CaQ8CL5NEq3FNe6FxpHDsrxMQL44LeQwfBFA1PVyxFWkjaN1h?cluster=devnet"
+    },
+    {
+      "step": "post price $0.126 (USELESS today)",
+      "ok": true,
+      "signature": "5WtFjFXh1Gcxf6ZXshMb4PF7YsM1f9uJE2DuaTPYFaxss65gRVpk2xXRftGgDkwXd9bnQ2uKcXgU8GqzRqhSpcAc",
+      "url": "https://explorer.solana.com/tx/5WtFjFXh1Gcxf6ZXshMb4PF7YsM1f9uJE2DuaTPYFaxss65gRVpk2xXRftGgDkwXd9bnQ2uKcXgU8GqzRqhSpcAc?cluster=devnet"
+    },
+    {
+      "step": "deposit $20,000 of collateral",
+      "ok": true,
+      "signature": "33W2FnoFZJ8a8NEEfoxAq4WZc3Q4j5uyPEdTrdropkUeqdMoPQYWq7fzVWC6qssGqKfX3C9d1Nt2zpQemSHrvrCL",
+      "url": "https://explorer.solana.com/tx/33W2FnoFZJ8a8NEEfoxAq4WZc3Q4j5uyPEdTrdropkUeqdMoPQYWq7fzVWC6qssGqKfX3C9d1Nt2zpQemSHrvrCL?cluster=devnet"
+    },
+    {
+      "step": "borrow $15,979: under the entry's LTV (85.16%, $17,032) but past the table's 40% row (79.89%)",
+      "ok": false,
+      "error": "0x5e33",
+      "note": "rejected when simulated against the program, so never sent"
+    },
+    {
+      "step": "borrow $15,977: within the table's 40% row",
+      "ok": true,
+      "signature": "dkiggxmgBpDXbQE9ExQfbNFsZrvdGmJqMrv2qNwUnvrgSeHLkh1sQ2y9f6ZZNZ5mFRwh4x7qydtReY6DJpSiLHi",
+      "url": "https://explorer.solana.com/tx/dkiggxmgBpDXbQE9ExQfbNFsZrvdGmJqMrv2qNwUnvrgSeHLkh1sQ2y9f6ZZNZ5mFRwh4x7qydtReY6DJpSiLHi?cluster=devnet"
+    }
+  ]
+}
