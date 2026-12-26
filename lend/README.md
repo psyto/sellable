@@ -56,11 +56,11 @@ Checked on three real tokens (CLAUDIA, MIHAO, TWO; [`tests/fixtures`](tests/fixt
 the DLMM and Raydium CLMM swap reproductions match Jupiter's quotes through one pool to the
 lamport; the program's count on a one-slot snapshot of CLAUDIA's five pools equals an integer
 reference to the atom; and the count is 78-93% of what Jupiter sells over all routes. A borrow
-over CLAUDIA's five pools costs about 216,000 compute units, past the default 200,000: the
+over CLAUDIA's five pools costs about 219,000 compute units, past the default 200,000: the
 borrower asks for more with a compute budget instruction. With each pair's first bin array and
-the CLMM pool's one tick array it fits a legacy transaction (28 accounts, 1,110 bytes, the compute
+the CLMM pool's one tick array it fits a legacy transaction (29 accounts with Pyth's, 1,143 bytes, the compute
 budget instruction included) and counts the same as with all of them here, since against P* every
-pair reaches 5% within its first array; with all 14 bin arrays (39 accounts, 1,473 bytes) it
+pair reaches 5% within its first array; with all 14 bin arrays (40 accounts, 1,506 bytes) it
 needs a v0 transaction with a lookup table.
 
 A DLMM pair whose x is the quote (the token as y) is refused, and is not worth counting yet: on
@@ -90,9 +90,20 @@ could freeze the vault and stop withdrawals and liquidation), and neither vault 
 authority or a delegate (a close authority kept from before the vault was handed to the market
 could close it while empty and recreate it at the same address under another owner).
 
+**The posted price, checked against the pools.** The authority posts the price the collateral is
+valued at. A borrow over registered pools also turns the pools' best small-sale price (P*, the
+count's own) into dollars and refuses the borrow (`0x5e3b`) when the posted price is more than 10%
+from it either way: USDC and USDT count as $1, and for pools quoted in SOL the borrow passes Pyth's
+SOL/USD account (the sponsored `7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE`, mainnet and
+devnet), which must be fully verified, the SOL/USD feed, at most 60 seconds old and at most 30 ahead of the chain's clock. It uses
+`check_ref` from [hl-price-guard](https://github.com/fabrknt/hl-price-guard) (`price-guard`
+v0.5.0, already the source of the jump latch and the rolling limit). It catches a stale or
+mistaken posted price, not a pool pushed in the same transaction: P* is the highest of the pools,
+so pushing one up can only let through a posted price that is too high by as much, and the live
+count still holds the loan to what the pools take.
+
 Still missing before mainnet: Raydium CLMM tick arrays outside
-its default bitmap (the count stops at its edge), and the tokens being valued at the authority's posted price
-rather than the pools' own.
+its default bitmap (the count stops at its edge).
 
 Liquidation here hands the collateral to the liquidator and sells nothing, so there is no
 minimum to enforce yet. A liquidation that sells through a pool by CPI will revert the whole

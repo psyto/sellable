@@ -72,7 +72,9 @@
 //!   ["pools", market]), system program], data: count (u8, 1 to 4), the pool addresses (32 each,
 //!   distinct). Only for a market whose feed mint
 //!   is its collateral mint. Once set, borrow takes after its seven accounts the pools account and,
-//!   for each pool in order, the pool and its token vault.
+//!   for each pool in order, its accounts (see `live_exit_e6`), then, when the pools are quoted in
+//!   SOL, Pyth's SOL/USD PriceUpdateV2 account; the posted price must then be within 10% of the
+//!   pools' (`ERR_OFF_POOLS`).
 
 #![allow(unexpected_cfgs)]
 
@@ -89,7 +91,7 @@ use pinocchio_token::{
     instructions::Transfer,
     state::Mint,
 };
-use price_guard::{JumpLatch, Rolling};
+use price_guard::{check_ref, JumpLatch, Ref, Rolling};
 
 #[cfg(not(feature = "no-entrypoint"))]
 mod entry {
@@ -234,6 +236,33 @@ pub const ERR_BAD_ACCOUNT: u32 = 0x5e37;
 pub const ERR_OVER_DEBT: u32 = 0x5e38;
 pub const ERR_HEALTHY: u32 = 0x5e39; // the position is within its liquidation threshold
 pub const ERR_OVER_LIVE: u32 = 0x5e3a; // past what the registered pools take now
+pub const ERR_OFF_POOLS: u32 = 0x5e3b; // the posted price is too far from the pools' (or SOL's price is stale)
+
+/// The posted price may be at most this far from the registered pools' small-sale price (bps).
+pub const POOL_PRICE_DEV_BPS: u16 = 1_000;
+/// Pyth's SOL/USD price (PriceUpdateV2, the sponsored feed account, mainnet and devnet), read when
+/// the pools are quoted in SOL: fully verified, at most `SOL_PRICE_MAX_AGE` seconds old.
+pub const PYTH_RECEIVER: Pubkey = pinocchio_pubkey::pubkey!("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ");
+pub const PYTH_PRICE_UPDATE_DISC: [u8; 8] = [0x22, 0xf1, 0x23, 0x63, 0x9d, 0x7e, 0xf4, 0xcd];
+pub const PYTH_SOL_USD_FEED: [u8; 32] = [
+    0xef, 0x0d, 0x8b, 0x6f, 0xda, 0x2c, 0xeb, 0xa4, 0x1d, 0xa1, 0x5d, 0x40, 0x95, 0xd1, 0xda, 0x39,
+    0x2a, 0x0d, 0x2f, 0x8e, 0xd0, 0xc6, 0xc7, 0xbc, 0x0f, 0x4c, 0xfa, 0xc8, 0xc2, 0x80, 0xb5, 0x6d,
+];
+pub const SOL_PRICE_MAX_AGE: u64 = 60;
+/// How far ahead of the chain's clock a SOL price may be published (Pyth's clock can run a little
+/// ahead of Solana's); further ahead is refused.
+pub const SOL_PRICE_MAX_AHEAD: u64 = 30;
+
+/// The pools' small-sale price `best` (Q64.64 quote atoms per collateral atom) in USD e6 per whole
+/// token: for a SOL quote at `sol_e6` (9 decimals), else USDC or USDT (6 decimals) at $1. Rounded
+/// down once, at the end, so a token worth a fraction of a lamport keeps its price.
+pub fn pool_usd_e6(best: u128, decimals: u8, sol_e6: Option<u64>) -> Option<u128> {
+    let scale = 10u128.pow(decimals as u32);
+    match sol_e6 {
+        Some(sol) => mul_shr64(best, scale.checked_mul(sol as u128)?, false).map(|v| v / 1_000_000_000),
+        None => mul_shr64(best, scale, false),
+    }
+}
 
 // Market layout.
 const M_BUMP: usize = 9;
@@ -890,6 +919,28 @@ fn clmm_tokens(pool: &AccountInfo, arrays: &[AccountInfo], up: bool, fee: u32, f
     Ok(t.g)
 }
 
+/// SOL's USD e6 price and its publish time from a Pyth PriceUpdateV2 account: the receiver's,
+/// fully verified (level byte 1, which also fixes the layout after it), the SOL/USD feed, positive.
+fn sol_usd_e6(acc: &AccountInfo) -> Result<(u64, u64), ProgramError> {
+    if !acc.is_owned_by(&PYTH_RECEIVER) {
+        return Err(err(ERR_BAD_ACCOUNT));
+    }
+    let d = acc.try_borrow_data()?;
+    if d.len() < 133 || d[..8] != PYTH_PRICE_UPDATE_DISC || d[40] != 1 || d[41..73] != PYTH_SOL_USD_FEED {
+        return Err(err(ERR_BAD_ACCOUNT));
+    }
+    let price = i64::from_le_bytes(d[73..81].try_into().unwrap());
+    let expo = i32::from_le_bytes(d[89..93].try_into().unwrap());
+    let publish = i64::from_le_bytes(d[93..101].try_into().unwrap());
+    if price <= 0 || !(-18..=0).contains(&expo) {
+        return Err(err(ERR_BAD_ACCOUNT));
+    }
+    // price · 10^(expo + 6), rounded down.
+    let shift = expo + 6;
+    let e6 = if shift >= 0 { (price as u128) * 10u128.pow(shift as u32) } else { price as u128 / 10u128.pow((-shift) as u32) };
+    Ok((e6.min(u64::MAX as u128) as u64, publish.max(0) as u64))
+}
+
 /// USD e6 the market's registered pools take now, valued at `price_e6`: tokens sold at no more
 /// than `LIVE_LOSS_BPS` average loss against the best small sale among them (P*, the feed's
 /// measure). Each pool is counted on its own against P*, so their total also averages at least
@@ -899,7 +950,9 @@ fn clmm_tokens(pool: &AccountInfo, arrays: &[AccountInfo], up: bool, fee: u32, f
 /// and y reserves and its bin arrays from the active bin's down (at least that one, at most
 /// `MAX_BIN_ARRAYS`), or a Raydium CLMM pool with its config, its two vaults and its initialized
 /// tick arrays in the sale's order (at most `MAX_TICK_ARRAYS`). All pools
-/// must share one quote token, SOL, USDC or USDT.
+/// must share one quote token, SOL, USDC or USDT; when it is SOL, Pyth's SOL/USD account follows
+/// the pools' accounts. `price_e6`, the posted price, must be within `POOL_PRICE_DEV_BPS` of the
+/// pools' best small-sale price in dollars (USDC and USDT taken at $1), or `ERR_OFF_POOLS`.
 #[inline(never)]
 fn live_exit_e6(program_id: &Pubkey, rest: &[AccountInfo], market: &Pubkey, m: &Market, price_e6: u64) -> Result<u64, ProgramError> {
     let Some((pools, accs)) = rest.split_first() else {
@@ -973,6 +1026,22 @@ fn live_exit_e6(program_id: &Pubkey, rest: &[AccountInfo], market: &Pubkey, m: &
     if best == 0 {
         return Ok(0);
     }
+    // The posted price against the pools': P* in quote atoms per whole token, then dollars.
+    let quote = quote.ok_or(err(ERR_BAD_ACCOUNT))?;
+    let t = now.max(0) as u64;
+    let (sol, at) = if quote == DEEP_QUOTES[0] {
+        let (sol, published) = sol_usd_e6(accs.get(j).ok_or(ProgramError::NotEnoughAccountKeys)?)?;
+        if published > t.saturating_add(SOL_PRICE_MAX_AHEAD) {
+            return Err(err(ERR_OFF_POOLS)); // published in the future
+        }
+        (Some(sol), published)
+    } else {
+        (None, t) // USDC and USDT: 6 decimals, $1
+    };
+    // A pool price under one USD e6 cannot be compared with a posted one: refused, not passed.
+    let pool_e6 = pool_usd_e6(best, m.decimals, sol).filter(|p| *p > 0).ok_or(err(ERR_OFF_POOLS))?;
+    let r = Ref { price: pool_e6.min(u64::MAX as u128) as u64, updated_at: at, max_age: SOL_PRICE_MAX_AGE };
+    check_ref(price_e6, &r, POOL_PRICE_DEV_BPS, t).map_err(|_| err(ERR_OFF_POOLS))?;
     let k = (best / 10_000 * (10_000 - LIVE_LOSS_BPS) as u128) + (best % 10_000 * (10_000 - LIVE_LOSS_BPS) as u128).div_ceil(10_000);
 
     // Pass two: what each pool takes while its sale averages at least k = (1 − L)·P*.
@@ -1468,6 +1537,22 @@ fn liquidate(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Prog
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_pool_price_in_dollars_is_rounded_once_at_the_end() {
+        use super::pool_usd_e6;
+        let q = 1u128 << 64;
+        // 0.5 lamports per atom, 6 decimals: 500,000 lamports per token; at SOL $100, $0.05.
+        assert_eq!(pool_usd_e6(q / 2, 6, Some(100_000_000)), Some(50_000));
+        // 1.5 lamports per token (0 decimals) at SOL $1,000,000: $0.0015 = 1,500 USD e6. Rounding
+        // to whole lamports first would give 1,000. (At real SOL prices the difference is under one
+        // USD e6, the posted price's own step.)
+        assert_eq!(pool_usd_e6(q * 3 / 2, 0, Some(1_000_000_000_000)), Some(1_500));
+        // USDC or USDT: atoms per whole token are USD e6 (rounded down).
+        assert_eq!(pool_usd_e6(q * 9_579 / 1_000_000 + 1, 6, None), Some(9_579));
+        // Past u128: None, not a wrapped number.
+        assert_eq!(pool_usd_e6(u128::MAX, 18, Some(u64::MAX)), None);
+    }
+
     use super::*;
 
     #[test]

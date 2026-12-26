@@ -906,8 +906,41 @@ fn borrow_metas(e: &Env, u: &User, pools_acc: Pubkey, extra: &[Pubkey]) -> Vec<A
     metas
 }
 
+/// Pyth's SOL/USD account (tests/fixtures/pyth_sol_usd.bin, mainnet slot 486371487) with its price
+/// set to `usd_e8` (exponent -8) and published at `unix`.
+const PYTH_SOL: Pubkey = solana_pubkey::pubkey!("7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE");
+/// The SOL price at which CLAUDIA's pump pool (tests/fixtures/) is worth its posted price, $0.009579.
+const SOL_E8: i64 = 6_926_000_000;
+fn put_pyth(svm: &mut LiteSVM, usd_e8: i64, unix: i64) {
+    put_pyth_at(svm, PYTH_SOL, usd_e8, unix);
+}
+fn put_pyth_at(svm: &mut LiteSVM, k: Pubkey, usd_e8: i64, unix: i64) {
+    let mut d = include_bytes!("fixtures/pyth_sol_usd.bin").to_vec();
+    d[73..81].copy_from_slice(&usd_e8.to_le_bytes());
+    d[89..93].copy_from_slice(&(-8i32).to_le_bytes());
+    d[93..101].copy_from_slice(&unix.to_le_bytes());
+    svm.set_account(k, Account { lamports: 1_000_000_000, data: d, owner: Pubkey::new_from_array(PYTH_RECEIVER), executable: false, rent_epoch: 0 }).unwrap();
+}
+
+
 /// Borrow with the pools account and each pool's accounts after the usual seven.
+/// A borrow over pools, with Pyth's SOL/USD account after the pools' (read when they are quoted in
+/// SOL), published now.
 fn borrow_live(e: &mut Env, u: &User, atoms: u64, pools_acc: Pubkey, extra: &[Pubkey]) -> Result<(), TransactionError> {
+    let mut acc = extra.to_vec();
+    acc.push(PYTH_SOL);
+    borrow_live_as_given(e, u, atoms, pools_acc, &acc)
+}
+
+/// The same with exactly the accounts given after the pools account.
+fn borrow_live_as_given(e: &mut Env, u: &User, atoms: u64, pools_acc: Pubkey, extra: &[Pubkey]) -> Result<(), TransactionError> {
+    // PYTH_SOL published now, at the price a test set (SOL_E8 if none).
+    let now = e.svm.get_sysvar::<Clock>().unix_timestamp;
+    match e.svm.get_account(&PYTH_SOL) {
+        Some(a) if a.owner == Pubkey::new_from_array(PYTH_RECEIVER) => put_pyth(&mut e.svm, i64::from_le_bytes(a.data[73..81].try_into().unwrap()), now),
+        Some(_) => {}
+        None => put_pyth(&mut e.svm, SOL_E8, now),
+    }
     let i = ix(e, 4, atoms, borrow_metas(e, u, pools_acc, extra));
     e.svm.expire_blockhash();
     let tx = Transaction::new(&[&u.kp], Message::new(&[cu_limit(LIVE_CU), i], Some(&u.kp.pubkey())), e.svm.latest_blockhash());
@@ -976,8 +1009,10 @@ fn a_registered_market_needs_the_pools_in_every_borrow() {
     // The seven accounts alone, as before pools were registered; the pools account alone; the
     // pool without its quote vault.
     assert_eq!(borrow(&mut e, &u, USD), nek);
-    assert_eq!(borrow_live(&mut e, &u, USD, pools, &[]), nek);
-    assert_eq!(borrow_live(&mut e, &u, USD, pools, &[CLAUDIA.pool, CLAUDIA.vault]), nek);
+    assert_eq!(borrow_live_as_given(&mut e, &u, USD, pools, &[]), nek);
+    assert_eq!(borrow_live_as_given(&mut e, &u, USD, pools, &[CLAUDIA.pool, CLAUDIA.vault]), nek);
+    // All the pool's accounts but not Pyth's SOL/USD after them (the pool is quoted in SOL).
+    assert_eq!(borrow_live_as_given(&mut e, &u, USD, pools, &pump_accounts(&CLAUDIA)), nek);
     // Another real pool (TWO's, a genuine pump AMM pool of another token) in place of CLAUDIA's.
     put_real(&mut e.svm, &TWO);
     assert_eq!(custom(borrow_live(&mut e, &u, USD, pools, &pump_accounts(&TWO))), ERR_BAD_ACCOUNT);
@@ -1327,7 +1362,12 @@ fn counting_five_pools_fits_one_transaction() {
         first.extend([*p, r[0], r[1], arrays[0]]);
     }
     first.extend(snap.clmm_accounts());
-    for (name, acc) in [("first arrays", first), ("all arrays", snap.accounts())] {
+    first.push(PYTH_SOL);
+    let mut all = snap.accounts();
+    all.push(PYTH_SOL);
+    let now = e.svm.get_sysvar::<Clock>().unix_timestamp;
+    put_pyth(&mut e.svm, SOL_E8, now);
+    for (name, acc) in [("first arrays", first), ("all arrays", all)] {
         let i = ix(&e, 4, USD, borrow_metas(&e, &u, pools, &acc));
         e.svm.expire_blockhash();
         let tx = Transaction::new(&[&u.kp], Message::new(&[cu_limit(LIVE_CU), i], Some(&u.kp.pubkey())), e.svm.latest_blockhash());
@@ -1671,4 +1711,69 @@ fn a_vault_with_a_close_authority_or_a_delegate_and_a_mint_with_a_freeze_authori
     let m = put_mint(&mut e.svm, 6);
     let v = put_token(&mut e.svm, &m, &Pubkey::new_unique(), 0);
     init_with(&mut e, m, v).unwrap();
+}
+
+#[test]
+fn the_posted_price_must_be_within_ten_percent_of_the_pools() {
+    // CLAUDIA's pump pool is worth the posted $0.009579 at SOL $69.26; the posted price is held to
+    // within 10% of the pool's at whatever SOL Pyth gives.
+    let (mut e, u) = claudia_market();
+    set_pools(&mut e, 100, &[CLAUDIA.pool]).unwrap();
+    let pools = pools_address(&e);
+    let acc = pump_accounts(&CLAUDIA);
+    let now = e.svm.get_sysvar::<Clock>().unix_timestamp;
+    // SOL 12% lower (the posted price 13.6% above the pool's), then 12% higher: refused.
+    for sol in [SOL_E8 * 88 / 100, SOL_E8 * 112 / 100] {
+        put_pyth(&mut e.svm, sol, now);
+        assert_eq!(custom(borrow_live(&mut e, &u, USD, pools, &acc)), ERR_OFF_POOLS, "SOL {sol}");
+    }
+    // SOL at $0.00000001: the pool is worth under a micro-dollar a token, which cannot be compared
+    // with the posted price: refused, whatever was posted.
+    put_pyth(&mut e.svm, 1, now);
+    assert_eq!(custom(borrow_live(&mut e, &u, USD, pools, &acc)), ERR_OFF_POOLS);
+    // 8% either way: lends.
+    for sol in [SOL_E8 * 92 / 100, SOL_E8 * 108 / 100] {
+        put_pyth(&mut e.svm, sol, now);
+        borrow_live(&mut e, &u, USD, pools, &acc).unwrap();
+    }
+}
+
+#[test]
+fn sols_price_must_be_pyths_fresh_and_fully_verified_sol_usd() {
+    let (mut e, u) = claudia_market();
+    set_pools(&mut e, 100, &[CLAUDIA.pool]).unwrap();
+    let pools = pools_address(&e);
+    let now = e.svm.get_sysvar::<Clock>().unix_timestamp;
+    let with = |k: Pubkey| { let mut a = pump_accounts(&CLAUDIA); a.push(k); a };
+    // Published 61 s ago: stale. 60 s ago: fresh.
+    let old = Pubkey::new_unique();
+    put_pyth_at(&mut e.svm, old, SOL_E8, now - (SOL_PRICE_MAX_AGE as i64 + 1));
+    assert_eq!(custom(borrow_live_as_given(&mut e, &u, USD, pools, &with(old))), ERR_OFF_POOLS);
+    put_pyth_at(&mut e.svm, old, SOL_E8, now - SOL_PRICE_MAX_AGE as i64);
+    borrow_live_as_given(&mut e, &u, USD, pools, &with(old)).unwrap();
+    // Published 31 s ahead of the chain's clock: refused. 30 s ahead: taken.
+    put_pyth_at(&mut e.svm, old, SOL_E8, now + SOL_PRICE_MAX_AHEAD as i64 + 1);
+    assert_eq!(custom(borrow_live_as_given(&mut e, &u, USD, pools, &with(old))), ERR_OFF_POOLS);
+    put_pyth_at(&mut e.svm, old, SOL_E8, now + SOL_PRICE_MAX_AHEAD as i64);
+    borrow_live_as_given(&mut e, &u, USD, pools, &with(old)).unwrap();
+    // Another feed (the id changed), partly verified, another owner, zero or negative: refused.
+    let bad = Pubkey::new_unique();
+    for (what, f) in [
+        ("feed", &(|d: &mut Vec<u8>| d[41] ^= 1) as &dyn Fn(&mut Vec<u8>)),
+        ("partial", &|d: &mut Vec<u8>| d[40] = 0),
+        ("disc", &|d: &mut Vec<u8>| d[0] ^= 1),
+        ("zero", &|d: &mut Vec<u8>| d[73..81].copy_from_slice(&0i64.to_le_bytes())),
+        ("negative", &|d: &mut Vec<u8>| d[73..81].copy_from_slice(&(-SOL_E8).to_le_bytes())),
+    ] {
+        put_pyth_at(&mut e.svm, bad, SOL_E8, now);
+        let mut a = e.svm.get_account(&bad).unwrap();
+        f(&mut a.data);
+        e.svm.set_account(bad, a).unwrap();
+        assert_eq!(custom(borrow_live_as_given(&mut e, &u, USD, pools, &with(bad))), ERR_BAD_ACCOUNT, "{what}");
+    }
+    put_pyth_at(&mut e.svm, bad, SOL_E8, now);
+    let mut a = e.svm.get_account(&bad).unwrap();
+    a.owner = Pubkey::new_unique();
+    e.svm.set_account(bad, a).unwrap();
+    assert_eq!(custom(borrow_live_as_given(&mut e, &u, USD, pools, &with(bad))), ERR_BAD_ACCOUNT);
 }
