@@ -28,6 +28,11 @@ the count matches Jupiter's quote through each pool to 0.00002. But it is limite
 pool is 29-35% of what Jupiter sells over all routes**, and the rest goes through Meteora DLMM.
 Two more gaps before mainnet: the pools' tokens are Token-2022 and this program moves only classic
 SPL tokens, and the tokens are valued at the authority's posted price, not the pool's own.
+Liquidation here hands the collateral to the liquidator and sells nothing, so there is no
+minimum to enforce yet. A liquidation that sells through a pool by CPI will revert the whole
+transaction when the proceeds fall below the posted price × (1 − 5%): a manipulated or thin pool
+then cannot take the collateral cheaply (as at DeFiTuna, July 2026, where the price check watched
+the usual pool and the trade went through another).
 
 **Liquidation.** Once a position owes more than its collateral's value times the liquidation
 threshold, anyone may repay part or all of its debt and take collateral worth what they repaid plus
