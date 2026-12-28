@@ -4,7 +4,13 @@
 - `/lend` and `/api/lend` are live on Fly (05:00 UTC), `min_machines_running = 1` (Hiro's OK). The keeper wrote again at 05:19 UTC; CLAUDIA $13,825 on $20K, TROLL $14,615, NEET $14,011, USELESS $0.
 - The CoinGecko Analyst key ends 12-31: the board, the keeper and so /lend's limit depend on it. /lend's pool count and price do not (chain only).
 
-## Off CoinGecko, onto the chain (Hiro 12-28: "チェーンから読む形に移して"; the paid key bridges to 12-31 at most)
+## Off CoinGecko, onto the chain (Hiro 12-28: "チェーンから読む形に移して"; the key is NOT renewed, ends 12-31)
+Fallback in place (engine/chain-live.ts): with no key or a refused one, board = exit data's list, inputs from the chain. Blockers before 12-31:
+- top-10 share: public RPC refuses getTokenLargestAccounts → every token hits the holder stop → lend lends nothing. Needs a keyed RPC in `MAINNET_RPC` on Fly (Hiro: account).
+- prices/ in the bucket is not public: the site can't read the recorder (bucket policy has boards/*, track/*). Add prices/* (asked 12-28).
+- the Fly deploy of the fallback (asked together).
+- 18 of exit data's 30 have no pool over $100K: the board gets smaller, by the model's own rule.
+
 | input | now | to |
 |---|---|---|
 | name, symbol, decimals, mint/freeze authority | chain (engine/chain-token.ts, 12-28; pushed, Fly deploy pending) | done |
