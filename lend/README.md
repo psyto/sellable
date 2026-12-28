@@ -190,12 +190,12 @@ entry for a test mint); the feed's keeper is trusted for the settings. Unaudited
 
 ## The limit for any token, now
 
-![CLAUDIA at 2026-12-28 04:45 UTC: its five registered pools take $34,403 at 5% loss, all of the feed's $34,372 exit, yet the limit on $20,000 of collateral is $0, refused 0x5e31, because the feed entry was written 15.4 hours earlier and the program takes one at most 2 hours old](../docs/img/lend-page.png)
+![CLAUDIA at 2026-12-28 05:20 UTC: $20,000 of collateral borrows $13,825 and a dollar millionth more is refused for the LTV (0x5e33); its five registered pools take $32,271 at 5% loss, all of the feed's $32,210 exit, so the LTV is the feed's own 69.13%](../docs/img/lend-page.png)
 
-<sub>`/lend` (`app/lend.html`) on a local server (`SELLABLE_PUBLIC=1 PORT=8791 node app/server.ts`),
-captured with headless Chrome at 1000×1250. Take it again once the keeper writes the feed again
-(it stopped on 2026-12-27 13:19 UTC: the site sleeps between visits, so the keeper finds no
-complete board).</sub>
+<sub>https://sellable-perps.fly.dev/lend?mint=2j5SaS7xy776qCBpyPQbZjyQSAtKiFgrwjfErthnW2ZM, captured
+with headless Chrome at 1000×1250 (`--virtual-time-budget=30000 --screenshot`). The same minute:
+TROLL $14,615 (pools 84% of the exit, the 80% row's 73.08%), NEET $14,011 (88%, 70.06%), USELESS
+$0 (its registered pools 7% of the exit, under the table's last row).</sub>
 
 `examples/borrow_limit.rs` runs this program in LiteSVM with the bytes deployed on devnet (read
 from the program's data account), over the token's mainnet pools as `app/lend.ts` reads them at

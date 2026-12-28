@@ -181,7 +181,7 @@ deposited, borrowed against and withdrawn
 ([`lend/devnet/t22_lend_record.json`](lend/devnet/t22_lend_record.json)). Details in
 [`lend/README.md`](lend/README.md).
 
-**The limit for any token, now** ([`/lend`](https://sellable-perps.fly.dev/lend) when deployed;
+**The limit for any token, now** ([`/lend`](https://sellable-perps.fly.dev/lend);
 `GET /api/lend?mint=<mint>&collateral=20000`): the lending program as deployed on devnet, run in
 LiteSVM over the token's mainnet pools read at one slot and its feed entry, gives the most it
 lends against the collateral and the error a dollar millionth more gets. How it chooses the pools
