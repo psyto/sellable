@@ -29,7 +29,7 @@ export async function call(url, method, params) {
       return await call1(url, method, params);
     } catch (e) {
       const lag = /Minimum context slot/i.test(e.message);
-      if (i === (lag ? 4 : 2) || !(lag || /429|Too many requests/i.test(e.message))) throw e;
+      if (i === (lag ? 4 : 3) || !(lag || /429|Too many requests|rate limit/i.test(e.message))) throw e;
       await new Promise((r) => setTimeout(r, lag ? 400 : 2000 * 2 ** i));
     }
   }

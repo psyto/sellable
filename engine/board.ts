@@ -2,7 +2,8 @@
 // with how much of it can actually be sold and the leverage and loan-to-value that survive it.
 // Trading volume is not exit: a pool can trade $2M a day and hold $30K.
 
-import { get } from "./live.ts";
+import { get, geckoGone } from "./live.ts";
+import { chainTrending } from "./chain-live.ts";
 import { SOL, USDC, USDT } from "./model.ts";
 
 // Quote tokens: a pool's other side, never the token on the board.
@@ -19,10 +20,16 @@ export type Trending = {
   priceChange24h: number | null; // percent
 };
 
-/** The tokens of Solana's trending pools, most trending first, one entry per token. */
+/** The tokens of Solana's trending pools, most trending first, one entry per token. Without
+ * CoinGecko: exit data's Solana list, read from the chain (engine/chain-live.ts). */
 export async function trendingSolanaTokens(pages = 2): Promise<Trending[]> {
   const out = new Map<string, Trending>();
-  for (let page = 1; page <= pages; page++) addTrending(out, await get(`/networks/solana/trending_pools?page=${page}&duration=24h`));
+  try {
+    for (let page = 1; page <= pages; page++) addTrending(out, await get(`/networks/solana/trending_pools?page=${page}&duration=24h`));
+  } catch (e) {
+    if (geckoGone(e)) return chainTrending();
+    throw e;
+  }
   return [...out.values()];
 }
 

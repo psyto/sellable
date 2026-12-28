@@ -13,9 +13,15 @@
 import { readCohort } from "./data.ts";
 import { routerExitUsd } from "./jupiter.ts";
 import { chainToken } from "./chain-token.ts";
+import { chainInputs } from "./chain-live.ts";
 import type { Bar, Inputs, Pool } from "./model.ts";
 
 const BASE = "https://pro-api.coingecko.com/api/v3/onchain";
+
+/** CoinGecko is not there to ask: no key, or the key refused (the paid plan ends 2026-12-31). */
+export function geckoGone(e: unknown): boolean {
+  return /COINGECKO_API_KEY is not set|CoinGecko 40[13] /.test(String((e as Error)?.message ?? e));
+}
 
 export async function get(path: string, signal?: AbortSignal): Promise<any> {
   const key = process.env.COINGECKO_API_KEY;
@@ -37,8 +43,18 @@ export type TokenMeta = {
   mainPool: string;
 };
 
-/** `signal` cancels the lookup: every request after it is aborted. */
+/** `signal` cancels the lookup: every request after it is aborted. Without CoinGecko (no key or
+ * the key refused), the inputs come from the chain alone (engine/chain-live.ts). */
 export async function liveInputs(address: string, signal?: AbortSignal): Promise<{ meta: TokenMeta; inputs: Inputs }> {
+  try {
+    return await geckoInputs(address, signal);
+  } catch (e) {
+    if (geckoGone(e)) return chainInputs(address);
+    throw e;
+  }
+}
+
+async function geckoInputs(address: string, signal?: AbortSignal): Promise<{ meta: TokenMeta; inputs: Inputs }> {
   const [info, poolsJson, chain] = await Promise.all([
     get(`/networks/solana/tokens/${address}/info`, signal),
     get(`/networks/solana/tokens/${address}/pools?page=1`, signal),
