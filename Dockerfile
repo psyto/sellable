@@ -16,7 +16,7 @@ WORKDIR /app
 COPY package.json ./
 COPY engine engine
 COPY app app
-COPY scripts/solana-lite.mjs scripts/
+COPY scripts/solana-lite.mjs scripts/pools.mjs scripts/
 # The comparison tokens' daily bars as fetched for the docs (node scripts/fetch-cohort.mjs, 3 Dec
 # 2026), so that the image builds in seconds and its settings match the docs. Not in git.
 COPY data/raw/d_*.json data/raw/
