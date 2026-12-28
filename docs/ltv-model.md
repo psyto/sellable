@@ -9,6 +9,9 @@ From CoinGecko, per token: every pool and its `reserve_in_usd`, minute OHLCV per
 holders, mint and freeze authority. For the cohort: the same for comparable tokens, including
 pools that no longer trade.
 
+Since 28 Dec 2026 the mint and freeze authority come from the mint on mainnet; without CoinGecko
+(its key ends on 31 Dec 2026) every input comes from the chain: see the README's "After CoinGecko".
+
 ## 0. Hard stops (LTV = 0)
 
 - Mint authority or freeze authority is live. A live freeze authority can block the transfer a

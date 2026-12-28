@@ -31,7 +31,7 @@ given a market, −4% and none, and no loan at its max loan-to-value would have 
 | **Live** | https://sellable-perps.fly.dev: paste any Solana mint for its settings (about 15 s); the long-tail board, refreshed hourly; the track record; the USELESS crash replayed; the devnet runs, every transaction linked |
 | **API** | `GET /api/settings?mint=<mint>&oi=250000` (perp settings, lending LTV, each with its reason) · `/api/board` · `/api/track` · `/api/feed?mint=<mint>` |
 | **On Solana** (devnet) | feed, one account per token, written hourly [`8FGT4A…`](https://explorer.solana.com/address/8FGT4Ae8V1VMjwXYdTpDiGAuqbBJdnxsYZtqC7DU6Yox?cluster=devnet) · lending that reads it on every borrow [`2pDLPA…`](https://explorer.solana.com/address/2pDLPAnEJ8bME2j3hT2KanDyNN75qh2Nw6num1woWk7h?cluster=devnet) · Percolator matcher that reads it on every fill [`5gnPet…`](https://explorer.solana.com/address/5gnPet2Xn4t5HCyqpdEcmx98AZaW5bNXE781ACaQETZH?cluster=devnet) |
-| **CoinGecko API** | trending pools for the board; pools, trades, holders and authorities for each token; hourly price bars for the track record ([how](#how-coingeckos-api-is-used)) |
+| **CoinGecko API** | trending pools for the board; pools, trades and holders for each token; hourly price bars for the track record ([how](#how-coingeckos-api-is-used)). Its paid key ends on 31 Dec 2026 and is not renewed: without it the site reads the chain alone ([after CoinGecko](#after-coingecko-the-chain-alone)) |
 | **Checked against** | what every verdict's token did next ([every board kept](https://sellable-board-log-abd4e6.s3.ap-northeast-1.amazonaws.com/boards/index.json)); real crashes replayed through Percolator's compiled program ([USELESS](#what-it-showed-the-useless-crash-on-percolator)) |
 | **For** | perp venues and launchpads listing long-tail tokens, lenders taking them as collateral, traders sizing a position |
 
@@ -348,7 +348,9 @@ rerun them: [`percolator/README.md`](percolator/README.md).
 | part | |
 |---|---|
 | model: exit width, crash base rate, perp settings, lending LTV, pool depth from trades | [`engine/model.ts`](engine/model.ts), 14 tests |
-| today's inputs for any token: CoinGecko onchain API and Jupiter quotes | [`engine/live.ts`](engine/live.ts), [`engine/jupiter.ts`](engine/jupiter.ts) |
+| today's inputs for any token: CoinGecko onchain API and Jupiter quotes; the token's name, symbol, decimals and authorities from its mint | [`engine/live.ts`](engine/live.ts), [`engine/jupiter.ts`](engine/jupiter.ts), [`engine/chain-token.ts`](engine/chain-token.ts) (2 tests) |
+| the same without CoinGecko: exit data's Solana reading, the recorder's prices, the mint | [`engine/chain-live.ts`](engine/chain-live.ts) |
+| pump AMM, Meteora DLMM and Raydium CLMM pools read from mainnet, and their spot prices | [`scripts/pools.mjs`](scripts/pools.mjs) (2 tests, with the recorder) |
 | the USELESS case at any past moment, no look-ahead | [`engine/useless-case.ts`](engine/useless-case.ts) |
 | replay through Percolator in LiteSVM, and the cost report | [`percolator/`](percolator/), [`engine/percolator-costs.ts`](engine/percolator-costs.ts) |
 | devnet: open a market with the settings and trade on it | [`percolator/devnet/`](percolator/devnet/) |
@@ -357,7 +359,7 @@ rerun them: [`percolator/README.md`](percolator/README.md).
 | feed: each token's settings as a Solana account, and the keeper that writes them | [`feed/`](feed/) (pinocchio, LiteSVM tests), [`scripts/feed-keeper.mjs`](scripts/feed-keeper.mjs) |
 | matcher reading the feed (tag 9) | [`percolator/matcher/`](percolator/matcher/), [`percolator/sellable_matcher_feed.rs`](percolator/sellable_matcher_feed.rs) |
 | lending program: loans within the feed's LTV, cap and daily exit; a jump latch on the price; the registered pools counted in each borrow, the LTV from their share of the exit, the price checked against theirs | [`lend/`](lend/) (pinocchio, LiteSVM tests), [`scripts/lend-devnet.mjs`](scripts/lend-devnet.mjs), [`scripts/lend-live-devnet.mjs`](scripts/lend-live-devnet.mjs), [`scripts/lend-t22-devnet.mjs`](scripts/lend-t22-devnet.mjs) |
-| recorder: every board kept, the track record every 6 hours, the feed keeper | [`recorder/lambda.mjs`](recorder/lambda.mjs) (AWS Lambda), [`scripts/track-record.mjs`](scripts/track-record.mjs) (3 tests, end to end) |
+| recorder: every board kept, the track record every 6 hours, the feed keeper, each followed token's price every 5 minutes | [`recorder/lambda.mjs`](recorder/lambda.mjs) (AWS Lambda), [`scripts/track-record.mjs`](scripts/track-record.mjs) (3 tests, end to end), [`scripts/price-sample.mjs`](scripts/price-sample.mjs) |
 | the long-tail board: trending tokens measured every hour | [`engine/board.ts`](engine/board.ts), `GET /api/board` in [`app/server.ts`](app/server.ts) |
 | a token's feed entry, read from devnet with the reader's checks | `GET /api/feed?mint=<mint>` in [`app/server.ts`](app/server.ts) |
 | a token's borrow limit now: the devnet lend program run over its mainnet pools | `GET /lend`, `GET /api/lend?mint=<mint>&collateral=20000` in [`app/server.ts`](app/server.ts), [`app/lend.ts`](app/lend.ts), [`lend/examples/borrow_limit.rs`](lend/examples/borrow_limit.rs) (2 tests) |
@@ -370,7 +372,7 @@ rerun them: [`percolator/README.md`](percolator/README.md).
 | every pool of a token, with reserves | `/onchain/networks/solana/tokens/{address}/pools` |
 | 5-minute bars for volatility and the replay's oracle | `/onchain/networks/solana/pools/{pool}/ohlcv/minute` |
 | past pool depth (liquidity events are not tracked for Solana) | `/onchain/networks/solana/pools/{pool}/trades/range` (Analyst), rebuilt into depth by `impliedTokenSideUsd` |
-| mint / freeze authority, top-10 holders' share | `/onchain/networks/solana/tokens/{address}/info` |
+| top-10 holders' share (mint and freeze authority since 28 Dec from the mint itself) | `/onchain/networks/solana/tokens/{address}/info` |
 | the comparison cohort | pool daily bars, free GeckoTerminal API |
 | the long-tail board: what is trending | `/onchain/networks/solana/trending_pools` (2 pages, every hour), then each token as above |
 
@@ -380,6 +382,22 @@ same direction, the log of the average price moves by `-(tokens added) / B`, whi
 pool's token side `B`. Checked against the main USELESS pool on Raydium: $2.566M rebuilt from 15
 minutes of trades, $2.569M published. Through the 45% fall that pool stayed between $4.7M and
 $5.2M: its LPs did not leave; the price fell through a pool of about the same depth.
+
+## After CoinGecko: the chain alone
+
+CoinGecko's paid key ends on 31 Dec 2026 and is not renewed. When the key is missing or refused,
+the board and every lookup switch to [`engine/chain-live.ts`](engine/chain-live.ts):
+
+| input | from |
+|---|---|
+| the board's tokens, each token's pools and the exit at 5% loss | exit data's hourly Solana reading ([`/api/v1/solana/sells`](https://exit.fabrknt.com/api/v1/solana/sells)), computed from the pools on mainnet |
+| 5-minute prices, for volatility | the recorder: each followed token's deepest pool every 5 minutes since 28 Dec 2026 ([prices](https://sellable-board-log-abd4e6.s3.ap-northeast-1.amazonaws.com/prices/state.json), one `prices/<UTC day>.jsonl` a day) |
+| name, symbol, decimals, mint and freeze authority | the mint on mainnet |
+| top-10 holders' share | `getTokenLargestAccounts`, which the public RPC refuses: it needs an RPC set in `MAINNET_RPC`. Without it the share is unknown and the holder stop applies to every token |
+
+What changes: only exit data's 30 tokens can be measured, and of those, 18 had no pool over $100K
+on 28 Dec; prices are a close only, so the trades estimate goes; a token needs an hour of
+recorded prices to be measured, and a full 7 days from about 4 Jan 2027.
 
 ## How Solana is used
 
