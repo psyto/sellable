@@ -181,6 +181,12 @@ deposited, borrowed against and withdrawn
 ([`lend/devnet/t22_lend_record.json`](lend/devnet/t22_lend_record.json)). Details in
 [`lend/README.md`](lend/README.md).
 
+**The limit for any token, now** ([`/lend`](https://sellable-perps.fly.dev/lend) when deployed;
+`GET /api/lend?mint=<mint>&collateral=20000`): the lending program as deployed on devnet, run in
+LiteSVM over the token's mainnet pools read at one slot and its feed entry, gives the most it
+lends against the collateral and the error a dollar millionth more gets. How it chooses the pools
+and the price: [`lend/README.md`](lend/README.md#the-limit-for-any-token-now).
+
 The run as the live screen shows it, every transaction linked: [screenshot](docs/screenshots.md#the-lending-run-on-devnet).
 
 ## What it showed: the USELESS crash on Percolator
@@ -354,6 +360,7 @@ rerun them: [`percolator/README.md`](percolator/README.md).
 | recorder: every board kept, the track record every 6 hours, the feed keeper | [`recorder/lambda.mjs`](recorder/lambda.mjs) (AWS Lambda), [`scripts/track-record.mjs`](scripts/track-record.mjs) (3 tests, end to end) |
 | the long-tail board: trending tokens measured every hour | [`engine/board.ts`](engine/board.ts), `GET /api/board` in [`app/server.ts`](app/server.ts) |
 | a token's feed entry, read from devnet with the reader's checks | `GET /api/feed?mint=<mint>` in [`app/server.ts`](app/server.ts) |
+| a token's borrow limit now: the devnet lend program run over its mainnet pools | `GET /lend`, `GET /api/lend?mint=<mint>&collateral=20000` in [`app/server.ts`](app/server.ts), [`app/lend.ts`](app/lend.ts), [`lend/examples/borrow_limit.rs`](lend/examples/borrow_limit.rs) (2 tests) |
 | screen | [`app/`](app/) |
 
 ## How CoinGecko's API is used

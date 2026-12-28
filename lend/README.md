@@ -187,3 +187,46 @@ refuses both).
 Interest. Bad debt from an underwater position stays with that position. The authority
 is trusted for the price and for which token's entry the market reads (on devnet, a mainnet token's
 entry for a test mint); the feed's keeper is trusted for the settings. Unaudited, devnet only.
+
+## The limit for any token, now
+
+![CLAUDIA at 2026-12-28 04:45 UTC: its five registered pools take $34,403 at 5% loss, all of the feed's $34,372 exit, yet the limit on $20,000 of collateral is $0, refused 0x5e31, because the feed entry was written 15.4 hours earlier and the program takes one at most 2 hours old](../docs/img/lend-page.png)
+
+<sub>`/lend` (`app/lend.html`) on a local server (`SELLABLE_PUBLIC=1 PORT=8791 node app/server.ts`),
+captured with headless Chrome at 1000×1250. Take it again once the keeper writes the feed again
+(it stopped on 2026-12-27 13:19 UTC: the site sleeps between visits, so the keeper finds no
+complete board).</sub>
+
+`examples/borrow_limit.rs` runs this program in LiteSVM with the bytes deployed on devnet (read
+from the program's data account), over the token's mainnet pools as `app/lend.ts` reads them at
+one slot, and its entry in the feed on devnet. Every number is a simulated borrow's cutoff, found
+by bisection, with the error the program gives one atom past it:
+
+- **the limit**: the entry as written, a new position holding the collateral at the posted price;
+- **what the pools take**: the same pools and price with a copy of the entry that limits nothing
+  (fresh, 100% LTV, no table, no cap or exit), so only `0x5e3a` holds it; the LTV row then
+  follows from the share of the entry's exit (`sellable_feed::ltv_at_share`).
+
+What the tool decides, as a market's authority would:
+
+- **Which pools.** Every pump AMM pool, Meteora DLMM pair (token as x) and Raydium CLMM pool of
+  the mint against SOL, USDC or USDT (`getProgramAccounts` on mainnet). One quote, the one with
+  the most on its side; its ten deepest tried in order, each registered (up to six, within 64
+  accounts) if the program accepts it next to those before it and its own price is at most 5%
+  above the deepest pool's. A pool's own price is read from the program's posted-price check:
+  the middle of the band of prices it accepts (`0x5e3b` outside ±10%) with that pool alone.
+- **Why the 5%.** P*, the best small sale among the registered pools, is the reference for all of
+  them. On 2026-12-28 two of CLAUDIA's DLMM pairs, with $43 and $20 on their SOL side, priced it
+  15% and 86% above the rest: registered, either would have left nothing counted. That fails
+  safe, but it means an authority must choose pools by price, not only by depth.
+- **Which price.** The deepest pool's own price is posted.
+
+Found while building it: a token priced under $0.001 is priced coarsely, since the program keeps
+prices in millionths of a dollar per whole token. BONK, at about $0.00001, posts as $0.000001, and
+its pools' own prices read as 1, 2, 3 or 5 millionths. The page says so when the step passes 0.1%.
+A token priced finer than that needs a price unit per atom, or more digits.
+
+Checked by `tests/borrow_limit.test.mjs` (in CI after the program's tests): on CLAUDIA's five-pool
+snapshot the tool registers all five, posts the pump AMM pool's $0.009594 (its y/x at SOL $69.26),
+and the pools' count is the integer reference's 4,362,963.147763 tokens at that price, to the
+micro-dollar. Built on Fly in its own stage of the `Dockerfile`.

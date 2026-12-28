@@ -1,5 +1,6 @@
 # Every test on every push: the model, board, keeper and track-record tests (Node), and the feed
-# and lending programs built for SBF and run in LiteSVM (Rust); the matcher is built.
+# and lending programs built for SBF and run in LiteSVM (Rust), and the borrow limit tool on them;
+# the matcher is built.
 name: tests
 on:
   push:
@@ -42,6 +43,9 @@ jobs:
       - name: lend (loads the feed's .so)
         working-directory: lend
         run: cargo build-sbf --tools-version v1.53 --arch v3 && cargo test
+      - name: the borrow limit tool behind /lend, on the lend program just built
+        working-directory: lend
+        run: cargo build --release --example borrow_limit && node --test tests/borrow_limit.test.mjs
       - name: matcher (build)
         working-directory: percolator/matcher
         run: cargo build-sbf --tools-version v1.53 --arch v3

@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sellable lend · the borrow limit, from the pools</title>
+<meta name="description" content="How much Sellable's lending program lends against a Solana token right now: the program itself, run over the token's pools as they stand.">
+<meta property="og:title" content="Sellable lend · the borrow limit, from the pools">
+<meta property="og:description" content="Paste a token's mint: the lending program, run over its pump AMM, Meteora DLMM and Raydium CLMM pools at one slot, gives the limit to the dollar.">
+<meta property="og:url" content="https://sellable-perps.fly.dev/lend">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23121212'/%3E%3Ctext x='16' y='23' font-family='system-ui,sans-serif' font-size='18' font-weight='700' fill='%23ececec' text-anchor='middle'%3ES%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f6f5f1, #121212);
+    --card: light-dark(#ffffff, #1c1c1c);
+    --ink: light-dark(#1a1a1a, #ececec);
+    --mute: light-dark(#6b6b6b, #9a9a9a);
+    --line: light-dark(#e3e1da, #2c2c2c);
+    --ok: light-dark(#1f7a4d, #5fd39a);
+    --bad: light-dark(#b3261e, #ff7a70);
+    --accent: light-dark(#2b4acb, #8ea2ff);
+    font: 15px/1.45 ui-sans-serif, system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); }
+  main { max-width: 980px; margin: 0 auto; padding: 28px 20px 40px; display: grid; gap: 18px; }
+  main > * { min-width: 0; }
+  h1 { font-size: 22px; margin: 0; }
+  h1 small { font-weight: 400; color: var(--mute); font-size: 15px; margin-left: 8px; }
+  h2 { font-size: 17px; margin: 0 0 8px; }
+  a { color: inherit; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+  form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  input[type=text] { flex: 1 1 380px; font: inherit; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+  select, button { font: inherit; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: white; border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  .chips { margin-top: 10px; display: flex; gap: 6px; flex-wrap: wrap; font-size: 13px; }
+  .chips button { padding: 3px 10px; border-radius: 999px; font-size: 13px; }
+  .mute { color: var(--mute); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-top: 14px; }
+  .stat { border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .stat .v { font-size: 24px; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .stat .k { color: var(--mute); font-size: 13px; }
+  .stat .s { color: var(--mute); font-size: 13px; margin-top: 2px; }
+  .hero .v { font-size: 44px; color: var(--accent); }
+  .hero.zero .v { color: var(--bad); }
+  .because { margin: 12px 0 0; padding: 10px 14px; border-radius: 10px; background: var(--bg); }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; min-width: 640px; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
+  th { color: var(--mute); font-weight: 500; font-size: 12.5px; }
+  td:nth-child(-n+2), th:nth-child(-n+2), td:last-child, th:last-child { text-align: left; }
+  td.no { color: var(--mute); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .bad { color: var(--bad); font-weight: 600; }
+  ul { margin: 6px 0 0; padding-left: 18px; }
+  li { margin: 3px 0; }
+  code { font-size: 13px; }
+  .attr { color: var(--mute); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Sellable lend <small>the borrow limit, from the pools as they stand</small></h1>
+    <p class="mute" style="margin:6px 0 0">Paste a Solana token's mint. Sellable's lending program, as deployed on devnet, runs over the token's mainnet pools read at one slot and its entry in Sellable's feed, and gives the most it lends against the collateral, to the dollar. <a href="/">Perp settings and the board</a> · <a href="https://github.com/psyto/sellable/tree/main/lend">the program</a></p>
+  </header>
+
+  <section class="card">
+    <form id="f">
+      <input type="text" id="mint" placeholder="Token mint address" autocomplete="off" spellcheck="false" aria-label="Token mint address">
+      <select id="coll" aria-label="Collateral">
+        <option value="5000">$5,000 of collateral</option>
+        <option value="20000" selected>$20,000 of collateral</option>
+        <option value="100000">$100,000 of collateral</option>
+      </select>
+      <button class="primary" id="go">Read the limit</button>
+    </form>
+    <div class="chips" id="chips"><span class="mute">Try:</span></div>
+  </section>
+
+  <section class="card" id="out" hidden></section>
+
+  <section class="card">
+    <h2>How the number is made</h2>
+    <ul>
+      <li>The pools: every pump AMM pool, Meteora DLMM pair and Raydium CLMM pool of the token against SOL, USDC or USDT, from mainnet. The program takes one quote, so the one with the most on its side is used. Pools are tried deepest first, and a pool is registered if the program accepts it next to those before it, up to six (<code>set pools</code>).</li>
+      <li>Each pool's own price is read from the program itself: it refuses a posted price more than 10% from the pools' (<code>0x5e3b</code>), and the price is the middle of the band it accepts with that pool alone. A pool priced more than 5% above the deepest one is left out: the best price among the pools is the reference for all of them, so one such pool would leave nothing counted. Choosing the pools and the price is a market authority's job. The program has no say in it.</li>
+      <li>The price posted is the deepest pool's. The collateral is that many tokens at that price.</li>
+      <li>Every limit is the program's: a borrow simulated in <a href="https://github.com/LiteSVM/litesvm">LiteSVM</a> with the program's bytes as deployed on devnet, bisected to the largest amount it lets through. The error is the one it gives a dollar millionth more.</li>
+      <li>What the pools take: the same borrow with the feed's LTV, cap and exit out of the way, so only the pools hold it (<code>0x5e3a</code>). The LTV then comes from the feed's table at the share of the feed's exit that the pools take.</li>
+    </ul>
+    <p class="attr">Assumptions: a pump AMM sale's fee is bounded at 1%. The loan token is a test USD. This lends nothing on mainnet: the program is on devnet and the pools are mainnet's, read and simulated here. A real borrow over this many accounts needs an address lookup table and about 250,000 compute units. A pool thinned for a moment stops new loans while it stays thin and liquidates nobody. The feed is rewritten every 30 minutes from Sellable's board, and the program takes an entry no older than 2 hours. API: <code>GET /api/lend?mint=…&amp;collateral=20000</code>.</p>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const EXAMPLES = [["CLAUDIA", "2j5SaS7xy776qCBpyPQbZjyQSAtKiFgrwjfErthnW2ZM"], ["USELESS", "Dz9mQ9NzkBcCsuGPFJ3r1bS4wgqKMHBPiVuniW8Mbonk"], ["BONK", "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"], ["TWO", "7jHGjfwer6d7eMjvPuHJdxpRxsQk7TDZ7BxVyHEFpump"]];
+for (const [sym, mint] of EXAMPLES) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = sym;
+  b.onclick = () => { $("mint").value = mint; read(); };
+  $("chips").append(b);
+}
+const ERRORS = {
+  "0x5e31": "Sellable's feed has no fresh entry for this token that gives it a market: no entry, a verdict of no market, or one more than 2 hours old",
+  "0x5e33": "past the loan-to-value",
+  "0x5e34": "the market already holds more of the token than the feed's cap",
+  "0x5e35": "past the day's lending limit, the feed's exit",
+  "0x5e37": "an account the program refuses",
+  "0x5e3a": "past what the pools take now at 5% loss",
+  "0x5e3b": "the posted price is more than 10% from the pools'",
+};
+const KIND = { pump: "pump AMM", dlmm: "Meteora DLMM", clmm: "Raydium CLMM" };
+const usd = (e6) => "$" + Math.floor(e6 / 1e6).toLocaleString("en-US");
+const pct = (bps) => (bps / 100).toFixed(2) + "%";
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const short = (k) => esc(k.slice(0, 4) + "…" + k.slice(-4));
+const sol = (k, kind = "account") => `https://solscan.io/${kind}/${k}`;
+const ago = (unix, now) => { const h = (now - unix) / 3600; return h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(1)} h`; };
+const price = (e6) => { const p = e6 / 1e6; return "$" + (p >= 1 ? p.toFixed(2) : p.toPrecision(4)); };
+
+async function read(ev) {
+  ev?.preventDefault();
+  const mint = $("mint").value.trim();
+  if (!mint) return;
+  history.replaceState(null, "", `?mint=${encodeURIComponent(mint)}&collateral=${$("coll").value}`);
+  $("go").disabled = true;
+  $("out").hidden = false;
+  $("out").innerHTML = `<p class="mute">Reading the pools and running the program…</p>`;
+  try {
+    const r = await fetch(`/api/lend?mint=${encodeURIComponent(mint)}&collateral=${$("coll").value}`);
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
+    $("out").innerHTML = render(j);
+  } catch (e) {
+    $("out").innerHTML = `<p class="bad">${esc(e.message)}</p>`;
+  } finally {
+    $("go").disabled = false;
+  }
+}
+$("f").onsubmit = read;
+
+function render(j) {
+  const when = new Date(j.read_unix * 1000).toISOString().replace("T", " ").slice(0, 16) + " UTC";
+  const read = `<p class="attr">Read ${when}: mainnet slot ${j.mainnet_slot.toLocaleString("en-US")}, Sellable lend <a href="${sol(j.lend_program)}?cluster=devnet">${short(j.lend_program)}</a> and its feed as on devnet at slot ${j.devnet_slot.toLocaleString("en-US")}.${j.sol_usd ? ` SOL $${j.sol_usd.toFixed(2)} (Pyth).` : ""}</p>`;
+  if (j.verdict === "no-pools") return `<p class="bad">${esc(j.note)}</p>${read}`;
+  if (j.refused) {
+    const why = j.refused === "init" ? `The program refuses this token as collateral (${esc(j.error)}${j.error === "0x5e37" ? ": a mint with extensions other than metadata, or with a freeze authority" : ""}).`
+      : j.refused === "pools" ? "The program accepts none of this token's pools." : `Refused at ${esc(j.refused)}: ${esc(j.error)}.`;
+    return `<p class="bad">${why}</p>${pools(j)}${read}`;
+  }
+  const f = j.feed;
+  const zero = j.limit_e6 === 0;
+  let because = j.limit_error ? `One dollar millionth more is refused with <code>${esc(j.limit_error)}</code>: ${esc(ERRORS[j.limit_error] ?? "")}.` : "The whole collateral's value goes through.";
+  if (j.limit_error === "0x5e31" && f) because += ` The entry was written ${ago(f.updated_unix, j.read_unix)} ago.`;
+  if (!f) because += " Sellable gives this token no market, so the program lends nothing against it; what its pools take is below all the same.";
+  const live = `<div class="stat"><div class="k">What the pools take now, at 5% loss</div><div class="v">${usd(j.live_exit_e6)}</div><div class="s">${f ? `${pct(f.live_share_bps)} of the feed's exit, ${usd(f.exit_usd_e6)}` : "the program's count with the feed out of the way"}</div></div>`;
+  const ltv = f ? `<div class="stat"><div class="k">LTV for a new loan</div><div class="v">${f.ltv_at_share_bps != null ? pct(f.ltv_at_share_bps) : pct(f.max_ltv_bps)}</div><div class="s">${f.ltv_at_share_bps != null ? `the feed's table at that share; its own ${pct(f.max_ltv_bps)}` : "the feed's (no table written)"}</div></div>` : "";
+  const posted = `<div class="stat"><div class="k">Price posted</div><div class="v">${price(j.price_e6)}</div><div class="s">the deepest pool's, as the program reads it</div></div>`;
+  return `<div class="grid">
+      <div class="stat hero${zero ? " zero" : ""}"><div class="k">Borrow limit against ${usd(j.collateral_usd_e6)} of collateral</div><div class="v">${usd(j.limit_e6)}</div><div class="s">${j.compute_units ? `${j.compute_units.toLocaleString("en-US")} compute units` : "&nbsp;"}</div></div>
+      ${live}${ltv}${posted}
+    </div>
+    <p class="because">${because}</p>
+    ${j.price_e6 < 1000 ? `<p class="because bad">The program keeps a token's price in millionths of a dollar: at ${price(j.price_e6)} one step is ${(100 / j.price_e6).toFixed(j.price_e6 < 100 ? 0 : 1)}% of the price, so the pools' own prices, the collateral's value and these limits are that coarse.</p>` : ""}
+    ${pools(j)}${read}`;
+}
+
+function pools(j) {
+  if (!Array.isArray(j.pools) || !j.pools.length) return "";
+  const found = j.pools_found ? ` Found ${j.pools_found.pump} pump AMM, ${j.pools_found.dlmm} DLMM and ${j.pools_found.clmm} CLMM pools of the mint; the ${j.pools.length} deepest against ${esc(j.quote)} were tried.` : "";
+  const rows = j.pools.map((p) => `<tr><td>${KIND[p.kind] ?? esc(p.kind)}</td><td><a href="${sol(p.pool)}">${short(p.pool)}</a></td><td>$${p.quote_usd.toLocaleString("en-US")}</td><td>${p.own_price_e6 ? price(p.own_price_e6) : "–"}</td><td class="${p.kept ? "ok" : "no"}">${p.kept ? "registered" : esc(p.why)}</td></tr>`).join("");
+  return `<h2 style="margin-top:16px">The pools</h2><div class="scroll"><table><thead><tr><th>pool</th><th>address</th><th>${esc(j.quote)} side, in $</th><th>own price</th><th></th></tr></thead><tbody>${rows}</tbody></table></div><p class="attr">${found} The pump AMM pools' fee bound is ${j.pump_fee_bps / 100}%.</p>`;
+}
+
+const q = new URLSearchParams(location.search);
+if (q.get("collateral")) $("coll").value = q.get("collateral");
+if (q.get("mint")) { $("mint").value = q.get("mint"); read(); }
+</script>
+</body>
+</html>

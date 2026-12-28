@@ -2089,6 +2089,7 @@ dependencies = [
 name = "sellable-lend"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "litesvm",
  "pinocchio",
  "pinocchio-pubkey",
@@ -2096,6 +2097,7 @@ dependencies = [
  "pinocchio-token",
  "price-guard",
  "sellable-feed",
+ "serde_json",
  "solana-account",
  "solana-clock",
  "solana-instruction",

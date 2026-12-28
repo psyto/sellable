@@ -24,6 +24,7 @@ import { homedir } from "node:os";
 import { liveInputs } from "../engine/live.ts";
 import { trendingSolanaTokens, type Trending } from "../engine/board.ts";
 import { b58encode, findProgramAddress, key } from "../scripts/solana-lite.mjs";
+import { borrowLimit } from "./lend.ts";
 import { makeView, settingsJson, uselessPeak, OI_CAPS, DEFAULT_OI_CAP, type Source, type View } from "./view.ts";
 
 const PORT = Number(process.env.PORT ?? 8787);
@@ -374,6 +375,36 @@ async function readFeed(mint: string): Promise<unknown> {
   if (feeds.size > 500) feeds.delete(feeds.keys().next().value!); // the oldest
   return body;
 }
+// The borrow limit (app/lend.ts): about 6 mainnet and 4 devnet RPC calls a lookup, on the public
+// RPCs, so cached a minute per token and collateral, and limited for all visitors together.
+const lends = new Map<string, { at: number; body: unknown }>();
+const lendsInFlight = new Map<string, Promise<unknown>>();
+const lendCalls: number[] = [];
+const COLLATERALS = [5_000, 20_000, 100_000];
+async function lendLimit(mint: string, collateral: number): Promise<unknown> {
+  key(mint); // throws on anything but a 32-byte base58 key
+  if (!COLLATERALS.includes(collateral)) throw new RangeError(`collateral is one of ${COLLATERALS.join(", ")}`);
+  const k = `${mint}:${collateral}`;
+  const hit = lends.get(k);
+  if (hit && Date.now() - hit.at < 60_000) return hit.body;
+  const shared = lendsInFlight.get(k);
+  if (shared) return shared;
+  const now = Date.now();
+  while (lendCalls.length && lendCalls[0] < now - 60_000) lendCalls.shift();
+  if (lendCalls.length >= 12) throw new Limited("too many lookups right now; try again in a minute");
+  lendCalls.push(now);
+  const p = borrowLimit(mint, collateral)
+    .then((body) => {
+      lends.delete(k);
+      lends.set(k, { at: Date.now(), body });
+      if (lends.size > 200) lends.delete(lends.keys().next().value!);
+      return body;
+    })
+    .finally(() => lendsInFlight.delete(k));
+  lendsInFlight.set(k, p);
+  return p;
+}
+
 let track: { at: number; body: unknown } = { at: 0, body: null };
 async function trackRecord(): Promise<unknown> {
   if (Date.now() - track.at < 10 * 60_000 && track.body) return track.body;
@@ -404,6 +435,20 @@ createServer(async (req, res) => {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       const page = readFileSync(new URL("./index.html", import.meta.url), "utf8");
       return res.end(PUBLIC ? page : page.replace('<meta name="open-token" content="">', `<meta name="open-token" content="${OPEN_TOKEN}">`));
+    }
+    if (req.method === "GET" && url.pathname === "/lend") {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      return res.end(readFileSync(new URL("./lend.html", import.meta.url)));
+    }
+    if (req.method === "GET" && url.pathname === "/api/lend") {
+      let body;
+      try {
+        body = await lendLimit(url.searchParams.get("mint") ?? "", Number(url.searchParams.get("collateral") ?? 20_000));
+      } catch (e) {
+        const m = (e as Error).message;
+        return send(res, e instanceof Limited ? 429 : e instanceof RangeError || /32-byte|base58|no such mint/.test(m) ? 400 : 502, { error: m }, true);
+      }
+      return send(res, 200, body, true);
     }
     if (req.method === "GET" && url.pathname === "/favicon.ico") {
       res.writeHead(204, { "cache-control": "max-age=86400" });
