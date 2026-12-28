@@ -6,9 +6,8 @@
 
 ## Off CoinGecko, onto the chain (Hiro 12-28: "チェーンから読む形に移して"; the key is NOT renewed, ends 12-31)
 Fallback in place (engine/chain-live.ts): with no key or a refused one, board = exit data's list, inputs from the chain. Blockers before 12-31:
-- top-10 share: public RPC refuses getTokenLargestAccounts → every token hits the holder stop → lend lends nothing. Needs a keyed RPC in `MAINNET_RPC` on Fly (Hiro: account).
-- prices/ in the bucket is not public: the site can't read the recorder (bucket policy has boards/*, track/*). Add prices/* (asked 12-28).
-- the Fly deploy of the fallback (asked together).
+- top-10 share: public RPC refuses getTokenLargestAccounts → every token hits the holder stop → lend lends nothing. Needs a keyed RPC in `MAINNET_RPC` on Fly (Hiro: account). 12-28: Hiro's Alchemy key answered 429 "Monthly capacity limit exceeded" even for getMultipleAccounts: not set. Waiting for a new app's or another provider's URL; test it with getTokenLargestAccounts, then `fly secrets set MAINNET_RPC=…`.
+- done 12-28: prices/* public in the bucket; the fallback deployed to Fly.
 - 18 of exit data's 30 have no pool over $100K: the board gets smaller, by the model's own rule.
 
 | input | now | to |
