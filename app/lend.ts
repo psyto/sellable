@@ -37,13 +37,15 @@ export const BIN = process.env.BORROW_LIMIT_BIN ?? new URL("../lend/target/relea
 type Acc = { owner: string; data: Buffer };
 
 async function call(url: string, method: string, params: unknown[]): Promise<any> {
-  // The public RPCs refuse bursts (getProgramAccounts above all): wait and try again, twice.
+  // The public RPCs refuse bursts (getProgramAccounts above all): wait and try again.
   for (let i = 0; ; i++) {
     try {
       return await call1(url, method, params);
     } catch (e) {
-      if (i === 2 || !/429|Too many requests/i.test((e as Error).message)) throw e;
-      await new Promise((r) => setTimeout(r, 2000 * 2 ** i));
+      // A node behind the same address may lag the one that answered first: ask again shortly.
+      const lag = /Minimum context slot/i.test((e as Error).message);
+      if (i === (lag ? 4 : 2) || !(lag || /429|Too many requests/i.test((e as Error).message))) throw e;
+      await new Promise((r) => setTimeout(r, lag ? 400 : 2000 * 2 ** i));
     }
   }
 }
