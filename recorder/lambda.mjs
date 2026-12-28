@@ -3,12 +3,16 @@
 // - "board" (every 10 minutes): a new public board is appended to s3://$BUCKET/boards/<UTC day>.jsonl
 // - "keeper" (every 30 minutes): the feed keeper (scripts/feed-keeper.mjs, FEED_KEEPER: a devnet key)
 // - "track" (every 6 hours): the track record (scripts/track-record.mjs) to s3://$BUCKET/track/latest.json
+// - "prices" (every 5 minutes): each followed token's price from its deepest pool on mainnet
+//   (scripts/price-sample.mjs), appended to s3://$BUCKET/prices/<UTC day>.jsonl; the followed
+//   tokens and their pools in prices/state.json. For volatility from the chain, not CoinGecko.
 // The bucket (s3://sellable-board-log-abd4e6, ap-northeast-1) serves boards/ and track/ publicly, with CORS. Each job
 // finishes well within its interval, so runs of one job do not overlap.
 //
 // Set up (2026-12-08): an IAM role with AWSLambdaBasicExecutionRole and Get/Put/List on the bucket;
 // the function (nodejs24.x, 512 MB, 900 s) zipped from this file as index.mjs plus
-// scripts/{track-record,feed-keeper,feed-table,solana-lite}.mjs, with BUCKET and FEED_KEEPER in its
+// scripts/{track-record,feed-keeper,feed-table,solana-lite}.mjs (and since 2026-12-28
+// scripts/{price-sample,pools}.mjs), with BUCKET and FEED_KEEPER in its
 // environment (and FEED_LTV_TABLE=1 for the keeper to write the LTV table); three EventBridge rules (rate 10 minutes, 30 minutes, 6 hours) with the job as input.
 
 import { S3Client, GetObjectCommand, PutObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
@@ -73,12 +77,25 @@ async function track() {
   return out.split("\n").find((l) => l.includes("tokens,")) ?? "done";
 }
 
+async function prices() {
+  const { sample } = await import("./scripts/price-sample.mjs");
+  const state = JSON.parse((await get("prices/state.json")) ?? "{}");
+  const rows = await sample(state);
+  await put("prices/state.json", JSON.stringify(state), "application/json");
+  if (!rows.length) return `0 priced of ${Object.keys(state).length} followed`;
+  const key = `prices/${new Date(rows[0].t * 1000).toISOString().slice(0, 10)}.jsonl`;
+  const have = (await get(key)) ?? "";
+  await put(key, have + rows.map((r) => JSON.stringify(r)).join("\n") + "\n", "application/x-ndjson");
+  return `${rows.length} priced of ${Object.keys(state).length} followed`;
+}
+
 export async function handler(event) {
   const job = event?.job;
   let result;
   if (job === "board") result = await board();
   else if (job === "keeper") result = (await node(["scripts/feed-keeper.mjs"])).trim().split("\n").slice(-2).join(" | ");
   else if (job === "track") result = await track();
+  else if (job === "prices") result = await prices();
   else throw new Error(`unknown job: ${job}`);
   console.log(job, result);
   return { job, result };
