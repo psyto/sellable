@@ -2,15 +2,17 @@
 //
 // - pools: every pool of the token over $100K, as CoinGecko lists them now;
 // - 5-minute bars: the deepest pool, last 7 days (two or three calls);
-// - hard stops: mint and freeze authority and the top-10 holders' share from the token's info.
-//   CoinGecko's top-10 share counts pools and locks as holders, so it can overstate
-//   concentration; the model's limit (50%) is applied to it as is.
+// - name, symbol, decimals, mint and freeze authority: from the mint on mainnet (engine/chain-token.ts);
+// - top-10 holders' share: from mainnet when the RPC answers getTokenLargestAccounts (the public
+//   one refuses it), else CoinGecko's token info. Both count pools and locks as holders, so either
+//   can overstate concentration; the model's limit (50%) is applied to it as is.
 // - cohort: the daily bars saved under data/raw (git-ignored), except the token itself.
 // - exit width: measured on Jupiter's router (engine/jupiter.ts); the pool and trading estimates
 //   are still computed and shown beside it.
 
 import { readCohort } from "./data.ts";
 import { routerExitUsd } from "./jupiter.ts";
+import { chainToken } from "./chain-token.ts";
 import type { Bar, Inputs, Pool } from "./model.ts";
 
 const BASE = "https://pro-api.coingecko.com/api/v3/onchain";
@@ -37,9 +39,10 @@ export type TokenMeta = {
 
 /** `signal` cancels the lookup: every request after it is aborted. */
 export async function liveInputs(address: string, signal?: AbortSignal): Promise<{ meta: TokenMeta; inputs: Inputs }> {
-  const [info, poolsJson] = await Promise.all([
+  const [info, poolsJson, chain] = await Promise.all([
     get(`/networks/solana/tokens/${address}/info`, signal),
     get(`/networks/solana/tokens/${address}/pools?page=1`, signal),
+    chainToken(address),
   ]);
   const a = info.data.attributes;
   const pools: Pool[] = poolsJson.data
@@ -74,15 +77,15 @@ export async function liveInputs(address: string, signal?: AbortSignal): Promise
   const bars5m = [...rows.values()].sort((x, y) => x[0] - y[0]);
   if (bars5m.length < 12) throw new Error("fewer than an hour of 5-minute bars");
 
-  const routerExit = await routerExitUsd(address, Number(a.decimals), bars5m.at(-1)![4], 0.05, 5, signal);
-  const symbol = String(a.symbol).replace(/^\$/, "").toUpperCase();
+  const routerExit = await routerExitUsd(address, chain.decimals, bars5m.at(-1)![4], 0.05, 5, signal);
+  const symbol = chain.symbol ?? String(a.symbol).replace(/^\$/, "").toUpperCase();
   const cohort = [...readCohort("data/raw", [symbol]).values()];
   const top10 = a.holders?.distribution_percentage?.top_10;
-  const top10Share = top10 != null ? Number(top10) / 100 : null;
+  const top10Share = chain.top10Share ?? (top10 != null ? Number(top10) / 100 : null);
   return {
     meta: {
       address,
-      name: a.name,
+      name: chain.name ?? a.name,
       symbol,
       imageUrl: a.image_url ?? null,
       priceUsd: bars5m.at(-1)![4],
@@ -94,8 +97,8 @@ export async function liveInputs(address: string, signal?: AbortSignal): Promise
       pools,
       bars5m,
       cohort,
-      mintAuthority: a.mint_authority !== "no",
-      freezeAuthority: a.freeze_authority !== "no",
+      mintAuthority: chain.mintAuthority,
+      freezeAuthority: chain.freezeAuthority,
       // No holder data counts as concentrated: the holder stop applies (the screen says why).
       top10Share: top10Share ?? 1,
       routerExitUsd: routerExit,
