@@ -64,8 +64,13 @@ memory: `project_eternal_idea_1229`。
 - 残る強い事実: Lavarage は cbBTC と出たばかりの pump のトークンに同じ 75% を出している。sellable の LTV は、CLAUDIA で 24%(lend/README の 12-06 の数字)。
 
 ### 次の一手
-- 本人: Eternal の題を決め直す。私の推奨は下の「Eternal の題の決め方」。
-- 本人: 未解決の 1(sprint の間は devnet と紙の取引でよいか)と、鍵つきの RPC。
+- 本人: Eternal の題を決め直す。
+
+### Eternal の題の決め方(推奨)
+- sprint の開始は 03-21 まで。急いで決めない。
+- 2 月末の時点で、**外の利用者が 1 人目でも付いた製品**を題にする。候補は ExitGrade(01-05 の発表)・Duolith(Marinade に送る)・sellable。審査は Viability と実際の利用を見る。C6 に選ばれたのも、払う人がいた所だった。
+- sellable を題にするなら、Lavarage に「トークンごとの条件」を渡す形がいちばん具体的。ただ、これは守りの側で、外に送る文面は本人の判断。
+- 鍵つきの RPC は、sellable を続けるなら引き続き要る。
 
 ## Now (2026-12-28)
 - `/lend` and `/api/lend` are live on Fly (05:00 UTC), `min_machines_running = 1` (Hiro's OK). The keeper wrote again at 05:19 UTC; CLAUDIA $13,825 on $20K, TROLL $14,615, NEET $14,011, USELESS $0.
