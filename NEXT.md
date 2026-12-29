@@ -1,5 +1,32 @@
 # NEXT
 
+## Colosseum Eternal: 発行直後のトークンに倍率をかける市場(2026-12-29 本人決定)
+
+狙い: sellable を「perp の場に設定を渡すデータ」から、**自分が取引の場になる**ほうへ進める。上限(建玉の cap・倍率)は「今売り切れる量」の実測で決める。本人の言葉は「攻め・斬新」。
+memory: `project_eternal_idea_1229`。
+
+### ここまでの決定と理由
+- 型は新しい venue にする。Colosseum の入賞は venue 型が多い(Squeeze=Radar DeFi 1st、over.computer、Hence、Dropset、Privora)。株トークンの週末は CWF で 9 件ほど出て、入賞は 0。
+- 先行作: 長い尾の perp の Percolator Trade(Frontier・CWF)・Uranus DEX・Perpes.fun は、どれも入賞なし。上限を実測の出口で動かす作品は見つからなかった。
+- 前からある物(使い回せる): 出口の幅のモデル・hard stop・Percolator の InitMarket の値・devnet の feed(`8FGT4A…`)・fill ごとに cap を読む matcher(`5gnPet…`)・keeper・USELESS の暴落の再生。Eternal は前の作品の続きを認めている。sprint で見るのは新しい進みなので、前からの物は「Anything else judges should know」に分けて書く。
+- sprint: **2027-03-01(月)〜03-28**(開始の締切は 03-21)。Elysium(01-21〜02-04)と Arbitrum Open House(02-08〜28)の後。
+
+### 4 週の中身(案)
+1. 1 週目: 発行直後(pump の卒業など)のトークンについて、今売り切れる量と出せる倍率を秒単位で出す画面。
+2. 2 週目: 建てる・閉じる・清算するまで通す。清算の売りが出口の幅に収まることを示す。
+3. 3 週目: 外の人に使ってもらう(下の「未解決」の 1 で形が決まる)。
+4. 4 週目: 数字(外の取引の件数と額、清算で穴が出なかったか)とピッチ。
+
+### 未解決の問い
+1. **本物のお金で動かすか**(本人の判断): Percolator の README は「監査なし・本番と本物のお金に使うな」と書いている(percolator-prog、最後の push は 2026-11-24)。私の推奨: sprint の間は devnet に置き、値段は mainnet の実物を使う。ウォレットに入れたお金は使わない紙の取引にし、順位表をつける。mainnet は監査か上流の扱いが決まってから。
+2. **値段の速さ**: feed は 1 時間ごとで、Percolator は trade の前に新しい oracle の値を要る。発行直後のトークンでは、プールの値段を秒〜分で押す keeper が要る。
+3. **hard stop と発行直後の相性**: 上位 10 人で 5 割超・$10K 未満は市場を出さない。発行直後のトークンの多くはここで止まりうる。止まる割合を pump の卒業の記録で数え、規則を変えるかを決める。
+4. 前提の詰まり(下の節と同じ): 上位 10 人の保有率に要る鍵つきの RPC がまだない。`depth` の切り出しは data.fabrknt.com 移行待ち。
+
+### 次の一手
+- 私: 未解決の 3(発行直後のトークンのうち hard stop で止まる割合)を、手元の記録で数える。
+- 本人: 未解決の 1(sprint の間は devnet と紙の取引でよいか)と、鍵つきの RPC。
+
 ## Now (2026-12-28)
 - `/lend` and `/api/lend` are live on Fly (05:00 UTC), `min_machines_running = 1` (Hiro's OK). The keeper wrote again at 05:19 UTC; CLAUDIA $13,825 on $20K, TROLL $14,615, NEET $14,011, USELESS $0.
 - The CoinGecko Analyst key ends 12-31: the board, the keeper and so /lend's limit depend on it. /lend's pool count and price do not (chain only).
