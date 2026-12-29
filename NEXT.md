@@ -56,8 +56,15 @@ memory: `project_eternal_idea_1229`。
 - → 発行直後のトークンの場は、買いも売りも構造的に弱い。しかも Lavarage がすでに出している。Eternal の案としては止めるのを推奨。
 - 次の向きの推奨(本人の判断待ち): Lavarage の上で、sellable のモデルで条件を決める**貸し手の pool** を開き、他の人も預けられるようにする(Lavarage は「他の人が自分の pool に預けるのを許すか」を貸し手が選べる)。流量は Lavarage の利用者のもの、条件は実測の出口。稼ぎは利息と清算。
 
+### 12-29 Lavarage の貸し手の実態(公開 API `GET https://api.lavarage.xyz/api/v1/offers`、鍵なし、12:00 UTC ごろ)
+- 貸し手が決められる物(docs): offer ごとに担保のトークン・年利(0〜255%)・openLtv・maxExposure・Switchboard の feedId。清算の LTV は vault ごと。REST の API(`x-lp-api-key`、Privy の委任で Lavarage の側が署名)で作る・変えるができる。他の人が自分の pool に預ける仕組みは docs に無い(預けられるのは Lavarage の SOL と USDC の vault だけ)。program `1avaAUcjccXCjSZzwUvB2gS3DzkkieV2Mw8CjdN65uu`。2024-04 に Code4rena の監査あり。
+- 今出ている買いの offer: 70 件・トークン 36 種・貸し手 3 つ(うち 2 つで 69 件)。**ほぼ全部が同じ条件**=openLtv 75%・最大 3.9 倍・年利 100%・上限 約 $590。cbBTC にも、数日前に出た pump のトークンにも同じ条件。売りの offer は 0 件。
+- API の値で今貸されている額(currentExposure)の合計は **約 $1,200**。offer はどれも 12-21〜29 に作られている。
+- → 「トークンごとに条件を変える貸し手」の空きは本物。ただ、Lavarage の上の流量が小さすぎて、そこで貸しても売上にならない(年利 100% で $1,200 なら 1 日 $3)。貸し手の pool の案も止めるのを推奨。
+- 残る強い事実: Lavarage は cbBTC と出たばかりの pump のトークンに同じ 75% を出している。sellable の LTV は、CLAUDIA で 24%(lend/README の 12-06 の数字)。
+
 ### 次の一手
-- 私: 向きが決まったら、Lavarage の貸し手向けの docs と SDK を読む(貸し手が決められる物=token ごとの LTV・最大倍率・利率)。
+- 本人: Eternal の題を決め直す。私の推奨は下の「Eternal の題の決め方」。
 - 本人: 未解決の 1(sprint の間は devnet と紙の取引でよいか)と、鍵つきの RPC。
 
 ## Now (2026-12-28)
