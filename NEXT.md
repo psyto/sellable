@@ -23,7 +23,7 @@ memory: `project_eternal_idea_1229`。
 3. **hard stop と発行直後の相性**: 上位 10 人で 5 割超・$10K 未満は市場を出さない。発行直後のトークンの多くはここで止まりうる。止まる割合を pump の卒業の記録で数え、規則を変えるかを決める。
    - **12-29 数えた**(公開の board の記録 17 日分、12-06〜12-22、各トークンの最初の判定): 280 個のうち市場が出たのは 17 個(6%)。pump のトークンでは 189 個のうち 9 個(5%)。止まった理由は「$100K を超えるプールがない」が 203 個で一番多い(`engine/live.ts:76`・`engine/chain-live.ts:100`)。ほかは thin 24・holders 22・mint-authority 14。市場が出た 15 個の最大倍率は、中央値 4.0 倍・最大 4.9 倍。
    - → 今の規則のままだと「発行直後に倍率」はほぼ出せない。sprint で決める事: $100K の線を下げ、建玉の cap を小さくして出すか(cap は出口の幅で決まるので、小さいプールでも小さい市場は理屈の上で作れる)。線を下げたときの 72 時間後の結果は track record で確かめる。
-4. 前提の詰まり(下の節と同じ): 上位 10 人の保有率に要る鍵つきの RPC がまだない。`depth` の切り出しは data.fabrknt.com 移行待ち。
+4. 前提の詰まり: 上位 10 人の保有率は 12-31 に Helius で解消(`HOLDERS_RPC`)。`depth` の切り出しは data.fabrknt.com 移行待ち。
 
 ### 12-29 $100K の線を外したらどうなるか(track record の 278 個、最初の判定の時のプールの大きさで分けた)
 売り切れる量は、プールの片側に定数積を当てた推定で、Jupiter で測った値ではない。
@@ -78,14 +78,14 @@ memory: `project_eternal_idea_1229`。
 
 ## Off CoinGecko, onto the chain (Hiro 12-28: "チェーンから読む形に移して"; the key is NOT renewed, ends 12-31)
 Fallback in place (engine/chain-live.ts): with no key or a refused one, board = exit data's list, inputs from the chain. Blockers before 12-31:
-- top-10 share: public RPC refuses getTokenLargestAccounts → every token hits the holder stop → lend lends nothing. Needs a keyed RPC in `MAINNET_RPC` on Fly (Hiro: account). 12-28: Hiro's Alchemy key answered 429 "Monthly capacity limit exceeded" even for getMultipleAccounts: not set. Waiting for a new app's or another provider's URL; test it with getTokenLargestAccounts, then `fly secrets set MAINNET_RPC=…`.
+- top-10 share: done 12-31 (3c42f19). Helius (Hiro's key) in `HOLDERS_RPC` on Fly, used for getTokenLargestAccounts alone; `MAINNET_RPC` stays unset because Helius refuses the pool search's unpaged getProgramAccounts (setting it there broke /api/lend for a few minutes on 12-31). Board 12-31: TROLL and USELESS pass, AGENC stops on holders.
 - done 12-28: prices/* public in the bucket; the fallback deployed to Fly.
 - 18 of exit data's 30 have no pool over $100K: the board gets smaller, by the model's own rule.
 
 | input | now | to |
 |---|---|---|
 | name, symbol, decimals, mint/freeze authority | chain (engine/chain-token.ts, 12-28; pushed, Fly deploy pending) | done |
-| top-10 share | CoinGecko | chain via getTokenLargestAccounts, which the public RPC refuses: needs an RPC with a key in `MAINNET_RPC` (Hiro's call). Without it, after 12-31 every token hits the holder stop |
+| top-10 share | CoinGecko | chain via getTokenLargestAccounts on Helius (`HOLDERS_RPC` on Fly, 12-31) | done |
 | 5-minute bars (volatility) | CoinGecko | the recorder's prices (job `prices`, rule `sellable-recorder-prices`, s3 prices/<day>.jsonl, since 12-28 05:40 UTC); 7 days kept by about 01-04. Close only: the trades estimate (volume) goes |
 | board's token list | CoinGecko trending pools | exit data's Solana list (chain, public API) |
 | pools and their reserves; exit width | CoinGecko pools; Jupiter's router | `depth`: the chain sell computation cut out of exit-hub as a public package (Hiro approved 12-28), once exit-hub's data.fabrknt.com hold lifts. scripts/pools.mjs covers only pump AMM, DLMM, CLMM until then |
