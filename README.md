@@ -393,7 +393,7 @@ the board and every lookup switch to [`engine/chain-live.ts`](engine/chain-live.
 | the board's tokens, each token's pools and the exit at 5% loss | exit data's hourly Solana reading ([`/api/v1/solana/sells`](https://exit.fabrknt.com/api/v1/solana/sells)), computed from the pools on mainnet |
 | 5-minute prices, for volatility | the recorder: each followed token's deepest pool every 5 minutes since 28 Dec 2026 ([prices](https://sellable-board-log-abd4e6.s3.ap-northeast-1.amazonaws.com/prices/state.json), one `prices/<UTC day>.jsonl` a day) |
 | name, symbol, decimals, mint and freeze authority | the mint on mainnet |
-| top-10 holders' share | `getTokenLargestAccounts`, which the public RPC refuses: it needs an RPC set in `MAINNET_RPC`. Without it the share is unknown and the holder stop applies to every token |
+| top-10 holders' share | `getTokenLargestAccounts`, which the public RPC refuses: it needs a keyed RPC set in `HOLDERS_RPC`, used for this call alone (a keyed RPC such as Helius refuses the pool search's large `getProgramAccounts`, so `MAINNET_RPC` stays on the public RPC). Without it the share is unknown and the holder stop applies to every token |
 
 What changes: only exit data's 30 tokens can be measured, and of those, 18 had no pool over $100K
 on 28 Dec; prices are a close only, so the trades estimate goes; a token needs an hour of

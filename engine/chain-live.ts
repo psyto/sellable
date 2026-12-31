@@ -10,7 +10,7 @@
 //   last 7 days of them, close only (no volume, so no trades estimate). Kept since
 //   2026-12-28 05:40 UTC.
 // - name, symbol, decimals, mint and freeze authority, top-10 share: the mint on mainnet
-//   (engine/chain-token.ts). The top-10 share needs an RPC set in MAINNET_RPC; without one it is
+//   (engine/chain-token.ts). The top-10 share needs an RPC set in HOLDERS_RPC; without one it is
 //   unknown, and the holder stop applies.
 
 import { existsSync, readFileSync } from "node:fs";

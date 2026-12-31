@@ -6,13 +6,16 @@
 // DLMM and CLMM, scripts/pools.mjs); other pools and locks still count as holders, as they did in
 // CoinGecko's number, so it can overstate concentration. null when the RPC will not say: the
 // public mainnet RPC refuses getTokenLargestAccounts, so it is asked only of an RPC set in
-// MAINNET_RPC.
+// HOLDERS_RPC (or MAINNET_RPC). HOLDERS_RPC is for this one call alone: a keyed RPC such as
+// Helius refuses the large unpaged getProgramAccounts the pool search makes, which the public RPC
+// answers.
 
 import { accounts, call, MAINNET, pda } from "../scripts/pools.mjs";
 import { key } from "../scripts/solana-lite.mjs";
 
 const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const METAPLEX = "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s";
+const HOLDERS_RPC = process.env.HOLDERS_RPC || (process.env.MAINNET_RPC ? MAINNET : null);
 
 export type ChainToken = {
   name: string | null;
@@ -64,9 +67,9 @@ export async function chainToken(mint: string, poolVaults: string[] = []): Promi
   const names = (m.owner === TOKEN_2022 ? t22Metadata(d) : null) ?? (got.get(meta) ? metaplexMetadata(got.get(meta)!.data) : null);
   const supply = d.readBigUInt64LE(36);
   let top10Share: number | null = null;
-  // The public RPC refuses getTokenLargestAccounts every time: asked only of one set in MAINNET_RPC.
-  if (process.env.MAINNET_RPC) try {
-    const r = await call(MAINNET, "getTokenLargestAccounts", [mint, { commitment: "confirmed" }]);
+  // The public RPC refuses getTokenLargestAccounts every time: asked only of one set in HOLDERS_RPC.
+  if (HOLDERS_RPC) try {
+    const r = await call(HOLDERS_RPC, "getTokenLargestAccounts", [mint, { commitment: "confirmed" }]);
     const skip = new Set(poolVaults);
     const top = r.value.filter((a: any) => !skip.has(a.address)).slice(0, 10);
     const held = top.reduce((s: bigint, a: any) => s + BigInt(a.amount), 0n);
